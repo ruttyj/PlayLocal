@@ -92,9 +92,9 @@ const PROPERTY_CARDS = {
     PROPERTY_YELLOW_2: propertyCard('Thrift Shop', 3, 'yellow'),
     PROPERTY_YELLOW_3: propertyCard("Friend's Couch", 3, 'yellow'),
 
-    PROPERTY_RED_1: propertyCard('Papa Fried Chicken', 2, 'red'),
-    PROPERTY_RED_2: propertyCard('McDo', 2, 'red'),
-    PROPERTY_RED_3: propertyCard('Pizza Place', 2, 'red'),
+    PROPERTY_RED_1: propertyCard('Papa Fried Chicken', 3, 'red'),
+    PROPERTY_RED_2: propertyCard('McDo', 3, 'red'),
+    PROPERTY_RED_3: propertyCard('Pizza Place', 3, 'red'),
 
     PROPERTY_ORANGE_1: propertyCard('Hill-Billy Hay Stack', 2, 'orange'),
     PROPERTY_ORANGE_2: propertyCard('Trailer Park', 2, 'orange'),
@@ -146,7 +146,7 @@ const ACTION_CARDS = {
     DRAW_CARDS: {
         type: 'action',
         name: 'Draw Cards',
-        value: 3,
+        value: 1,
         tags: ['draw', 'bankable'],
         ability: { name: 'drawCards', amount: 2 },
     },
@@ -235,11 +235,11 @@ const ACTION_CARDS = {
         },
     },
 
-    SUPER_RENT: rentCard(4, 'one', ALL_COLOR_SETS),
+    SUPER_RENT: rentCard(3, 'one', ALL_COLOR_SETS),
     RENT_BLUE_GREEN: rentCard(1, 'all', ['blue', 'green']),
     RENT_ORANGE_PURPLE: rentCard(1, 'all', ['orange', 'purple']),
     RENT_BLACK_PINK: rentCard(1, 'all', ['black', 'pink']),
-    RENT_YELLOW_ORANGE: rentCard(1, 'all', ['yellow', 'orange']),
+    RENT_RED_YELLOW: rentCard(1, 'all', ['red', 'yellow']),
     RENT_BROWN_CYAN: rentCard(1, 'all', ['cyan', 'brown']),
 };
 

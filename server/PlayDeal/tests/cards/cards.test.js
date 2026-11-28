@@ -180,3 +180,115 @@ describe('cards: buildCards and combineDecks', () => {
         assert.deepEqual(Object.keys(combined), ['CASH_1', 'CASH_2', 'CASH_3']);
     });
 });
+
+// The official Hasbro deck (106 playable cards). Colour names here are the engine's:
+// black = railroad, pink = utility, purple = pink, cyan = light blue, blue = dark blue.
+describe('cards: the standard deck matches the official game', () => {
+    it('has the official rent table for every set', () => {
+        const officialRent = {
+            brown: { 1: 1, 2: 2 },
+            cyan: { 1: 1, 2: 2, 3: 3 },
+            purple: { 1: 1, 2: 2, 3: 4 },
+            orange: { 1: 1, 2: 3, 3: 5 },
+            red: { 1: 2, 2: 3, 3: 6 },
+            yellow: { 1: 2, 2: 4, 3: 6 },
+            green: { 1: 2, 2: 4, 3: 7 },
+            blue: { 1: 3, 2: 8 },
+            black: { 1: 1, 2: 2, 3: 3, 4: 4 },
+            pink: { 1: 1, 2: 2 },
+        };
+
+        for (const [code, rent] of Object.entries(officialRent)) {
+            assert.deepEqual(PROPERTY_SETS[code].rent, rent, code);
+        }
+    });
+
+    it('gives each normal property card its set\'s official bank value', () => {
+        const officialValue = {
+            brown: 1,
+            cyan: 1,
+            purple: 2,
+            orange: 2,
+            red: 3,
+            yellow: 3,
+            green: 4,
+            blue: 4,
+            black: 2,
+            pink: 2,
+        };
+
+        for (const [key, definition] of Object.entries(CARD_DEFINITIONS)) {
+            const isNormalProperty = definition.type === 'property'
+                && !definition.tags.includes('wildProperty');
+            if (!isNormalProperty) {
+                continue;
+            }
+            assert.equal(definition.value, officialValue[definition.sets[0]], key);
+        }
+    });
+
+    it('has the official count and bank value of every action card', () => {
+        // key: [count, value]
+        const officialActions = {
+            DEAL_BREAKER: [2, 5],
+            NOPE: [3, 4],
+            STEAL_PROPERTY: [3, 3],
+            SWAP_PROPERTY: [3, 3],
+            DEBT_COLLECTOR: [3, 3],
+            BIRTHDAY: [3, 2],
+            DRAW_CARDS: [10, 1],
+            HOUSE: [3, 3],
+            HOTEL: [2, 4],
+            DOUBLE_THE_RENT: [2, 1],
+            SUPER_RENT: [3, 3],
+            RENT_BLUE_GREEN: [2, 1],
+            RENT_RED_YELLOW: [2, 1],
+            RENT_ORANGE_PURPLE: [2, 1],
+            RENT_BROWN_CYAN: [2, 1],
+            RENT_BLACK_PINK: [2, 1],
+        };
+
+        assert.sameMembers(Object.keys(DECKS.actions), Object.keys(officialActions));
+        for (const [key, [count, value]] of Object.entries(officialActions)) {
+            assert.equal(DECKS.actions[key], count, `${key} count`);
+            assert.equal(CARD_DEFINITIONS[key].value, value, `${key} value`);
+        }
+    });
+
+    it('pairs each two-colour rent card with the official colours', () => {
+        assert.sameMembers(CARD_DEFINITIONS.RENT_BLUE_GREEN.ability.sets, ['blue', 'green']);
+        assert.sameMembers(CARD_DEFINITIONS.RENT_RED_YELLOW.ability.sets, ['red', 'yellow']);
+        assert.sameMembers(CARD_DEFINITIONS.RENT_ORANGE_PURPLE.ability.sets, ['orange', 'purple']);
+        assert.sameMembers(CARD_DEFINITIONS.RENT_BROWN_CYAN.ability.sets, ['brown', 'cyan']);
+        assert.sameMembers(CARD_DEFINITIONS.RENT_BLACK_PINK.ability.sets, ['black', 'pink']);
+    });
+
+    it('has the official money and wild property cards', () => {
+        assert.deepEqual(DECKS.cash, {
+            CASH_10: 1,
+            CASH_5: 2,
+            CASH_4: 3,
+            CASH_3: 3,
+            CASH_2: 5,
+            CASH_1: 6,
+        });
+
+        // key: [count, value]
+        const officialWilds = {
+            SUPER_WILD_PROPERTY: [2, 0],
+            WILD_PROPERTY_GREEN_BLUE: [1, 4],
+            WILD_PROPERTY_GREEN_BLACK: [1, 4],
+            WILD_PROPERTY_CYAN_BLACK: [1, 4],
+            WILD_PROPERTY_PINK_BLACK: [1, 2],
+            WILD_PROPERTY_CYAN_BROWN: [1, 1],
+            WILD_PROPERTY_ORANGE_PURPLE: [2, 2],
+            WILD_PROPERTY_RED_YELLOW: [2, 3],
+        };
+
+        assert.sameMembers(Object.keys(DECKS.wildProperties), Object.keys(officialWilds));
+        for (const [key, [count, value]] of Object.entries(officialWilds)) {
+            assert.equal(DECKS.wildProperties[key], count, `${key} count`);
+            assert.equal(CARD_DEFINITIONS[key].value, value, `${key} value`);
+        }
+    });
+});

@@ -69,7 +69,7 @@ const actions = {
     RENT_BLUE_GREEN: 2,
     RENT_ORANGE_PURPLE: 2,
     RENT_BLACK_PINK: 2,
-    RENT_YELLOW_ORANGE: 2,
+    RENT_RED_YELLOW: 2,
     RENT_BROWN_CYAN: 2,
 };
 

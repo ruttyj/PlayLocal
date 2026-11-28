@@ -31,7 +31,7 @@ const PROPERTY_SETS = {
     black: {
         colorCode: '#404040',
         tags: ['transport'],
-        rent: { 1: 1, 2: 3, 3: 3, 4: 4 },
+        rent: { 1: 1, 2: 2, 3: 3, 4: 4 },
     },
     purple: {
         colorCode: '#940194',
