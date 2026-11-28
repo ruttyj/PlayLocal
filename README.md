@@ -7,7 +7,7 @@ This game will be compatible with free Heroku hosting.
 
 # Current Progress
 
--   Game Instance
+-   Game Engine (`server/PlayDeal`)
     -   ✔️players
     -   ✔️hands
     -   ✔️banks
@@ -17,20 +17,33 @@ This game will be compatible with free Heroku hosting.
         -   ✔️property
         -   ✔️wild cards
         -   ✔️action cards
-    -   🟡turns
+    -   ✔️commands (every move goes through `dispatch`)
+    -   ✔️turns
         -   ✔️turn phases
-        -   🟡requests
-            -   wealth transfer
-            -   counter request
--   Server
+        -   ✔️discarding down to the hand limit
+    -   ✔️requests
+        -   ✔️rent, birthday and debt collector
+        -   ✔️steal, swap and deal breaker
+        -   ✔️saying "No" (and "No" to a "No")
+    -   ✔️payments (cash and property)
+    -   ✔️houses and hotels
+    -   ✔️winning
+    -   ✔️player views (hidden cards stay hidden)
+    -   ✔️save and load
+-   Server (not started)
     -   Heroku
     -   Listeners
--   Client
+-   Client (not started)
     -   React
     -   P5js
 
 # To Run Tests
 
-    cd server/PlayDealGame/tests
+Needs Node 20. From the repository root:
+
+    cd server/PlayDeal
     npm install
     npm test
+
+`npm test` runs every `tests/**/*.test.js` file with mocha and exits non-zero if any test fails.
+

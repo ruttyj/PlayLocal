@@ -1,0 +1,2269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PlayDeal engine architecture: proposals</title>
+<style>
+    /* Theme tokens. Swap these for the project's own (e.g. its main stylesheet's :root) so mockups look like the real app. */
+    :root {
+        --bg-0: #07090d;
+        --bg-1: #0d1117;
+        --bg-2: #121821;
+        --bg-3: #18202b;
+        --bg-4: #1f2935;
+        --bg-input: #0a0e14;
+        --line: #1e2733;
+        --line-strong: #2b3646;
+        --text-0: #e9eef5;
+        --text-1: #aab5c5;
+        --text-2: #6f7c8e;
+        --text-3: #4b5667;
+        --accent: #e6b450;
+        --accent-soft: rgba(230, 180, 80, 0.12);
+        --accent-ring: rgba(230, 180, 80, 0.35);
+        --up: #2ecc8a;
+        --up-soft: rgba(46, 204, 138, 0.12);
+        --down: #ff5a67;
+        --down-soft: rgba(255, 90, 103, 0.12);
+        --info: #4ea1ff;
+        --info-soft: rgba(78, 161, 255, 0.14);
+        --warn: #f0a63a;
+        --warn-soft: rgba(240, 166, 58, 0.13);
+        --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        --font-mono: 'JetBrains Mono', Consolas, Monaco, monospace;
+        --r-sm: 4px;
+        --r-md: 6px;
+        --r-lg: 10px;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+        margin: 0;
+        background: var(--bg-0);
+        color: var(--text-0);
+        font: 14px/1.5 var(--font-ui);
+    }
+
+    a { color: var(--accent); }
+
+    code { font-family: var(--font-mono); font-size: 0.86em; color: var(--accent); }
+
+    /* --- Document layout ---------------------------------------------------------------------- */
+
+    .doc-nav {
+        position: fixed;
+        top: 0;
+        left: 0;
+        bottom: 0;
+        width: 250px;
+        overflow-y: auto;
+        padding: 20px 16px;
+        background: var(--bg-1);
+        border-right: 1px solid var(--line);
+        font-size: 13px;
+    }
+    .doc-nav h2 { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-2); margin: 18px 0 6px; }
+    .doc-nav a { display: flex; justify-content: space-between; gap: 6px; padding: 3px 6px; border-radius: var(--r-sm); color: var(--text-1); text-decoration: none; }
+    .doc-nav a:hover { background: var(--bg-3); color: var(--text-0); }
+    .doc-nav .nav-status { font-size: 10px; color: var(--text-3); }
+    .doc-nav .nav-status.yes { color: var(--up); }
+    .doc-nav .nav-status.later { color: var(--warn); }
+    .doc-nav .nav-status.no { color: var(--down); }
+    .doc-nav .nav-status.change { color: var(--info); }
+
+    main { margin-left: 250px; padding: 32px 48px 120px; max-width: 1400px; }
+
+    h1 { font-size: 26px; margin: 0 0 4px; }
+    .lede { color: var(--text-1); max-width: 820px; }
+    .doc-section-title { margin: 56px 0 4px; font-size: 13px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); }
+    .doc-section-intro { color: var(--text-1); margin: 0 0 20px; max-width: 900px; }
+
+    .proposal {
+        margin: 0 0 28px;
+        border: 1px solid var(--line);
+        border-radius: var(--r-lg);
+        background: var(--bg-1);
+        overflow: hidden;
+    }
+    .proposal-head { display: flex; align-items: baseline; gap: 12px; padding: 16px 20px 0; }
+    .proposal-id { font-family: var(--font-mono); font-size: 12px; color: var(--accent); background: var(--accent-soft); padding: 2px 8px; border-radius: var(--r-sm); }
+    .proposal-head h3 { margin: 0; font-size: 18px; flex: 1; }
+    .effort { font-size: 11px; color: var(--text-2); border: 1px solid var(--line-strong); border-radius: 99px; padding: 1px 8px; }
+    /* Settled proposals collapse to their head and a one-line decision. */
+    .proposal-toggle { font: inherit; font-size: 11px; font-weight: 600; color: var(--text-1); background: var(--bg-2); border: 1px solid var(--line-strong); border-radius: 99px; padding: 2px 10px; cursor: pointer; }
+    .proposal-toggle:hover { color: var(--text-0); background: var(--bg-3); }
+    .proposal-settled { display: none; padding: 6px 20px 16px; font-size: 13px; color: var(--text-2); }
+    .proposal-settled b { color: var(--text-1); }
+    .proposal.collapsed .proposal-settled { display: block; }
+    .proposal.collapsed > :not(.proposal-head):not(.proposal-settled) { display: none; }
+    .nav-collapse { display: flex; gap: 6px; margin-top: 8px; }
+    .proposal-why { padding: 6px 20px 0; color: var(--text-1); max-width: 980px; }
+    .proposal-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0; margin-top: 14px; border-top: 1px solid var(--line); }
+    .proposal-body.stacked { grid-template-columns: minmax(0, 1fr); }
+    .preview { padding: 18px; background: var(--bg-0); border-right: 1px solid var(--line); }
+    .proposal-body.stacked .preview { border-right: 0; border-bottom: 1px solid var(--line); }
+    .label-small { font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-3); margin: 0 0 8px; }
+    .code-col { padding: 18px; min-width: 0; }
+    pre {
+        margin: 0;
+        padding: 14px;
+        background: var(--bg-input);
+        border: 1px solid var(--line);
+        border-radius: var(--r-md);
+        overflow-x: auto;
+        font: 12.5px/1.55 var(--font-mono);
+        color: #c9d3e0;
+    }
+    pre .k { color: #c792ea; }
+    pre .s { color: #a5d6a7; }
+    pre .n { color: #f78c6c; }
+    pre .c { color: #5c6b80; font-style: italic; }
+    pre .f { color: #82aaff; }
+    .notes { padding: 0 20px 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 20px; border-top: 1px solid var(--line); }
+    .notes h4 { margin: 14px 0 6px; font-size: 12px; color: var(--text-2); text-transform: uppercase; letter-spacing: 0.08em; }
+    .notes ul { margin: 0; padding-left: 18px; color: var(--text-1); font-size: 13px; }
+    .notes li { margin: 3px 0; }
+
+    .decision { display: flex; align-items: flex-start; gap: 12px; padding: 12px 20px; background: var(--bg-2); border-top: 1px solid var(--line); }
+    .decision select, .decision textarea {
+        background: var(--bg-input);
+        color: var(--text-0);
+        border: 1px solid var(--line-strong);
+        border-radius: var(--r-md);
+        font: inherit;
+        font-size: 13px;
+        padding: 6px 8px;
+    }
+    .decision textarea { flex: 1; min-height: 34px; resize: vertical; }
+    .decision label { font-size: 12px; color: var(--text-2); padding-top: 7px; }
+
+    /* --- Mockup: shared panel look (mirrors the app's UI section) ------------------------------ */
+
+    .m-shell { background: var(--bg-1); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 14px; }
+    .m-panel { background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 12px; }
+    .m-panel + .m-panel, .m-gap { margin-top: 12px; }
+    /* Panels side by side in a row line up top and bottom: the stacking gap above doesn't apply. */
+    .m-grid > .m-panel { margin-top: 0; display: flex; flex-direction: column; }
+    .m-grid > .m-panel > .m-grid { flex: 1; align-content: start; }
+    .m-grid > .m-panel > .m-grid.fill { align-content: stretch; }
+    .m-title { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-2); margin: 0 0 8px; }
+    .m-heading { font-size: 15px; font-weight: 700; margin: 0 0 8px; }
+    .m-text { color: var(--text-1); font-size: 13px; margin: 0; }
+    .m-muted { color: var(--text-2); font-size: 12px; }
+    .mono { font-family: var(--font-mono); }
+    .up { color: var(--up); }
+    .down { color: var(--down); }
+
+    .ic {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 20px;
+        height: 20px;
+        flex: none;
+        border-radius: 4px;
+        vertical-align: middle;
+    }
+    .ic img { max-width: 20px; max-height: 20px; }
+    .ic.fallback { background: radial-gradient(circle at 35% 35%, #9aa8b8, #3a4655); }
+    .itm { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 13px; }
+
+    /* Inputs */
+    .m-field label { display: block; font-size: 12px; font-weight: 600; color: var(--text-1); margin-bottom: 4px; }
+    .m-input {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        height: 30px;
+        padding: 0 8px;
+        background: var(--bg-input);
+        border: 1px solid var(--line-strong);
+        border-radius: var(--r-md);
+        font-family: var(--font-mono);
+        font-size: 13px;
+    }
+    .m-input .grow { flex: 1; }
+    .m-input.edited { border-color: var(--accent-ring); }
+    .chip { font-family: var(--font-ui); font-size: 10.5px; padding: 1px 6px; border-radius: 99px; background: var(--bg-4); color: var(--text-1); white-space: nowrap; }
+    .chip.market { background: var(--info-soft); color: var(--info); }
+    .chip.edited { background: var(--accent-soft); color: var(--accent); }
+    .reset { color: var(--text-2); font-size: 13px; cursor: default; }
+    .m-hint { font-size: 11px; color: var(--text-2); margin-top: 3px; }
+
+    .m-grid { display: grid; gap: 10px; }
+    .cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .span-2 { grid-column: span 2; }
+
+    /* Stats */
+    .stat { background: var(--bg-3); border: 1px solid var(--line); border-radius: var(--r-md); padding: 8px 10px; }
+    .stat .lbl { font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-2); }
+    .stat .val { font-family: var(--font-mono); font-size: 17px; font-weight: 700; margin-top: 2px; }
+    .stat .sub { font-size: 11px; color: var(--text-2); margin-top: 1px; }
+    .stat.good { border-color: rgba(46, 204, 138, 0.35); background: linear-gradient(180deg, var(--up-soft), var(--bg-3)); }
+    .stat.good .val { color: var(--up); }
+    .stat.bad { border-color: rgba(255, 90, 103, 0.35); background: linear-gradient(180deg, var(--down-soft), var(--bg-3)); }
+    .stat.bad .val { color: var(--down); }
+    .stat.hero { padding: 14px 16px; }
+    .stat.hero .val { font-size: 30px; }
+    .delta { font-family: var(--font-mono); font-size: 11px; margin-left: 6px; }
+
+    /* Tables */
+    .m-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .m-table th { text-align: left; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-2); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--line-strong); }
+    .m-table td { padding: 6px 8px; border-bottom: 1px solid var(--line); }
+    .m-table .num { text-align: right; font-family: var(--font-mono); }
+    .m-table tfoot td { border-top: 1px solid var(--line-strong); border-bottom: 0; font-weight: 700; color: var(--text-1); }
+    .m-table tr.hl td { background: var(--accent-soft); }
+    .m-table tr.hl td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+    .m-table tr.dim td { opacity: 0.45; }
+    .cell-bar { position: relative; }
+    .cell-bar .bar { position: absolute; right: 8px; top: 50%; height: 16px; transform: translateY(-50%); border-radius: 3px; opacity: 0.22; }
+    .cell-bar span { position: relative; }
+    .heat-1 { background: rgba(46, 204, 138, 0.08); }
+    .heat-2 { background: rgba(46, 204, 138, 0.18); }
+    .heat-3 { background: rgba(46, 204, 138, 0.3); }
+    .heat-neg { background: rgba(255, 90, 103, 0.16); }
+    .badge { font-size: 10.5px; font-weight: 600; padding: 1px 7px; border-radius: 99px; }
+    .badge.good { background: var(--up-soft); color: var(--up); }
+    .badge.bad { background: var(--down-soft); color: var(--down); }
+    .badge.warn { background: var(--warn-soft); color: var(--warn); }
+    .badge.info { background: var(--info-soft); color: var(--info); }
+
+    /* Sections, tabs, segmented controls */
+    .m-section { border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--bg-2); }
+    .m-section + .m-section { margin-top: 10px; }
+    .m-section-head { display: flex; align-items: center; gap: 8px; padding: 9px 12px; font-weight: 600; font-size: 13px; }
+    .m-section-head .caret { color: var(--text-2); width: 12px; }
+    .m-section-head .summary { margin-left: auto; font-family: var(--font-mono); font-size: 12px; color: var(--text-2); font-weight: 400; }
+    .m-section-body { padding: 0 12px 12px; }
+    .m-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line-strong); margin-bottom: 12px; }
+    .m-tab { padding: 6px 12px; font-size: 13px; color: var(--text-2); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+    .m-tab.on { color: var(--text-0); border-color: var(--accent); }
+    .m-tab .count { font-size: 10px; background: var(--bg-4); color: var(--text-1); border-radius: 99px; padding: 0 6px; margin-left: 4px; }
+    .seg { display: inline-flex; background: var(--bg-input); border: 1px solid var(--line-strong); border-radius: var(--r-md); padding: 2px; gap: 2px; }
+    .seg span { padding: 3px 10px; border-radius: 4px; font-size: 12px; color: var(--text-1); }
+    .seg span.on { background: var(--bg-4); color: var(--text-0); box-shadow: inset 0 0 0 1px var(--line-strong); }
+    .slider { display: flex; align-items: center; gap: 10px; }
+    .slider .track { flex: 1; height: 4px; background: var(--bg-4); border-radius: 2px; position: relative; }
+    .slider .fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); border-radius: 2px; }
+    .slider .knob { position: absolute; top: 50%; width: 14px; height: 14px; border-radius: 50%; background: var(--text-0); transform: translate(-50%, -50%); box-shadow: 0 0 0 3px var(--accent-ring); }
+    .slider .m-input { width: 92px; }
+
+    /* Callouts */
+    .callout { display: flex; gap: 10px; padding: 10px 12px; border-radius: var(--r-md); border: 1px solid; font-size: 13px; }
+    .callout + .callout { margin-top: 8px; }
+    .callout .icon { font-weight: 700; }
+    .callout b { display: block; }
+    .callout.warn { background: var(--warn-soft); border-color: rgba(240, 166, 58, 0.35); color: #f5cf95; }
+    .callout.bad { background: var(--down-soft); border-color: rgba(255, 90, 103, 0.35); color: #ffb3b9; }
+    .callout.good { background: var(--up-soft); border-color: rgba(46, 204, 138, 0.35); color: #a7ecd0; }
+    .callout.info { background: var(--info-soft); border-color: rgba(78, 161, 255, 0.35); color: #b5d6ff; }
+
+    /* Recipe flow */
+    .recipe { display: grid; grid-template-columns: minmax(0, 1.3fr) 34px minmax(0, 1fr); align-items: center; gap: 8px; }
+    .recipe-col { display: flex; flex-direction: column; gap: 6px; }
+    .recipe-line { display: flex; align-items: center; gap: 8px; background: var(--bg-3); border: 1px solid var(--line); border-radius: var(--r-md); padding: 6px 8px; font-size: 13px; }
+    .recipe-line .qty { font-family: var(--font-mono); color: var(--text-2); font-size: 12px; min-width: 26px; }
+    .recipe-line .nm { flex: 1; font-weight: 600; }
+    .recipe-line .pr { font-family: var(--font-mono); font-size: 12px; color: var(--text-1); }
+    .recipe-line.out { border-color: var(--accent-ring); background: var(--accent-soft); }
+    .recipe-arrow { text-align: center; color: var(--accent); font-size: 22px; }
+    .recipe-foot { display: flex; justify-content: space-between; margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line-strong); font-size: 12px; color: var(--text-2); }
+    .recipe-foot b { font-family: var(--font-mono); color: var(--text-0); }
+
+    /* Receipt / breakdown */
+    .receipt { font-size: 13px; }
+    .receipt .row { display: flex; justify-content: space-between; padding: 4px 0; }
+    .receipt .row .v { font-family: var(--font-mono); }
+    .receipt .row.indent { padding-left: 14px; color: var(--text-1); font-size: 12.5px; }
+    .receipt .row.total { border-top: 1px solid var(--line-strong); margin-top: 4px; padding-top: 7px; font-weight: 700; }
+
+    /* Bars */
+    .bars .bar-row { display: grid; grid-template-columns: 150px minmax(0, 1fr) 70px; gap: 10px; align-items: center; padding: 4px 0; font-size: 13px; }
+    .bars .bar-track { height: 14px; background: var(--bg-3); border-radius: 3px; position: relative; overflow: hidden; }
+    .bars .bar-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; }
+    .bars .bar-val { text-align: right; font-family: var(--font-mono); font-size: 12px; }
+
+    /* Chart */
+    .chart svg { display: block; width: 100%; height: auto; }
+    .legend { display: flex; gap: 14px; font-size: 12px; color: var(--text-1); margin-bottom: 6px; }
+    .legend i { display: inline-block; width: 10px; height: 3px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
+
+    /* Current state */
+    .now { display: grid; grid-template-columns: minmax(0, 520px) minmax(0, 1fr); gap: 24px; align-items: start; }
+    .now img { width: 100%; border: 1px solid var(--line); border-radius: var(--r-lg); }
+    .issue { background: var(--bg-1); border: 1px solid var(--line); border-radius: var(--r-md); padding: 10px 12px; margin-bottom: 8px; font-size: 13px; color: var(--text-1); }
+    .issue b { color: var(--text-0); }
+    .issue .refs { font-family: var(--font-mono); font-size: 11px; color: var(--accent); }
+
+    .principles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .principle { background: var(--bg-1); border: 1px solid var(--line); border-radius: var(--r-md); padding: 10px 12px; font-size: 13px; color: var(--text-1); }
+    .principle b { color: var(--text-0); display: block; margin-bottom: 2px; }
+
+    .summary-table { width: 100%; border-collapse: collapse; font-size: 13px; background: var(--bg-1); border: 1px solid var(--line); border-radius: var(--r-lg); }
+    .summary-table th, .summary-table td { padding: 8px 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+    .summary-table th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-2); }
+    .btn { background: var(--accent); color: #1a1306; border: 0; border-radius: var(--r-md); padding: 7px 14px; font-weight: 700; font: inherit; font-weight: 700; cursor: pointer; }
+    .btn.ghost { background: transparent; color: var(--text-1); border: 1px solid var(--line-strong); }
+    .toolbar { display: flex; gap: 8px; margin: 12px 0; flex-wrap: wrap; }
+    .markdown-output {
+        width: 100%;
+        min-height: 220px;
+        background: var(--bg-input);
+        color: #c9d3e0;
+        border: 1px solid var(--line-strong);
+        border-radius: var(--r-md);
+        padding: 12px;
+        font: 12px/1.5 var(--font-mono);
+        resize: vertical;
+    }
+
+    /* Revision markers and the changelog */
+    .rev { font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--info); background: var(--info-soft); border-radius: 99px; padding: 1px 7px; margin-right: 6px; vertical-align: 1px; }
+    .code-caption { margin: 0 0 8px; font-size: 12px; color: var(--text-2); }
+    .changelog { background: var(--bg-1); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 12px 16px; margin-top: 16px; max-width: 980px; }
+    .changelog h4 { margin: 0 0 6px; font-size: 13px; }
+    .changelog ul { margin: 0; padding-left: 18px; color: var(--text-1); font-size: 13px; }
+    .changelog li { margin: 3px 0; }
+
+    /* F1: display order diagram and option cards */
+    .order-diagram { display: grid; grid-template-columns: minmax(0, 1fr) 40px minmax(0, 1.3fr); gap: 10px; align-items: start; }
+    .order-col { display: flex; flex-direction: column; gap: 6px; }
+    .order-step { display: flex; align-items: center; gap: 8px; background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--r-md); padding: 6px 10px; font-size: 13px; }
+    .order-step .n { font-family: var(--font-mono); font-size: 11px; color: var(--text-2); width: 14px; }
+    .order-step.muted { color: var(--text-2); border-style: dashed; }
+    .order-step .slot-tag { margin-left: auto; }
+    .order-arrow { align-self: center; text-align: center; color: var(--accent); font-size: 24px; }
+    .order-row { display: flex; gap: 6px; }
+    .order-slot { border: 1px solid; border-radius: var(--r-md); padding: 10px 12px; font-size: 13px; color: var(--text-1); }
+    .order-slot b { display: block; font-family: var(--font-mono); font-size: 11px; margin-bottom: 2px; }
+    .slot-tag { font-family: var(--font-mono); font-size: 10.5px; padding: 1px 7px; border-radius: 99px; border: 1px solid; }
+    .s-summary { background: var(--up-soft); border-color: rgba(46, 204, 138, 0.4); color: #a7ecd0; }
+    .s-recipe { background: var(--accent-soft); border-color: var(--accent-ring); color: #f3d79c; }
+    .s-settings { background: var(--info-soft); border-color: rgba(78, 161, 255, 0.4); color: #b5d6ff; }
+    .s-prices { background: var(--warn-soft); border-color: rgba(240, 166, 58, 0.4); color: #f5cf95; }
+    .tree-diagram { grid-template-columns: minmax(0, 1.2fr) 40px minmax(0, 1fr); }
+    pre.tree { line-height: 1.9; }
+    pre.tree .t-call { color: #82aaff; }
+    pre.tree .t-note { color: #5c6b80; font-style: italic; }
+    .options-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .option-card { background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 12px; min-width: 0; }
+    .option-card.recommended { border-color: rgba(46, 204, 138, 0.5); box-shadow: 0 0 0 1px rgba(46, 204, 138, 0.2); }
+    .option-card h5 { margin: 0 0 8px; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+    .option-letter { font-family: var(--font-mono); font-size: 12px; background: var(--bg-4); border-radius: var(--r-sm); padding: 1px 7px; }
+    .option-card ul { margin: 8px 0 0; padding-left: 18px; font-size: 12.5px; }
+    .option-card li { margin: 2px 0; }
+    .option-card ul.pros li::marker { content: '+  '; color: var(--up); }
+    .option-card ul.cons li::marker { content: '−  '; color: var(--down); }
+    .option-card ul.pros { color: var(--text-1); }
+    .option-card ul.cons { color: var(--text-1); margin-top: 2px; }
+</style>
+</head>
+<body>
+
+<nav class="doc-nav" id="nav">
+    <div style="font-weight:700;font-size:14px">PlayDeal engine architecture</div>
+    <div class="m-muted" id="nav-save-note">Decisions save in this browser</div>
+    <a href="#summary" style="margin-top:8px">→ Decisions and Markdown</a>
+    <div class="nav-collapse">
+        <button class="proposal-toggle" id="expand-all" type="button">Expand all</button>
+        <button class="proposal-toggle" id="collapse-settled" type="button">Collapse decided</button>
+    </div>
+    <div id="nav-links"></div>
+</nav>
+
+<main>
+    <h1>PlayDeal engine architecture: proposals</h1>
+    <p class="lede">
+        A target shape for the game engine in <code>server/PlayDeal/src</code>, so that it's ready for a server and
+        clients to sit on top of it. It's designed to be reached step by step from today's code, with the tests
+        passing at each step. Each proposal has a diagram or mockup, the code that would produce it, and a decision
+        box. Change any of them, then use <b>Copy</b> or <b>Download</b> at the bottom (or the Markdown box there) to
+        paste the result back into chat.
+    </p>
+    <p class="m-muted">
+        Drafted 2026-11-28 against <code>src/PlayDealGame.js</code>, <code>src/card/*</code>, <code>src/player/*</code>,
+        <code>src/turn/**</code> and <code>tests/test/*</code>. Decision record: <code>decisions.md</code> in this folder.
+    </p>
+
+    <div class="changelog">
+        <h4><span class="rev">Rev 1</span> 2026-11-28: first proposals</h4>
+        <ul>
+            <li>15 proposals in six groups: core shape (A), commands and results (B), cards (C), turns and requests (D), multiplayer readiness (E), layout and tests (F).</li>
+            <li><a href="#p-Z1">Z1</a> rewrites the triple-"No" birthday test in the new shape; a build order follows it.</li>
+        </ul>
+    </div>
+
+    <!-- ===================================================================================== -->
+    <h2 class="doc-section-title" id="current">Where we are</h2>
+    <p class="doc-section-intro">
+        How the engine is put together today, and the problems that matter once real players connect over a network.
+        Each problem lists the proposals that fix it.
+    </p>
+    <div class="now">
+<pre class="tree">PlayDealGame   <span class="t-note">925 lines: every rule and every public action</span>
+├─ CardManager       <span class="t-note">cards + property sets, card data inline</span>
+│  └─ CardFactory    <span class="t-note">one big switch over card keys</span>
+├─ PlayerManager     <span class="t-note">players, hands, banks, collections</span>
+├─ TurnManager
+│  └─ Turn           <span class="t-note">stored phase, action count</span>
+│     └─ RequestManager   <span class="t-note">a new one every turn</span>
+│        ├─ Request ──► game          <span class="t-note">back-reference</span>
+│        ├─ RequestContest ──► Request <span class="t-note">one per "No"</span>
+│        └─ RequestStack
+├─ deck / activePile / discardPile
+└─ RandomNumberGen   <span class="t-note">seeded</span>
+
+templates/default.js <span class="t-note">card data, not loaded by anything</span></pre>
+        <div>
+            <div class="issue"><b>1. Actions don't say who is acting.</b> <code>playCardToBankFromHand(cardId)</code> assumes the current player, so a server can't check that the sender is allowed to do it. <div class="refs">A1 · B2</div></div>
+            <div class="issue"><b>2. Rules live in four places.</b> PlayDealGame, Turn, RequestManager and the Request classes all hold rules; paying a request is written twice (<code>payRequest</code> and <code>RequestValue.comply</code>) and they disagree. <div class="refs">A1 · A2 · D3</div></div>
+            <div class="issue"><b>3. Failures don't say why.</b> A refused action returns <code>undefined</code>, <code>null</code> or <code>false</code>, so the client can't tell the player what went wrong. <div class="refs">B1</div></div>
+            <div class="issue"><b>4. A card's place is implied, not recorded.</b> Moving is a hand-written remove + add, and "where is card 12?" needs a search: that's the TODO blocking property payments. <div class="refs">A3</div></div>
+            <div class="issue"><b>5. Card data is in three places</b> (CardFactory, CardManager, the unused template), and scenarios are a switch. Adding a card means editing code in several files. <div class="refs">C1 · C2</div></div>
+            <div class="issue"><b>6. The phase is stored and pushed by hand.</b> The request phase is never entered, and nothing stops the turn ending with requests still open. <div class="refs">D1</div></div>
+            <div class="issue"><b>7. "No" chains are linked requests</b> that accept and decline each other in a cascade, and all requests disappear when the turn ends. <div class="refs">D2</div></div>
+            <div class="issue"><b>8. Nothing tells clients what changed</b>, and <code>serialize()</code> includes every player's hand. <div class="refs">E1 · E2</div></div>
+            <div class="issue"><b>9. Games can't be loaded.</b> <code>unserialize</code> is mostly stubs or misspelled. <div class="refs">E3</div></div>
+            <div class="issue"><b>10. Tests are costly to set up</b> (clear the deck, move cards by hand), and <code>npm test</code> passes even when tests fail. <div class="refs">F1 · F2</div></div>
+        </div>
+    </div>
+
+    <h2 class="doc-section-title" id="principles">Principles</h2>
+    <p class="doc-section-intro">Rules every proposal below follows.</p>
+    <div class="principles">
+        <div class="principle"><b>One way in</b>Every change to a game goes through <code>game.dispatch(command)</code>. Nothing outside the engine calls rule methods or touches state.</div>
+        <div class="principle"><b>Commands name the actor</b>Every command carries <code>playerId</code>, and the engine checks it. The server fills it from the connection, never from the client's message.</div>
+        <div class="principle"><b>State is data, rules are functions</b>State objects hold data and protect their own invariants. Rules receive the state as an argument; no model keeps a reference to the game.</div>
+        <div class="principle"><b>Cards are data</b>What a card is (value, tags, ability) lives in one definitions file. What an ability does lives in one module per ability.</div>
+        <div class="principle"><b>A card is in exactly one place</b>Card locations are recorded in one index and change only through <code>zones.move</code>.</div>
+        <div class="principle"><b>Deterministic</b>All randomness comes from the seeded RNG, so the same seed and the same commands always give the same game.</div>
+        <div class="principle"><b>The engine knows nothing about networking</b>No sockets, rooms or timers in <code>src/</code>. The server layer wraps the engine: commands in, events and views out.</div>
+        <div class="principle"><b>Move in small steps</b>Each build step keeps the existing tests passing (ported where the API changes) before the next starts.</div>
+    </div>
+
+    <!-- ===================================================================================== -->
+    <h2 class="doc-section-title" id="g-a">A · Core shape</h2>
+    <p class="doc-section-intro">How a player's action travels through the engine, and where state lives.</p>
+
+    <section class="proposal" data-id="A1" data-title="Command dispatch: one entry point, one file per action">
+        <div class="proposal-head"><span class="proposal-id">A1</span><h3>Command dispatch: one entry point, one file per action</h3><span class="effort">Effort: M</span></div>
+        <p class="proposal-why">Problems 1 and 2. Each player action becomes a small module with its checks and its effect side by side. <code>PlayDealGame</code> shrinks to dispatching, views and save/load, instead of holding every rule.</p>
+        <div class="proposal-body stacked">
+            <div class="preview">
+                <p class="label-small">How a command flows</p>
+                <div class="order-diagram">
+                    <div class="order-col">
+                        <div class="order-step"><span class="n">1</span>Client sends <code>{ type, ...fields }</code></div>
+                        <div class="order-step"><span class="n">2</span>Server adds <code>playerId</code> from the connection</div>
+                        <div class="order-step"><span class="n">3</span><code>game.dispatch(command)</code></div>
+                    </div>
+                    <div class="order-arrow">→</div>
+                    <div class="order-col">
+                        <div class="order-step"><span class="n">4</span>Look up the action by <code>type</code><span class="slot-tag s-settings">actions/</span></div>
+                        <div class="order-step"><span class="n">5</span>Run its guards in order, stop at the first error<span class="slot-tag s-prices">B2</span></div>
+                        <div class="order-step"><span class="n">6</span><code>apply</code> changes state, emits events<span class="slot-tag s-recipe">E1</span></div>
+                        <div class="order-step"><span class="n">7</span>Command appended to the log<span class="slot-tag s-summary">E3</span></div>
+                        <div class="order-step"><span class="n">8</span>Returns <code>{ ok, events }</code> or <code>{ ok: false, error }</code><span class="slot-tag s-prices">B1</span></div>
+                    </div>
+                </div>
+                <div class="m-panel m-gap">
+                    <p class="m-title">Commands (replacing today's public methods)</p>
+                    <table class="m-table">
+                        <thead><tr><th>Command</th><th>Replaces</th></tr></thead>
+                        <tbody>
+                            <tr><td class="mono">drawCards</td><td>dealTurnStartingCards</td></tr>
+                            <tr><td class="mono">bankCard</td><td>playCardToBankFromHand</td></tr>
+                            <tr><td class="mono">playProperty</td><td>playCardToNewCollectionFromHand, playCardToExistingCollectonFromHand</td></tr>
+                            <tr><td class="mono">moveProperty</td><td>transferCardToNew/ExistingCollectionFromCollection</td></tr>
+                            <tr><td class="mono">flipWild</td><td>toggleWildCardColorInHand / InCollection</td></tr>
+                            <tr><td class="mono">playAction</td><td>chargePlayerValue, chargeRentForCollection (+ every future action card, C2)</td></tr>
+                            <tr><td class="mono">sayNo · giveIn · pay</td><td>contestRequest, acceptRequest, payRequest (D2, D3)</td></tr>
+                            <tr><td class="mono">placeProperty</td><td>claimRequestCards (D3)</td></tr>
+                            <tr><td class="mono">discard · endTurn</td><td>discardCards, tryToPassTurn</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="code-col">
+                <p class="label-small">Code</p>
+                <p class="code-caption">PlayDealGame.js: the only way in.</p>
+<pre class="js">dispatch(command) {
+    const action = this._actions.get(command.type);
+    if (!action) {
+        return fail(error(Errors.UNKNOWN_ACTION, `No action called "${command.type}"`));
+    }
+
+    const problem = runGuards(action.guards, this._state, command);
+    if (problem) {
+        return fail(problem);
+    }
+
+    const events = new EventLog();
+    action.apply(this._state, command, events);
+    advanceTurnIfDone(this._state, events);
+    this._commandLog.push(command);
+
+    return succeed(events.flush());
+}</pre>
+                <p class="code-caption" style="margin-top:14px">actions/bankCard.js: an action is its guards plus its effect.</p>
+<pre class="js">// command: { type: 'bankCard', playerId, cardId }
+module.exports = {
+    type: Command.BANK_CARD,
+
+    guards: [
+        isTurnOwner,
+        isPhase(Phase.ACTION),
+        hasActionsLeft,
+        cardIsIn('hand'),
+        cardHasTag(Card.TAG_BANKABLE),
+    ],
+
+    apply(state, command, events) {
+        state.zones.move(command.cardId, `bank:${command.playerId}`, events);
+        useAction(state, events);
+    },
+};</pre>
+            </div>
+        </div>
+        <div class="notes">
+            <div><h4>Notes</h4><ul>
+                <li>The guards run before anything changes, so a refused command never leaves the game half-changed.</li>
+                <li>Actions are registered in one list (<code>actions/index.js</code>), so the full set of things a player can do is visible in one file.</li>
+                <li>Today's "play to new collection" and "play to existing collection" become one command with an optional <code>collectionId</code> (missing means a new collection). The same goes for the two move methods and the two flip methods.</li>
+                <li>Free actions (<code>moveProperty</code>, <code>flipWild</code>) leave out <code>hasActionsLeft</code> and don't call <code>useAction</code>.</li>
+            </ul></div>
+            <div><h4>Open questions</h4><ul>
+                <li>Merge the paired methods into single commands with optional fields? Drafted: <b>yes</b>.</li>
+                <li>When a command finishes the turn, should the same <code>dispatch</code> start the next player's turn (emitting <code>turnStarted</code>)? Drafted: <b>yes</b>, so there is never a "between turns" state to handle.</li>
+            </ul></div>
+        </div>
+    </section>
+
+    <section class="proposal" data-id="A2" data-title="GameState: data only, no game back-references">
+        <div class="proposal-head"><span class="proposal-id">A2</span><h3>GameState: data only, no game back-references</h3><span class="effort">Effort: M</span></div>
+        <p class="proposal-why">Problem 2. Today Requests, Turn and SelectionContext each hold <code>game</code> and call back into it, so you can't test or reason about one piece without the whole game. Instead, one <code>GameState</code> holds all the data, and rules get it passed in.</p>
+        <div class="proposal-body stacked">
+            <div class="preview">
+                <p class="label-small">Today → proposed</p>
+                <div class="order-diagram tree-diagram">
+<pre class="tree">PlayDealGame
+├─ CardManager
+├─ PlayerManager ──► game
+├─ TurnManager ──► game
+│  └─ Turn ──► game
+│     └─ RequestManager ──► game
+│        └─ Request ──► game
+└─ SelectionContext ──► game
+<span class="t-note">every arrow is a back-reference</span></pre>
+                    <div class="order-arrow">→</div>
+<pre class="tree">PlayDealGame   <span class="t-note">dispatch, getView, save/load</span>
+└─ GameState   <span class="t-note">data only</span>
+   ├─ settings   <span class="t-note">hand limit, actions per turn…</span>
+   ├─ rng
+   ├─ cards      <span class="t-note">CardStore (C1)</span>
+   ├─ zones      <span class="t-note">ZoneStore (A3)</span>
+   ├─ players    <span class="t-note">join order, names</span>
+   ├─ collections <span class="t-note">owner per collection</span>
+   ├─ turn       <span class="t-note">facts only (D1)</span>
+   └─ requests   <span class="t-note">RequestStore (D2)</span>
+
+actions/ · abilities/ · rules/
+<span class="t-note">functions of (state, command, events)</span></pre>
+                </div>
+            </div>
+            <div class="code-col">
+                <p class="label-small">Code</p>
+<pre class="js">// state/GameState.js: everything a game knows, nothing it does.
+// Rules receive this as an argument; nothing in here holds a game reference.
+const DEFAULT_SETTINGS = {
+    minPlayers: 2,
+    startingHandSize: 5,
+    cardsDrawnPerTurn: 2,
+    actionsPerTurn: 3,
+    maxHandSize: 7,
+    setsToWin: 3,
+};
+
+class GameState {
+    constructor({ seed, deckList, settings }) {
+        this.settings = { ...DEFAULT_SETTINGS, ...settings };
+        this.rng = new RandomNumberGen(seed);
+        this.cards = new CardStore(CARD_DEFINITIONS, deckList);
+        this.zones = new ZoneStore();
+        this.players = new PlayerStore();
+        this.collections = new CollectionStore();
+        this.turn = null;
+        this.requests = new RequestStore();
+        this.status = { stage: Stage.LOBBY, winnerId: null };
+    }
+}</pre>
+            </div>
+        </div>
+        <div class="notes">
+            <div><h4>Notes</h4><ul>
+                <li>Settings replace today's loose fields (<code>_maxCardsInHand</code>, <code>_actionLimit</code>…), so house rules and tests can change them in one place.</li>
+                <li>Stores keep their own small invariants (a zone can't hold a card twice, a request can't be answered by the wrong player). Rules that involve several stores live in <code>rules/</code>.</li>
+                <li><code>Manager</code>, <code>Repo</code>, <code>ModelFactory</code> (empty) and <code>SelectionContext</code> go away. A command carries plain card ids instead of a selection object.</li>
+            </ul></div>
+            <div><h4>Open questions</h4><ul>
+                <li>Keep small classes for stores and requests, or go to plain objects and functions everywhere? Drafted: <b>classes for stores</b> (they protect invariants), <b>functions for rules</b>.</li>
+                <li>Should <code>status.stage</code> (lobby, playing, finished) replace <code>_hasStarted</code> / <code>_hasEnded</code>? Drafted: <b>yes</b>, one field can't contradict itself.</li>
+            </ul></div>
+        </div>
+    </section>
+
+    <section class="proposal" data-id="A3" data-title="Zones: every card in exactly one named place">
+        <div class="proposal-head"><span class="proposal-id">A3</span><h3>Zones: every card in exactly one named place</h3><span class="effort">Effort: M</span></div>
+        <p class="proposal-why">Problem 4. Hands, banks, collections, the deck and the piles all become <b>zones</b> with string ids. One index records where every card is, and <code>move</code> is the only way to change it, so a card can't be lost or end up in two places.</p>
+        <div class="proposal-body stacked">
+            <div class="preview">
+                <p class="label-small">Mockup: a 2-player game's zones</p>
+                <div class="m-grid cols-2">
+                    <div class="m-panel">
+                        <p class="m-title">Zones</p>
+                        <table class="m-table">
+                            <thead><tr><th>Zone id</th><th class="num">Cards</th></tr></thead>
+                            <tbody>
+                                <tr><td class="mono">deck</td><td class="num">71</td></tr>
+                                <tr><td class="mono">active</td><td class="num">1</td></tr>
+                                <tr><td class="mono">discard</td><td class="num">0</td></tr>
+                                <tr class="hl"><td class="mono">hand:1</td><td class="num">5</td></tr>
+                                <tr><td class="mono">bank:1</td><td class="num">2</td></tr>
+                                <tr><td class="mono">collection:4</td><td class="num">2</td></tr>
+                                <tr><td class="mono">hand:2</td><td class="num">7</td></tr>
+                                <tr><td class="mono">bank:2</td><td class="num">1</td></tr>
+                                <tr><td class="mono">pending:3</td><td class="num">1</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="m-panel">
+                        <p class="m-title">Location index</p>
+                        <table class="m-table">
+                            <thead><tr><th>Card</th><th>Is in</th></tr></thead>
+                            <tbody>
+                                <tr><td class="mono">12</td><td class="mono">hand:1</td></tr>
+                                <tr><td class="mono">13</td><td class="mono">collection:4</td></tr>
+                                <tr><td class="mono">40</td><td class="mono">bank:2</td></tr>
+                                <tr><td class="mono">41</td><td class="mono">pending:3</td></tr>
+                                <tr class="dim"><td class="mono">…</td><td></td></tr>
+                            </tbody>
+                        </table>
+                        <div class="callout info m-gap"><span class="icon">i</span><div><b>One lookup</b><code>whereIs(41)</code> answers "can player 2 pay with card 41?" without searching every container.</div></div>
+                    </div>
+                </div>
+            </div>
+            <div class="code-col">
+                <p class="label-small">Code</p>
+<pre class="js" data-run>// state/ZoneStore.js
+class ZoneStore {
+    constructor() {
+        this._zones = new Map();     // zoneId -> card ids in order (last = top)
+        this._locations = new Map(); // cardId -> zoneId
+    }
+
+    addZone(zoneId) {
+        if (this._zones.has(zoneId)) {
+            throw new Error(`Zone "${zoneId}" already exists`);
+        }
+        this._zones.set(zoneId, []);
+    }
+
+    whereIs(cardId) {
+        return this._locations.get(cardId) || null;
+    }
+
+    cardsIn(zoneId) {
+        return [...this._getZone(zoneId)];
+    }
+
+    // The only way a card changes place, so it can never be in two zones at once.
+    move(cardId, toZoneId, events) {
+        const toZone = this._getZone(toZoneId);
+        const fromZoneId = this.whereIs(cardId);
+        if (fromZoneId) {
+            removeCardId(this._getZone(fromZoneId), cardId);
+        }
+
+        toZone.push(cardId);
+        this._locations.set(cardId, toZoneId);
+        events.emit('cardMoved', { cardId, from: fromZoneId, to: toZoneId });
+    }
+
+    _getZone(zoneId) {
+        const zone = this._zones.get(zoneId);
+        if (!zone) {
+            throw new Error(`No zone called "${zoneId}"`);
+        }
+        return zone;
+    }
+}
+
+const removeCardId = (cardIds, cardId) => {
+    const index = cardIds.indexOf(cardId);
+    cardIds.splice(index, 1);
+};</pre>
+            </div>
+        </div>
+        <div class="notes">
+            <div><h4>Notes</h4><ul>
+                <li>Zone ids: <code>deck</code>, <code>active</code>, <code>discard</code>, <code>hand:&lt;playerId&gt;</code>, <code>bank:&lt;playerId&gt;</code>, <code>collection:&lt;collectionId&gt;</code>, <code>pending:&lt;requestId&gt;</code> (cards paid but not yet placed, D3).</li>
+                <li>A collection's owner lives in <code>CollectionStore</code>; its cards live in its zone. An empty collection zone is removed after a move.</li>
+                <li>Moving to a zone that doesn't exist throws. That's a programming error rather than a player mistake, because the guards have already checked the command.</li>
+                <li>Replaces <code>CardContainer</code>, <code>Collection</code>'s card handling, and <code>PlayerManager</code>'s hand and bank maps.</li>
+            </ul></div>
+            <div><h4>Open questions</h4><ul>
+                <li>Zone ids as strings (<code>'hand:1'</code>) or objects (<code>{ kind, ownerId }</code>)? Drafted: <b>strings</b>. They're readable in logs and events, and safe as Map keys.</li>
+                <li>Should a collection's property set be worked out from its cards (the first card with a definite set) instead of stored? Drafted: <b>work it out</b>. Today's stored <code>activeSet</code> can drift from the cards after a move or a flip.</li>
+            </ul></div>
+        </div>
+    </section>
+
+    <!-- ===================================================================================== -->
+    <h2 class="doc-section-title" id="g-b">B · Commands and results</h2>
+    <p class="doc-section-intro">What a command gets back, and how its checks are written.</p>
+
+    <section class="proposal" data-id="B1" data-title="One result shape with error codes">
+        <div class="proposal-head"><span class="proposal-id">B1</span><h3>One result shape with error codes</h3><span class="effort">Effort: S</span></div>
+        <p class="proposal-why">Problem 3. Every <code>dispatch</code> returns either <code>{ ok: true, events }</code> or <code>{ ok: false, error: { code, message } }</code>. The client switches on <code>code</code>, people read <code>message</code>, and tests assert on both.</p>
+        <div class="proposal-body stacked">
+            <div class="preview">
+                <p class="label-small">Mockup: what the client receives</p>
+                <div class="m-grid cols-2">
+                    <div class="m-panel">
+                        <p class="m-title">Accepted</p>
+<pre>{
+  ok: true,
+  events: [
+    { type: 'cardMoved', cardId: 12,
+      from: 'hand:1', to: 'bank:1' },
+    { type: 'actionUsed', used: 1, of: 3 }
+  ]
+}</pre>
+                    </div>
+                    <div class="m-panel">
+                        <p class="m-title">Refused</p>
+<pre>{
+  ok: false,
+  error: {
+    code: 'NO_ACTIONS_LEFT',
+    message: 'All 3 actions are used'
+  }
+}</pre>
+                        <div class="callout warn m-gap"><span class="icon">!</span><div><b>Client toast</b>All 3 actions are used</div></div>
+                    </div>
+                </div>
+            </div>
+            <div class="code-col">
+                <p class="label-small">Code</p>
+<pre class="js" data-run>// protocol/errors.js: shared with the client.
+const Errors = {
+    UNKNOWN_ACTION: 'UNKNOWN_ACTION',
+    BAD_COMMAND: 'BAD_COMMAND',
+    NOT_YOUR_TURN: 'NOT_YOUR_TURN',
+    WRONG_PHASE: 'WRONG_PHASE',
+    NO_ACTIONS_LEFT: 'NO_ACTIONS_LEFT',
+    CARD_NOT_THERE: 'CARD_NOT_THERE',
+    CARD_CANT_DO_THAT: 'CARD_CANT_DO_THAT',
+    NOT_YOUR_RESPONSE: 'NOT_YOUR_RESPONSE',
+    UNDERPAID: 'UNDERPAID',
+    OVERPAID: 'OVERPAID',
+};
+
+// rules/result.js
+const error = (code, message) => {
+    return { code, message };
+};
+
+const succeed = (events) => {
+    return { ok: true, events };
+};
+
+const fail = (problem) => {
+    return { ok: false, error: problem };
+};</pre>
+            </div>
+        </div>
+        <div class="notes">
+            <div><h4>Notes</h4><ul>
+                <li>A refused command changes nothing and isn't logged, so it can't affect a replay (E3).</li>
+                <li>Bugs (a zone that doesn't exist, a broken definition) still throw. Error codes are only for things a player can do wrong.</li>
+                <li>Command and event type names go in <code>protocol/</code> next to the error codes, so the client imports the same constants.</li>
+            </ul></div>
+            <div><h4>Open questions</h4><ul>
+                <li>Command type strings in camelCase (<code>'bankCard'</code>, matching today's constants like <code>'cardsDrawn'</code>) or SCREAMING_SNAKE? Drafted: <b>camelCase</b>.</li>
+                <li>Should errors carry structured details (for example <code>{ owed: 5, offered: 3 }</code>) for the client to show? Drafted: <b>optional <code>details</code> field</b>, added only where the UI needs it.</li>
+            </ul></div>
+        </div>
+    </section>
+
+    <section class="proposal" data-id="B2" data-title="Guards: small reusable checks listed per action">
+        <div class="proposal-head"><span class="proposal-id">B2</span><h3>Guards: small reusable checks listed per action</h3><span class="effort">Effort: S</span></div>
+        <p class="proposal-why">Problems 1 and 3. Today every method repeats its checks inline as nested <code>if</code>s (turn, phase, actions left, card in hand) and some forget one: <code>playCardToBankFromHand</code> never checks the phase. A guard is one named check that returns <code>null</code> or an error, and each action lists the guards it needs.</p>
+        <div class="proposal-body stacked">
+            <div class="preview">
+                <p class="label-small">Mockup: player 2 tries to bank a card on player 1's turn</p>
+                <div class="m-shell">
+                    <div class="order-col">
+                        <div class="order-step"><span class="n">1</span><code>isTurnOwner</code><span class="slot-tag s-prices" style="margin-left:auto">NOT_YOUR_TURN</span></div>
+                        <div class="order-step muted"><span class="n">2</span><code>isPhase(action)</code><span class="m-muted" style="margin-left:auto">not run</span></div>
+                        <div class="order-step muted"><span class="n">3</span><code>hasActionsLeft</code><span class="m-muted" style="margin-left:auto">not run</span></div>
+                        <div class="order-step muted"><span class="n">4</span><code>cardIsIn('hand')</code><span class="m-muted" style="margin-left:auto">not run</span></div>
+                        <div class="order-step muted"><span class="n">5</span><code>cardHasTag('bankable')</code><span class="m-muted" style="margin-left:auto">not run</span></div>
+                    </div>
+                    <div class="callout bad m-gap"><span class="icon">×</span><div><b>Refused: NOT_YOUR_TURN</b>Guards run in order and stop at the first error, so later guards can rely on earlier ones (<code>cardHasTag</code> knows the card exists).</div></div>
+                </div>
+            </div>
+            <div class="code-col">
+                <p class="label-small">Code</p>
+<pre class="js" data-run>// rules/guards.js: each guard returns null when the command may go ahead, else an error.
+const runGuards = (guards, state, command) => {
+    for (const guard of guards) {
+        const problem = guard(state, command);
+        if (problem) {
+            return problem;
+        }
+    }
+    return null;
+};
+
+const isTurnOwner = (state, command) => {
+    if (state.turn.playerId !== command.playerId) {
+        return error(Errors.NOT_YOUR_TURN, 'It is not your turn');
+    }
+    return null;
+};
+
+const isPhase = (phase) => {
+    return (state) => {
+        const current = currentPhase(state);
+        if (current !== phase) {
+            return error(Errors.WRONG_PHASE, `Needs the ${phase} phase, the turn is in ${current}`);
+        }
+        return null;
+    };
+};
+
+const hasActionsLeft = (state) => {
+    const limit = state.settings.actionsPerTurn;
+    if (state.turn.actionsUsed >= limit) {
+        return error(Errors.NO_ACTIONS_LEFT, `All ${limit} actions are used`);
+    }
+    return null;
+};
+
+// zoneKind: 'hand', 'bank'... The zone belongs to the player sending the command.
+const cardIsIn = (zoneKind) => {
+    return (state, command) => {
+        const zoneId = `${zoneKind}:${command.playerId}`;
+        if (state.zones.whereIs(command.cardId) !== zoneId) {
+            return error(Errors.CARD_NOT_THERE, `Card ${command.cardId} is not in your ${zoneKind}`);
+        }
+        return null;
+    };
+};
+
+const cardHasTag = (tag) => {
+    return (state, command) => {
+        if (!state.cards.get(command.cardId).hasTag(tag)) {
+            return error(Errors.CARD_CANT_DO_THAT, `Card ${command.cardId} is not ${tag}`);
+        }
+        return null;
+    };
+};</pre>
+            </div>
+        </div>
+        <div class="notes">
+            <div><h4>Notes</h4><ul>
+                <li>A check that only one action needs is written as a guard inside that action's file, so it still appears in the list.</li>
+                <li>Guards only read state. That's what makes "a refused command changes nothing" true.</li>
+                <li>Commands with several cards (<code>pay</code>) use list guards such as <code>cardsAreIn(['bank', 'collection'])</code>.</li>
+            </ul></div>
+            <div><h4>Open questions</h4><ul>
+                <li>A guard list per action, or one <code>validate(state, command)</code> function per action? Drafted: <b>guard list</b>, because the checks read as a checklist and get reused.</li>
+            </ul></div>
+        </div>
+    </section>
+
+    <!-- ===================================================================================== -->
+    <h2 class="doc-section-title" id="g-c">C · Cards</h2>
+    <p class="doc-section-intro">What a card is, and where the behaviour of action cards lives.</p>
+
+    <section class="proposal" data-id="C1" data-title="Card definitions as data, decks as lists">
+        <div class="proposal-head"><span class="proposal-id">C1</span><h3>Card definitions as data, decks as lists</h3><span class="effort">Effort: M</span></div>
+        <p class="proposal-why">Problem 5. One <code>cards/definitions.js</code> describes every card key once. A deck is a <code>{ key: count }</code> list, so a scenario is a named deck list rather than a switch, and tests can ask for exactly the cards they need.</p>
+        <div class="proposal-body stacked">
+            <div class="preview">
+                <p class="label-small">Mockup: the definitions table</p>
+                <div class="m-panel">
+                    <table class="m-table">
+                        <thead><tr><th>Key</th><th>Type</th><th class="num">Value</th><th>Tags</th><th>Ability / set</th></tr></thead>
+                        <tbody>
+                            <tr><td class="mono">CASH_5</td><td>cash</td><td class="num">5</td><td><span class="chip">bankable</span></td><td class="m-muted">none</td></tr>
+                            <tr><td class="mono">DEBT_COLLECTOR</td><td>action</td><td class="num">3</td><td><span class="chip">bankable</span> <span class="chip">contestable</span></td><td><span class="chip market">collectValue 5 · one</span></td></tr>
+                            <tr><td class="mono">BIRTHDAY</td><td>action</td><td class="num">2</td><td><span class="chip">bankable</span> <span class="chip">contestable</span></td><td><span class="chip market">collectValue 2 · all</span></td></tr>
+                            <tr><td class="mono">NOPE</td><td>action</td><td class="num">4</td><td><span class="chip">bankable</span> <span class="chip">sayNo</span></td><td class="m-muted">used by the sayNo command</td></tr>
+                            <tr><td class="mono">PROPERTY_BLUE_1</td><td>property</td><td class="num">4</td><td><span class="chip">property</span></td><td><span class="chip edited">blue</span></td></tr>
+                            <tr><td class="mono">WILD_GREEN_BLUE</td><td>property</td><td class="num">4</td><td><span class="chip">property</span> <span class="chip">wild</span></td><td><span class="chip edited">green | blue</span></td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="m-panel">
+                    <p class="m-title">Deck lists</p>
+                    <div class="m-grid cols-3">
+                        <div class="stat"><div class="lbl">cash</div><div class="val">20</div><div class="sub">CASH_1 ×6 … CASH_10 ×1</div></div>
+                        <div class="stat"><div class="lbl">properties</div><div class="val">28</div><div class="sub">every set's cards</div></div>
+                        <div class="stat good"><div class="lbl">standard</div><div class="val">106</div><div class="sub">every list combined</div></div>
+                    </div>
+                </div>
+            </div>
+            <div class="code-col">
+                <p class="label-small">Code</p>
+                <p class="code-caption">cards/definitions.js (excerpt)</p>
+<pre class="js">module.exports = {
+    CASH_5: {
+        type: 'cash',
+        value: 5,
+        tags: ['bankable'],
+    },
+    DEBT_COLLECTOR: {
+        type: 'action',
+        value: 3,
+        tags: ['bankable', 'contestable'],
+        ability: { name: 'collectValue', amount: 5, target: 'one' },
+    },
+    PROPERTY_BLUE_1: {
+        type: 'property',
+        name: 'Penthouse Suite',
+        value: 4,
+        tags: ['property'],
+        sets: ['blue'],
+    },
+};</pre>
+                <p class="code-caption" style="margin-top:14px">cards/buildCards.js</p>
+<pre class="js" data-run>// deckList: { CARD_KEY: count }. Ids are given out in list order.
+const buildCards = (definitions, deckList) => {
+    const cards = [];
+    let nextId = 1;
+
+    for (const [key, count] of Object.entries(deckList)) {
+        const definition = definitions[key];
+        if (!definition) {
+            throw new Error(`The deck lists "${key}", but no card definition has that key`);
+        }
+
+        for (let copy = 0; copy &lt; count; copy += 1) {
+            cards.push({ id: nextId, key, definition });
+            nextId += 1;
+        }
+    }
+    return cards;
+};
+
+// Several deck lists added together: combineDecks(decks.cash, decks.properties)
+const combineDecks = (...deckLists) => {
+    const combined = {};
+    for (const deckList of deckLists) {
+        for (const [key, count] of Object.entries(deckList)) {
+            combined[key] = (combined[key] || 0) + count;
+        }
+    }
+    return combined;
+};</pre>
+            </div>
+        </div>
+        <div class="notes">
+            <div><h4>Notes</h4><ul>
+                <li>A card in the game is <code>{ id, key }</code> plus a link to its definition. The only state a card has of its own is a wild card's current set.</li>
+                <li>Property sets (colour, rent table, size) go in <code>cards/propertySets.js</code>. A set's size is counted from the definitions instead of typed in.</li>
+                <li>Replaces <code>CardFactory</code>'s switch, the inline data in <code>CardManager</code>, both <code>SCENARIO_*</code> switches and <code>templates/default.js</code> (its display names are carried over first).</li>
+                <li>The spelling becomes <code>ambiguous</code> (today it's <code>ambigious</code>) when the data moves.</li>
+            </ul></div>
+            <div><h4>Open questions</h4><ul>
+                <li>Definitions as a JS module or as JSON? Drafted: <b>JS</b>. It allows comments and constants, and nothing else needs to read it yet.</li>
+                <li>Should every property card list its <code>sets</code> as an array (one entry for normal cards, several for wilds, every set for the super wild)? Drafted: <b>yes</b>, so normal and wild cards follow one rule.</li>
+            </ul></div>
+        </div>
+    </section>
+
+    <section class="proposal" data-id="C2" data-title="Abilities: one module per action-card effect">
+        <div class="proposal-head"><span class="proposal-id">C2</span><h3>Abilities: one module per action-card effect</h3><span class="effort">Effort: M</span></div>
+        <p class="proposal-why">Problem 5. Today each action card type needs its own method on <code>PlayDealGame</code>. Instead, a card's definition names its ability, and one <code>playAction</code> command looks up that ability module. Adding Sly Deal–style cards becomes "add a definition plus an ability file".</p>
+        <div class="proposal-body stacked">
+            <div class="preview">
+                <p class="label-small">How playAction finds the effect</p>
+                <div class="recipe">
+                    <div class="recipe-col">
+                        <div class="recipe-line"><span class="qty">cmd</span><span class="nm">playAction</span><span class="pr">cardId 31, targetPlayerId 2</span></div>
+                        <div class="recipe-line"><span class="qty">card</span><span class="nm">DEBT_COLLECTOR</span><span class="pr">ability.name</span></div>
+                        <div class="recipe-line"><span class="qty">look up</span><span class="nm">abilities/collectValue.js</span><span class="pr">guards + apply</span></div>
+                    </div>
+                    <div class="recipe-arrow">→</div>
+                    <div class="recipe-col">
+                        <div class="recipe-line out"><span class="nm">card 31 → active pile</span></div>
+                        <div class="recipe-line out"><span class="nm">1 action used</span></div>
+                        <div class="recipe-line out"><span class="nm">request: player 2 owes 5</span></div>
+                    </div>
+                </div>
+                <div class="m-panel m-gap">
+                    <p class="m-title">Abilities</p>
+                    <table class="m-table">
+                        <thead><tr><th>Ability</th><th>Cards</th><th>Status</th></tr></thead>
+                        <tbody>
+                            <tr><td class="mono">drawCards</td><td>DRAW_CARDS</td><td><span class="badge warn">new</span></td></tr>
+                            <tr><td class="mono">collectValue</td><td>DEBT_COLLECTOR, BIRTHDAY</td><td><span class="badge good">port</span></td></tr>
+                            <tr><td class="mono">chargeRent</td><td>RENT_*, SUPER_RENT (+ DOUBLE_THE_RENT)</td><td><span class="badge good">port</span></td></tr>
+                            <tr><td class="mono">stealProperty</td><td>STEAL_PROPERTY</td><td><span class="badge warn">new</span></td></tr>
+                            <tr><td class="mono">swapProperty</td><td>SWAP_PROPERTY</td><td><span class="badge warn">new</span></td></tr>
+                            <tr><td class="mono">stealCollection</td><td>DEAL_BREAKER</td><td><span class="badge warn">new</span></td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="code-col">
+                <p class="label-small">Code</p>
+                <p class="code-caption">abilities/collectValue.js</p>
+<pre class="js">// Extra command fields: targetPlayerId, when the card targets one player.
+module.exports = {
+    name: 'collectValue',
+
+    guards: [
+        targetIsAnOpponentWhenNeeded,
+    ],
+
+    apply(state, command, card, events) {
+        const { amount, target } = card.definition.ability;
+        const targetIds = pickTargets(state, command, target);
+
+        for (const targetId of targetIds) {
+            openRequest(state, {
+                kind: RequestKind.PAY_VALUE,
+                authorId: command.playerId,
+                targetId,
+                sourceCardId: card.id,
+                payload: { amount },
+                contestable: card.hasTag('contestable'),
+            }, events);
+        }
+    },
+};</pre>
+                <p class="code-caption" style="margin-top:14px">actions/playAction.js</p>
+<pre class="js">module.exports = {
+    type: Command.PLAY_ACTION,
+
+    guards: [
+        isTurnOwner,
+        isPhase(Phase.ACTION),
+        hasActionsLeft,
+        cardIsIn('hand'),
+        cardHasAbility,
+        abilityGuards, // runs the ability's own guards
+    ],
+
+    apply(state, command, events) {
+        const card = state.cards.get(command.cardId);
+        state.zones.move(card.id, 'active', events);
+        useAction(state, events);
+        abilityFor(card).apply(state, command, card, events);
+    },
+};</pre>
+            </div>
+        </div>
+        <div class="notes">
+            <div><h4>Notes</h4><ul>
+                <li>Abilities never move the played card or count actions: <code>playAction</code> does that once for all of them.</li>
+                <li>Houses and hotels aren't abilities. They're placed on a collection, so they get their own command (<code>addBuilding</code>) with set-augment guards.</li>
+                <li>Abilities that steal or swap open requests too (contestable with "No"), and do their effect when the request is agreed (D2).</li>
+            </ul></div>
+            <div><h4>Open questions</h4><ul>
+                <li>Should Double the Rent be played together with the rent card in one <code>playAction</code> (<code>augmentCardIds: [..]</code>, using 2 actions)? Drafted: <b>yes</b>, since the rules require them together.</li>
+                <li>Should houses and hotels get their own <code>addBuilding</code> command? Drafted: <b>yes</b>.</li>
+            </ul></div>
+        </div>
+    </section>
+
+    <!-- ===================================================================================== -->
+    <h2 class="doc-section-title" id="g-d">D · Turns and requests</h2>
+    <p class="doc-section-intro">The turn's phases, the "No" chain, and how payments change hands.</p>
+
+    <section class="proposal" data-id="D1" data-title="Phase worked out from facts, not stored">
+        <div class="proposal-head"><span class="proposal-id">D1</span><h3>Phase worked out from facts, not stored</h3><span class="effort">Effort: S</span></div>
+        <p class="proposal-why">Problem 6. The turn stores only facts (has drawn, actions used, wants to end), and <code>currentPhase(state)</code> works out the phase from them and from open requests. The phase can't get stuck or fall out of step, and the request phase now happens <i>during</i> the action phase, as in the real game: you charge rent, get paid, then keep playing.</p>
+        <div class="proposal-body stacked">
+            <div class="preview">
+                <p class="label-small">Phase flow</p>
+                <div class="m-shell">
+                    <div class="order-row" style="align-items:center;flex-wrap:wrap">
+                        <span class="order-slot s-settings"><b>draw</b>drawCards</span>
+                        <span class="order-arrow">→</span>
+                        <span class="order-slot s-summary"><b>action</b>up to 3 actions</span>
+                        <span class="order-arrow">⇄</span>
+                        <span class="order-slot s-prices"><b>responses</b>others answer</span>
+                        <span class="order-arrow">→</span>
+                        <span class="order-slot s-recipe"><b>discard</b>if over 7</span>
+                        <span class="order-arrow">→</span>
+                        <span class="order-slot s-settings"><b>done</b>next player</span>
+                    </div>
+                </div>
+                <div class="m-panel m-gap">
+                    <p class="m-title">Facts → phase</p>
+                    <table class="m-table">
+                        <thead><tr><th>hasDrawn</th><th>open requests</th><th>wantsToEnd</th><th>hand over 7</th><th>Phase</th></tr></thead>
+                        <tbody>
+                            <tr><td>no</td><td>-</td><td>-</td><td>-</td><td class="mono">draw</td></tr>
+                            <tr><td>yes</td><td>yes</td><td>-</td><td>-</td><td class="mono">responses</td></tr>
+                            <tr><td>yes</td><td>no</td><td>no</td><td>-</td><td class="mono">action</td></tr>
+                            <tr><td>yes</td><td>no</td><td>yes</td><td>yes</td><td class="mono">discard</td></tr>
+                            <tr class="hl"><td>yes</td><td>no</td><td>yes</td><td>no</td><td class="mono">done</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="code-col">
+                <p class="label-small">Code</p>
+<pre class="js" data-run>// rules/phases.js
+const Phase = {
+    DRAW: 'draw',
+    ACTION: 'action',
+    RESPONSES: 'responses',
+    DISCARD: 'discard',
+    DONE: 'done',
+};
+
+// The phase is worked out from facts about the turn instead of being stored, so it can't get
+// stuck or drift out of step with the cards.
+// state.turn: { playerId, hasDrawn, actionsUsed, wantsToEnd }
+const currentPhase = (state) => {
+    const turn = state.turn;
+    if (!turn.hasDrawn) {
+        return Phase.DRAW;
+    }
+    if (state.requests.hasUnresolved()) {
+        return Phase.RESPONSES;
+    }
+    if (!turn.wantsToEnd) {
+        return Phase.ACTION;
+    }
+    if (cardsOverHandLimit(state, turn.playerId) > 0) {
+        return Phase.DISCARD;
+    }
+    return Phase.DONE;
+};
+
+const cardsOverHandLimit = (state, playerId) => {
+    const handSize = state.zones.cardsIn(`hand:${playerId}`).length;
+    return Math.max(0, handSize - state.settings.maxHandSize);
+};</pre>
+            </div>
+        </div>
+        <div class="notes">
+            <div><h4>Notes</h4><ul>
+                <li><code>endTurn</code> sets <code>wantsToEnd</code>. If the hand is over the limit the phase becomes discard, and each <code>discard</code> re-checks. When it reaches done, dispatch starts the next turn (A1).</li>
+                <li>Rule to add while here: a player who starts their turn with an empty hand draws 5, not 2.</li>
+                <li>Replaces <code>Turn.nextPhase</code>, <code>setPhase</code>, the cards-drawn tag and the broken <code>isRequestPhaseCompleted</code>.</li>
+            </ul></div>
+            <div><h4>Open questions</h4><ul>
+                <li>Should the turn end on its own after the 3rd action? Drafted: <b>no</b>. Moving properties and flipping wilds are free, so the player ends the turn with <code>endTurn</code>.</li>
+                <li>Should drawing at the start of a turn stay a command (<code>drawCards</code>) rather than happen automatically? Drafted: <b>stay a command</b>, so the client controls the moment of the draw animation.</li>
+            </ul></div>
+        </div>
+    </section>
+
+    <section class="proposal" data-id="D2" data-title="Requests on the game, with a &quot;No&quot; chain">
+        <div class="proposal-head"><span class="proposal-id">D2</span><h3>Requests on the game, with a "No" chain</h3><span class="effort">Effort: M</span></div>
+        <p class="proposal-why">Problem 7. A request keeps a list of who said "No", in order. Whose turn it is to answer, and the outcome, follow from whether that count is odd or even. This replaces <code>RequestContest</code>, <code>RequestStack</code> and the cascade of accept and decline calls. Requests live on <code>GameState</code>, not on the turn.</p>
+        <div class="proposal-body stacked">
+            <div class="preview">
+                <p class="label-small">Mockup: the triple-"No" birthday (today's test)</p>
+                <div class="m-panel">
+                    <table class="m-table">
+                        <thead><tr><th>#</th><th>Command</th><th>By</th><th class="num">"No"s</th><th>Must answer next</th></tr></thead>
+                        <tbody>
+                            <tr><td>1</td><td class="mono">playAction BIRTHDAY</td><td>P1</td><td class="num">0</td><td>P2 (target)</td></tr>
+                            <tr><td>2</td><td class="mono">sayNo</td><td>P2</td><td class="num">1</td><td>P1 (author)</td></tr>
+                            <tr><td>3</td><td class="mono">sayNo</td><td>P1</td><td class="num">2</td><td>P2</td></tr>
+                            <tr><td>4</td><td class="mono">sayNo</td><td>P2</td><td class="num">3</td><td>P1</td></tr>
+                            <tr class="hl"><td>5</td><td class="mono">giveIn</td><td>P1</td><td class="num">3</td><td>none: <span class="badge bad">cancelled</span></td></tr>
+                        </tbody>
+                    </table>
+                    <div class="callout info m-gap"><span class="icon">i</span><div><b>Odd count: the target's "No" stands</b>If P1 had played a 4th "No", the count would be even, and P2 giving in would mean P2 pays.</div></div>
+                </div>
+            </div>
+            <div class="code-col">
+                <p class="label-small">Code</p>
+<pre class="js" data-run>// state/Request.js
+const RequestStatus = {
+    OPEN: 'open',           // waiting on whoever whoMustRespond() names
+    CANCELLED: 'cancelled', // the author gave in to a "No"
+    AGREED: 'agreed',       // the target gave in; payment or effect follows
+    CLOSED: 'closed',       // everything has changed hands
+};
+
+class Request {
+    // kind: 'payValue', 'stealProperty'... payload: what the kind needs, e.g. { amount: 2 }
+    constructor({ id, kind, authorId, targetId, sourceCardId, payload, contestable }) {
+        this.id = id;
+        this.kind = kind;
+        this.authorId = authorId;
+        this.targetId = targetId;
+        this.sourceCardId = sourceCardId;
+        this.payload = payload;
+        this.contestable = contestable;
+        this.noChain = []; // ids of the players who said "No", in order
+        this.status = RequestStatus.OPEN;
+    }
+
+    // The target answers first. Each "No" passes the answer to the other side.
+    whoMustRespond() {
+        if (this.status !== RequestStatus.OPEN) {
+            return null;
+        }
+        const noCountIsEven = this.noChain.length % 2 === 0;
+        if (noCountIsEven) {
+            return this.targetId;
+        }
+        return this.authorId;
+    }
+
+    sayNo(playerId) {
+        this.noChain.push(playerId);
+    }
+
+    // Whoever must respond accepts where things stand. An odd number of "No"s means the
+    // target's last "No" stands; an even number means the target gives in.
+    giveIn() {
+        const noCountIsOdd = this.noChain.length % 2 === 1;
+        if (noCountIsOdd) {
+            this.status = RequestStatus.CANCELLED;
+        } else {
+            this.status = RequestStatus.AGREED;
+        }
+    }
+}</pre>
+            </div>
+        </div>
+        <div class="notes">
+            <div><h4>Notes</h4><ul>
+                <li><code>sayNo</code> guards: the request is open and contestable, the sender is <code>whoMustRespond()</code>, and the card is a "No" in their hand. The card goes to the active pile.</li>
+                <li>A birthday aimed at everyone opens one request per target, all sharing <code>sourceCardId</code>, so each player answers independently.</li>
+                <li>Request kinds hold their own data in <code>payload</code>. The class hierarchy (<code>RequestValue</code>, <code>RequestRent</code>, <code>RequestWealthTransfer</code>) collapses into kinds, and rent is a <code>payValue</code> with the collection noted for display.</li>
+                <li>Closed requests are kept for the rest of the game (history for the client) but don't count towards the responses phase.</li>
+            </ul></div>
+            <div><h4>Open questions</h4><ul>
+                <li>For a payment request, should <code>pay</code> count as the target giving in (one command), with <code>giveIn</code> for the author and for non-payment kinds? Drafted: <b>yes</b>.</li>
+                <li>Command names <code>sayNo</code> / <code>giveIn</code> / <code>pay</code>? Drafted: <b>yes</b> (open to better names).</li>
+            </ul></div>
+        </div>
+    </section>
+
+    <section class="proposal" data-id="D3" data-title="Payments: one rule, a pending zone, author places properties">
+        <div class="proposal-head"><span class="proposal-id">D3</span><h3>Payments: one rule, a pending zone, author places properties</h3><span class="effort">Effort: M</span></div>
+        <p class="proposal-why">Problem 2. Payment is written once. <code>pay</code> checks the chosen cards with one rule, bank cards go straight to the author's bank, and property cards wait in <code>pending:&lt;requestId&gt;</code> until the author places them (they choose which collection). Today's <code>Transfer</code> / <code>WealthTransfer</code> bookkeeping isn't needed, because zones already record where each card is.</p>
+        <div class="proposal-body stacked">
+            <div class="preview">
+                <p class="label-small">Mockup: P2 owes 5 and pays with a 3 cash card and a 2-value property</p>
+                <div class="recipe">
+                    <div class="recipe-col">
+                        <div class="recipe-line"><span class="qty">bank:2</span><span class="nm">CASH_3</span><span class="pr">3</span></div>
+                        <div class="recipe-line"><span class="qty">coll:6</span><span class="nm">PROPERTY_RED_1</span><span class="pr">2</span></div>
+                    </div>
+                    <div class="recipe-arrow">→</div>
+                    <div class="recipe-col">
+                        <div class="recipe-line out"><span class="qty">bank:1</span><span class="nm">CASH_3</span><span class="pr">now</span></div>
+                        <div class="recipe-line"><span class="qty">pending:3</span><span class="nm">PROPERTY_RED_1</span><span class="pr">P1 places it</span></div>
+                    </div>
+                </div>
+                <div class="m-panel m-gap">
+                    <p class="m-title">checkPayment examples (owes 5)</p>
+                    <table class="m-table">
+                        <thead><tr><th>Offered</th><th class="num">Has in total</th><th>Result</th></tr></thead>
+                        <tbody>
+                            <tr><td class="mono">3 + 2</td><td class="num">12</td><td><span class="badge good">ok</span></td></tr>
+                            <tr><td class="mono">10</td><td class="num">12</td><td><span class="badge good">ok</span> no change given</td></tr>
+                            <tr><td class="mono">3</td><td class="num">12</td><td><span class="badge bad">UNDERPAID</span></td></tr>
+                            <tr><td class="mono">3</td><td class="num">3</td><td><span class="badge good">ok</span> everything they have</td></tr>
+                            <tr><td class="mono">4 + 3 + 1</td><td class="num">12</td><td><span class="badge bad">OVERPAID</span> the 1 isn't needed</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="code-col">
+                <p class="label-small">Code</p>
+<pre class="js" data-run>// rules/payment.js
+const sum = (values) => {
+    let total = 0;
+    for (const value of values) {
+        total += value;
+    }
+    return total;
+};
+
+// Returns null when the payment is allowed, else an error.
+// selectedValues: values of the cards offered (cards worth 0 can't be offered).
+// payableTotal: the value of everything the player could pay with (bank + properties).
+const checkPayment = (amountOwed, selectedValues, payableTotal) => {
+    const selectedTotal = sum(selectedValues);
+    const paysInFull = selectedTotal >= amountOwed;
+    const paysEverything = selectedTotal === payableTotal;
+
+    if (!paysInFull &amp;&amp; !paysEverything) {
+        return error(Errors.UNDERPAID, `Owes ${amountOwed}, offered ${selectedTotal}`);
+    }
+
+    // No change is given, but every card offered must be needed: if the rest already
+    // cover the amount without the smallest card, that card shouldn't be in the payment.
+    const smallest = Math.min(...selectedValues);
+    const coveredWithoutSmallest = selectedTotal - smallest >= amountOwed;
+    if (paysInFull &amp;&amp; coveredWithoutSmallest) {
+        return error(Errors.OVERPAID, 'Leave out a card: the others already cover it');
+    }
+    return null;
+};</pre>
+            </div>
+        </div>
+        <div class="notes">
+            <div><h4>Notes</h4><ul>
+                <li>This is the rule today's <code>RequestValue.comply</code> is trying to apply, with its smallest-card comparison fixed (it uses <code>&lt;</code> where it needs <code>&gt;</code>).</li>
+                <li>A player with nothing to pay with pays nothing (<code>pay</code> with no cards is allowed when <code>payableTotal</code> is 0), and the request closes.</li>
+                <li>The request closes when its <code>pending</code> zone is empty. Until then the author's turn stays in the responses phase.</li>
+                <li>Paying with a card from a full set breaks the set. The win check runs after every move, for both players.</li>
+            </ul></div>
+            <div><h4>Open questions</h4><ul>
+                <li>Keep the "every card must be needed" rule? Drafted: <b>yes</b>. It stops a player dumping a 10 on a 1 debt to tidy their bank.</li>
+                <li>Should the author choose where each received property goes (<code>placeProperty</code>), or should it be auto-placed? Drafted: <b>author chooses</b>. Wilds and full sets make auto-placing guess wrong.</li>
+                <li>Houses and hotels in a set that gets broken: move them to the bank? Drafted: <b>yes</b>, the house rule most apps use.</li>
+            </ul></div>
+        </div>
+    </section>
+
+    <!-- ===================================================================================== -->
+    <h2 class="doc-section-title" id="g-e">E · Multiplayer readiness</h2>
+    <p class="doc-section-intro">What goes out to clients, what each player is allowed to see, and how a game is saved.</p>
+
+    <section class="proposal" data-id="E1" data-title="Events out of every command">
+        <div class="proposal-head"><span class="proposal-id">E1</span><h3>Events out of every command</h3><span class="effort">Effort: S</span></div>
+        <p class="proposal-why">Problem 8. Every state change emits an event into the command's <code>EventLog</code>. The server sends them to each client (filtered by E2), and the client animates them. Small events (<code>cardMoved</code>) are emitted where the change happens; meaningful ones (<code>requestOpened</code>, <code>turnStarted</code>, <code>gameWon</code>) by the rules.</p>
+        <div class="proposal-body stacked">
+            <div class="preview">
+                <p class="label-small">Mockup: events from P1 playing a birthday in a 3-player game</p>
+                <div class="m-panel">
+                    <table class="m-table">
+                        <thead><tr><th>#</th><th>Event</th><th>Data</th></tr></thead>
+                        <tbody>
+                            <tr><td>1</td><td class="mono">cardMoved</td><td class="mono">card 22 · hand:1 → active</td></tr>
+                            <tr><td>2</td><td class="mono">actionUsed</td><td class="mono">used 2 of 3</td></tr>
+                            <tr><td>3</td><td class="mono">requestOpened</td><td class="mono">#7 payValue 2 · P1 → P2</td></tr>
+                            <tr><td>4</td><td class="mono">requestOpened</td><td class="mono">#8 payValue 2 · P1 → P3</td></tr>
+                            <tr class="hl"><td>5</td><td class="mono">phaseChanged</td><td class="mono">action → responses</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="code-col">
+                <p class="label-small">Code</p>
+<pre class="js">// rules/EventLog.js: collects what one command changed, in order.
+class EventLog {
+    constructor() {
+        this._events = [];
+    }
+
+    emit(type, data) {
+        this._events.push({ type, ...data });
+    }
+
+    flush() {
+        const events = this._events;
+        this._events = [];
+        return events;
+    }
+}</pre>
+                <p class="code-caption" style="margin-top:14px">phaseChanged is noticed by dispatch, not emitted by hand: it compares the phase before and after.</p>
+<pre class="js">const phaseBefore = currentPhase(this._state);
+action.apply(this._state, command, events);
+const phaseAfter = currentPhase(this._state);
+if (phaseAfter !== phaseBefore) {
+    events.emit('phaseChanged', { from: phaseBefore, to: phaseAfter });
+}</pre>
+            </div>
+        </div>
+        <div class="notes">
+            <div><h4>Notes</h4><ul>
+                <li>Event type names live in <code>protocol/events.js</code>, shared with the client.</li>
+                <li>Events describe what happened, not what the client should do. Layout and animation choices stay in the client.</li>
+            </ul></div>
+            <div><h4>Open questions</h4><ul>
+                <li>Both small events (<code>cardMoved</code>) and meaningful ones (<code>requestOpened</code>)? Drafted: <b>both</b>. Small ones keep the client's copy of the state right; meaningful ones drive messages like "P1 is asking you for 2".</li>
+            </ul></div>
+        </div>
+    </section>
+
+    <section class="proposal" data-id="E2" data-title="Per-player views and redacted events">
+        <div class="proposal-head"><span class="proposal-id">E2</span><h3>Per-player views and redacted events</h3><span class="effort">Effort: M</span></div>
+        <p class="proposal-why">Problem 8. <code>game.getView(playerId)</code> returns what that player may see: their own hand, and only a count for other hands and the deck. Events go through the same filter. <code>serialize()</code> is never sent to a client.</p>
+        <div class="proposal-body stacked">
+            <div class="preview">
+                <p class="label-small">Mockup: the same moment seen by two players</p>
+                <div class="m-grid cols-2">
+                    <div class="m-panel">
+                        <p class="m-title">Player 1's view</p>
+                        <div class="receipt">
+                            <div class="row"><span>My hand</span><span class="v">12 · 15 · 22 · 30 · 41</span></div>
+                            <div class="row"><span>P2 hand</span><span class="v">7 cards</span></div>
+                            <div class="row"><span>Deck</span><span class="v">71 cards</span></div>
+                            <div class="row"><span>P2 bank</span><span class="v">40 (CASH_3)</span></div>
+                        </div>
+                    </div>
+                    <div class="m-panel">
+                        <p class="m-title">Player 2's view</p>
+                        <div class="receipt">
+                            <div class="row"><span>My hand</span><span class="v">3 · 8 · 9 · 17 · 50 · 51 · 60</span></div>
+                            <div class="row"><span>P1 hand</span><span class="v">5 cards</span></div>
+                            <div class="row"><span>Deck</span><span class="v">71 cards</span></div>
+                            <div class="row"><span>My bank</span><span class="v">40 (CASH_3)</span></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="callout warn m-gap"><span class="icon">!</span><div><b>Card ids give cards away</b>Ids are handed out in definition order (ids 1–6 are always CASH_1 in the cash deck), so a hidden card's id must never be sent, not even in an event.</div></div>
+            </div>
+            <div class="code-col">
+                <p class="label-small">Code</p>
+<pre class="js" data-run>// views/redact.js
+// A zone the viewer can't see into: the deck, and other players' hands.
+const isHiddenFrom = (zoneId, viewerId) => {
+    if (zoneId === 'deck') {
+        return true;
+    }
+    const [kind, ownerId] = zoneId.split(':');
+    const isSomeoneElsesHand = kind === 'hand' &amp;&amp; Number(ownerId) !== viewerId;
+    return isSomeoneElsesHand;
+};
+
+// A card moving between two places the viewer can't see is sent without its id.
+// from is null when a card is first put into the deck.
+const redactCardMoved = (event, viewerId) => {
+    const fromIsHidden = event.from === null || isHiddenFrom(event.from, viewerId);
+    const toIsHidden = isHiddenFrom(event.to, viewerId);
+    if (fromIsHidden &amp;&amp; toIsHidden) {
+        return { ...event, cardId: null };
+    }
+    return event;
+};</pre>
+            </div>
+        </div>
+        <div class="notes">
+            <div><h4>Notes</h4><ul>
+                <li>A card that leaves a hidden zone for a visible one is revealed with its id (P2 plays a "No": everyone sees which card).</li>
+                <li>The view also includes the card definitions, so the client draws cards from data and never hard-codes them.</li>
+                <li>A view only ever comes from the engine, and it doesn't trust the server layer to filter.</li>
+            </ul></div>
+            <div><h4>Open questions</h4><ul>
+                <li>Send a full view on join and reconnect, then events after? Drafted: <b>yes</b>. The client can also ask for a fresh view if it suspects it's out of step.</li>
+                <li>Shuffle card ids when the deck is built so ids don't reveal cards at all? Drafted: <b>no</b>. Redacting is enough, and fixed ids keep tests readable.</li>
+            </ul></div>
+        </div>
+    </section>
+
+    <section class="proposal" data-id="E3" data-title="Save and load by replaying commands">
+        <div class="proposal-head"><span class="proposal-id">E3</span><h3>Save and load by replaying commands</h3><span class="effort">Effort: S</span></div>
+        <p class="proposal-why">Problem 9. The RNG is seeded and every change goes through <code>dispatch</code>, so a game is fully described by its setup plus the commands that were accepted. Saving stores that; loading replays it. This replaces writing and maintaining <code>unserialize</code> for every class.</p>
+        <div class="proposal-body stacked">
+            <div class="preview">
+                <p class="label-small">Options</p>
+                <div class="options-grid">
+                    <div class="option-card recommended">
+                        <h5><span class="option-letter">A</span>Replay the command log <span class="badge good">drafted</span></h5>
+                        <p class="m-text">Save <code>{ version, setup, commands }</code>. Load = new game + dispatch each command.</p>
+                        <ul class="pros"><li>Almost free: dispatch already logs commands.</li><li>Exact, including RNG position.</li><li>Doubles as a bug report: replay to the failing command.</li></ul>
+                        <ul class="cons"><li>Slower to load for very long games (still milliseconds).</li><li>A rules change can make old saves replay differently, so saves carry a version.</li></ul>
+                    </div>
+                    <div class="option-card">
+                        <h5><span class="option-letter">B</span>Snapshot every store</h5>
+                        <p class="m-text">Write <code>serialize</code>/<code>unserialize</code> for each store, and save the whole state.</p>
+                        <ul class="pros"><li>Loading is instant, whatever the game's length.</li><li>Old saves survive rule changes.</li></ul>
+                        <ul class="cons"><li>Every store needs both directions, kept in step forever.</li><li>The RNG's internal position must be saved too.</li></ul>
+                    </div>
+                </div>
+            </div>
+            <div class="code-col">
+                <p class="label-small">Code</p>
+<pre class="js">save() {
+    return {
+        version: SAVE_VERSION,
+        setup: this._setup, // seed, settings, deck list, players in join order
+        commands: [...this._commandLog],
+    };
+}
+
+static load(saved) {
+    if (saved.version !== SAVE_VERSION) {
+        throw new Error(`Save is version ${saved.version}, this engine reads ${SAVE_VERSION}`);
+    }
+
+    const game = new PlayDealGame(saved.setup);
+    for (const command of saved.commands) {
+        const result = game.dispatch(command);
+        if (!result.ok) {
+            throw new Error(`Save doesn't replay: ${command.type} failed with ${result.error.code}`);
+        }
+    }
+    return game;
+}</pre>
+            </div>
+        </div>
+        <div class="notes">
+            <div><h4>Notes</h4><ul>
+                <li>Joining is a command too (<code>joinGame</code>), so the player order replays exactly.</li>
+                <li>A test asserts <code>load(save(game))</code> gives the same view as <code>game</code> for every scenario test.</li>
+                <li>The current <code>serialize()</code> methods can stay as debug dumps, and the <code>unserialize</code> stubs are deleted.</li>
+            </ul></div>
+            <div><h4>Open questions</h4><ul>
+                <li>Replay (A) or snapshots (B)? Drafted: <b>A</b>, with snapshots added later only if loading ever gets slow.</li>
+            </ul></div>
+        </div>
+    </section>
+
+    <!-- ===================================================================================== -->
+    <h2 class="doc-section-title" id="g-f">F · Layout and tests</h2>
+    <p class="doc-section-intro">Where files go, and how tests set up a game.</p>
+
+    <section class="proposal" data-id="F1" data-title="Folder layout and a test script that can fail">
+        <div class="proposal-head"><span class="proposal-id">F1</span><h3>Folder layout and a test script that can fail</h3><span class="effort">Effort: S</span></div>
+        <p class="proposal-why">Problem 10. Folders follow the proposals above, so "where does this go?" has one answer. One <code>package.json</code> at <code>server/PlayDeal</code> covers source and tests, and <code>npm test</code> fails when a test fails.</p>
+        <div class="proposal-body stacked">
+            <div class="preview">
+                <p class="label-small">Proposed tree</p>
+<pre class="tree">server/PlayDeal/
+├─ package.json          <span class="t-note">mocha + chai; "test": "mocha"</span>
+├─ src/
+│  ├─ PlayDealGame.js    <span class="t-note">dispatch, getView, save, load</span>
+│  ├─ state/             <span class="t-note">GameState, ZoneStore, CardStore, Request… (A2, A3, D2)</span>
+│  ├─ actions/           <span class="t-note">one file per command + index.js (A1)</span>
+│  ├─ abilities/         <span class="t-note">one file per action-card effect (C2)</span>
+│  ├─ rules/             <span class="t-note">guards, phases, payment, collections, result (B, D)</span>
+│  ├─ cards/             <span class="t-note">definitions, propertySets, decks, buildCards (C1)</span>
+│  ├─ views/             <span class="t-note">playerView, redact (E2)</span>
+│  └─ protocol/          <span class="t-note">commands, events, errors: shared with the client</span>
+└─ tests/
+   ├─ helpers/           <span class="t-note">buildTestGame, expectOk, expectError (F2)</span>
+   ├─ rules/             <span class="t-note">pure helpers: payment, phases, redact…</span>
+   ├─ actions/           <span class="t-note">one file per command</span>
+   └─ scenarios/         <span class="t-note">whole plays: triple "No", win by 3 sets…</span></pre>
+            </div>
+            <div class="code-col">
+                <p class="label-small">Code</p>
+<pre class="js">// server/PlayDeal/package.json
+{
+    "name": "playdeal-engine",
+    "private": true,
+    "scripts": {
+        "test": "mocha \"tests/**/*.test.js\""
+    },
+    "devDependencies": {
+        "chai": "4.4.1",
+        "mocha": "10.4.0"
+    }
+}</pre>
+            </div>
+        </div>
+        <div class="notes">
+            <div><h4>Notes</h4><ul>
+                <li>Today's script is <code>(cls || clear) &amp;&amp; mocha || true</code>. The <code>|| true</code> turns every failure into a pass.</li>
+                <li>Dependencies get pinned versions instead of <code>latest</code>, so a new chai major can't break the suite unannounced.</li>
+                <li>The README's test path (<code>server/PlayDealGame/tests</code>) gets corrected.</li>
+                <li><code>protocol/</code> is plain constants with no imports, so the client can import it as-is later.</li>
+            </ul></div>
+            <div><h4>Open questions</h4><ul>
+                <li>Keep tests in their own <code>tests/</code> folder rather than next to the source? Drafted: <b>own folder</b>, as today.</li>
+            </ul></div>
+        </div>
+    </section>
+
+    <section class="proposal" data-id="F2" data-title="buildTestGame: describe the table, not the setup steps">
+        <div class="proposal-head"><span class="proposal-id">F2</span><h3>buildTestGame: describe the table, not the setup steps</h3><span class="effort">Effort: S</span></div>
+        <p class="proposal-why">Problem 10. Tests today pick a scenario, clear the deck and hands, then move cards one by one. A test helper takes the table you want (who holds what) and builds a started game with exactly those cards, using card keys rather than ids.</p>
+        <div class="proposal-body stacked">
+            <div class="preview">
+                <p class="label-small">Mockup: what the layout below builds</p>
+                <div class="m-panel">
+                    <table class="m-table">
+                        <thead><tr><th>Zone</th><th>Cards</th></tr></thead>
+                        <tbody>
+                            <tr><td class="mono">hand:1</td><td><span class="chip">BIRTHDAY</span> <span class="chip">NOPE</span></td></tr>
+                            <tr><td class="mono">hand:2</td><td><span class="chip">NOPE</span> <span class="chip">NOPE</span></td></tr>
+                            <tr><td class="mono">bank:2</td><td><span class="chip">CASH_2</span></td></tr>
+                            <tr><td class="mono">hand:3, bank:3</td><td class="m-muted">empty</td></tr>
+                            <tr><td class="mono">deck</td><td><span class="chip">CASH_1</span> ×10</td></tr>
+                            <tr class="hl"><td class="mono">turn</td><td>player 1, already drawn, 0 actions used</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="code-col">
+                <p class="label-small">Code</p>
+<pre class="js">// tests/helpers/buildTestGame.js
+// layout: { players, hands, banks, collections, deck, drawn }. Hands, banks and collections
+// map a player id to card keys. Every card named is created, plus the extra deck list.
+const buildTestGame = (layout) => {
+    const deckList = combineDecks(layout.deck || {}, countNamedKeys(layout));
+    const game = new PlayDealGame({
+        seed: 'test',
+        deckList,
+        dealOnStart: false,
+    });
+
+    addPlayers(game, layout.players || 2);
+    const state = game.getStateForTests();
+    placeCardsByKey(state, layout.hands, 'hand');
+    placeCardsByKey(state, layout.banks, 'bank');
+    placeCollections(state, layout.collections);
+
+    if (layout.drawn) {
+        state.turn.hasDrawn = true;
+    }
+    return game;
+};
+
+const expectOk = (result) => {
+    assert.isTrue(result.ok, result.error &amp;&amp; result.error.message);
+    return result;
+};
+
+const expectError = (result, code) => {
+    assert.isFalse(result.ok, 'Expected the command to be refused');
+    assert.equal(result.error.code, code);
+};</pre>
+            </div>
+        </div>
+        <div class="notes">
+            <div><h4>Notes</h4><ul>
+                <li><code>getStateForTests()</code> is the one place tests reach past <code>dispatch</code>, and only while setting up. Assertions use views and results.</li>
+                <li><code>dealOnStart: false</code> skips the opening deal. Cards not placed by the layout stay in the deck, in list order (no shuffle), so draws in tests are predictable.</li>
+            </ul></div>
+            <div><h4>Open questions</h4><ul>
+                <li>Should tests assert through <code>getView</code> rather than reading state directly? Drafted: <b>yes</b>, so tests check what players would actually see.</li>
+            </ul></div>
+        </div>
+    </section>
+
+    <!-- ===================================================================================== -->
+    <h2 class="doc-section-title" id="g-z">Z · Putting it together</h2>
+    <p class="doc-section-intro">Today's triple-"No" birthday test, rewritten with the proposals above.</p>
+
+    <section class="proposal" data-id="Z1" data-title="Triple-No birthday test in the new shape">
+        <div class="proposal-head"><span class="proposal-id">Z1</span><h3>Triple-"No" birthday test in the new shape</h3><span class="effort">Example</span></div>
+        <p class="proposal-why">Today this test is about 120 lines, finds requests by hard-coded ids (<code>4</code>, <code>5</code>), and asserts on the status of every linked request. In the new shape it states the table (F2), sends commands as the players would (A1, D2), and checks what the players see (E2).</p>
+        <div class="proposal-body stacked">
+            <div class="preview">
+                <p class="label-small">What each command returns</p>
+                <div class="m-panel">
+                    <table class="m-table">
+                        <thead><tr><th>Command</th><th>Result</th><th>Phase after</th></tr></thead>
+                        <tbody>
+                            <tr><td class="mono">P1 playAction BIRTHDAY</td><td><span class="badge good">ok</span> 2 requests opened</td><td class="mono">responses</td></tr>
+                            <tr><td class="mono">P2 pay (P3's request)</td><td><span class="badge bad">NOT_YOUR_RESPONSE</span></td><td class="mono">responses</td></tr>
+                            <tr><td class="mono">P3 pay []</td><td><span class="badge good">ok</span> nothing to pay with</td><td class="mono">responses</td></tr>
+                            <tr><td class="mono">P2 sayNo</td><td><span class="badge good">ok</span></td><td class="mono">responses</td></tr>
+                            <tr><td class="mono">P1 sayNo</td><td><span class="badge good">ok</span></td><td class="mono">responses</td></tr>
+                            <tr><td class="mono">P2 sayNo</td><td><span class="badge good">ok</span></td><td class="mono">responses</td></tr>
+                            <tr class="hl"><td class="mono">P1 giveIn</td><td><span class="badge good">ok</span> cancelled</td><td class="mono">action</td></tr>
+                        </tbody>
+                    </table>
+                    <div class="m-grid cols-3 m-gap">
+                        <div class="stat"><div class="lbl">P2 bank</div><div class="val">CASH_2</div><div class="sub">kept</div></div>
+                        <div class="stat"><div class="lbl">Active pile</div><div class="val">4 cards</div><div class="sub">birthday + 3 "No"s</div></div>
+                        <div class="stat good"><div class="lbl">P1 actions</div><div class="val">1 / 3</div><div class="sub">"No"s are free</div></div>
+                    </div>
+                </div>
+            </div>
+            <div class="code-col">
+                <p class="label-small">Code</p>
+<pre class="js">it('Three "No"s cancel the birthday request', () => {
+    const game = buildTestGame({
+        players: 3,
+        hands: { 1: ['BIRTHDAY', 'NOPE'], 2: ['NOPE', 'NOPE'] },
+        banks: { 2: ['CASH_2'] },
+        drawn: true,
+    });
+    const birthday = game.findCardForTests('hand:1', 'BIRTHDAY');
+
+    const played = expectOk(game.dispatch({ type: Command.PLAY_ACTION, playerId: 1, cardId: birthday }));
+    const toPlayer2 = requestOpenedFor(played, 2);
+    const toPlayer3 = requestOpenedFor(played, 3);
+
+    // Only the target answers a request.
+    expectError(game.dispatch({ type: Command.PAY, playerId: 2, requestId: toPlayer3, cardIds: [] }),
+        Errors.NOT_YOUR_RESPONSE);
+
+    // Player 3 has nothing, so paying nothing settles their request.
+    expectOk(game.dispatch({ type: Command.PAY, playerId: 3, requestId: toPlayer3, cardIds: [] }));
+
+    sayNo(game, 2, toPlayer2);
+    sayNo(game, 1, toPlayer2);
+    sayNo(game, 2, toPlayer2);
+    expectOk(game.dispatch({ type: Command.GIVE_IN, playerId: 1, requestId: toPlayer2 }));
+
+    const view = game.getView(1);
+    assert.equal(view.requests[toPlayer2].status, RequestStatus.CANCELLED);
+    assert.deepEqual(view.banks[2].map(card => card.key), ['CASH_2']);
+    assert.equal(view.turn.phase, Phase.ACTION);
+});
+
+// Plays the first "No" in the player's hand on the request.
+const sayNo = (game, playerId, requestId) => {
+    const cardId = game.findCardForTests(`hand:${playerId}`, 'NOPE');
+    expectOk(game.dispatch({ type: Command.SAY_NO, playerId, requestId, cardId }));
+};</pre>
+            </div>
+        </div>
+        <div class="notes">
+            <div><h4>Notes</h4><ul>
+                <li><code>requestOpenedFor(result, targetId)</code> reads the request id from the <code>requestOpened</code> event, so tests never rely on ids being given out in a particular order.</li>
+                <li>This example surfaced two rules: "No" cards don't use an action, and paying nothing is allowed when you have nothing (D3).</li>
+            </ul></div>
+            <div><h4>Open questions</h4><ul>
+                <li>Does this read the way you want game tests to read? Mark this example <b>Yes, with changes</b> and say what you'd change.</li>
+            </ul></div>
+        </div>
+    </section>
+
+    <!-- ===================================================================================== -->
+    <h2 class="doc-section-title" id="build-order">Suggested build order</h2>
+    <p class="doc-section-intro">Each step ends with every test passing, so the work can stop between any two steps and the game still works.</p>
+    <div class="m-panel" style="max-width:980px">
+        <table class="m-table">
+            <thead><tr><th>#</th><th>Step</th><th>Proposals</th></tr></thead>
+            <tbody>
+                <tr><td>1</td><td>Move <code>package.json</code> up, fix the test script, pin versions, fix the README path. Fix the small bugs from the review that today's tests reach.</td><td class="mono">F1</td></tr>
+                <tr><td>2</td><td>Card definitions and deck lists. <code>CardManager</code> builds from them, scenarios become deck lists. Port the display names from the template, then delete it.</td><td class="mono">C1</td></tr>
+                <tr><td>3</td><td><code>GameState</code> with settings, plus <code>ZoneStore</code> behind today's hand, bank and collection methods (old API kept as thin wrappers for now).</td><td class="mono">A2 · A3</td></tr>
+                <tr><td>4</td><td>Results, error codes, guards, <code>dispatch</code>. Port the existing public methods to actions one at a time, with tests through <code>dispatch</code> and <code>buildTestGame</code>.</td><td class="mono">B1 · B2 · A1 · F2</td></tr>
+                <tr><td>5</td><td>Derived phases and <code>endTurn</code>. Delete <code>nextPhase</code> and the stored phase.</td><td class="mono">D1</td></tr>
+                <tr><td>6</td><td>Requests on <code>GameState</code> with the "No" chain, then payments with the pending zone. Delete the old request classes. Port the triple-"No" test (Z1).</td><td class="mono">D2 · D3 · Z1</td></tr>
+                <tr><td>7</td><td><code>playAction</code> plus the <code>collectValue</code> and <code>chargeRent</code> abilities. New abilities after that, one at a time.</td><td class="mono">C2</td></tr>
+                <tr><td>8</td><td>Events, views and redaction, then save and load by replay. The engine is then ready for a server layer.</td><td class="mono">E1 · E2 · E3</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <!-- ===================================================================================== -->
+    <h2 class="doc-section-title" id="summary">Decisions so far</h2>
+    <p class="doc-section-intro">
+        Built from the decision boxes above. They start with what you told me in chat, and anything you change here
+        replaces that. To carry on, copy or download the Markdown and paste it into chat.
+    </p>
+    <div class="callout warn" id="storage-warning" hidden>
+        <span class="icon">!</span>
+        <div>
+            <b>Changes can't be saved in this view</b>
+            This page is open as a <code>data:</code> page (as in the app's browser pane), and those can't store
+            anything. Your changes last until you close or reload it, so copy or download them first. Opened straight
+            from disk in Chrome or Edge, the page saves changes as you go.
+        </div>
+    </div>
+    <div class="toolbar">
+        <button class="btn" id="copy-decisions" type="button">Copy decisions as Markdown</button>
+        <button class="btn ghost" id="download-decisions" type="button">Download .md</button>
+        <button class="btn ghost" id="reset-decisions" type="button">Reset to recorded decisions</button>
+        <span class="m-muted" id="copy-status" style="align-self:center" role="status"></span>
+    </div>
+    <table class="summary-table">
+        <thead><tr><th style="width:60px">ID</th><th>Proposal</th><th style="width:140px">Decision</th><th>Notes</th></tr></thead>
+        <tbody id="summary-body"></tbody>
+    </table>
+    <p class="label-small" style="margin-top:20px">Markdown: updates as you go. If Copy doesn't work, click in the box, then press Ctrl+A and Ctrl+C.</p>
+    <textarea id="markdown-output" class="markdown-output" readonly spellcheck="false"></textarea>
+</main>
+
+<script>
+    // --- Code highlighting --------------------------------------------------------------------
+
+    // <pre class="js"> blocks hold plain code; this colours them, so samples can be written (and
+    // edited) as ordinary text. Older blocks without the class are coloured by hand already.
+    const JS_KEYWORDS = new Set([
+        'const', 'let', 'return', 'if', 'else', 'for', 'of', 'in', 'true', 'false', 'null',
+        'undefined', 'throw', 'new', 'typeof',
+    ]);
+
+    // One token per match: a // comment, a '...' or `...` string, a number (with RS shorthand like
+    // 200k), or a word. Whichever starts first wins, so a // inside a string stays part of it.
+    const TOKEN_PATTERN = /(\/\/[^\n]*)|('(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`)|(\b\d[\d.]*[kmb]?\b)|([A-Za-z_$][\w$]*)/g;
+
+    const escapeHtml = (text) => {
+        return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    };
+
+    // The class for a match, or null for a word that stays plain. end is where the match stops,
+    // so a word followed by "(" can be coloured as a call.
+    const classForToken = (match, source, end) => {
+        const [, comment, string, number, word] = match;
+        if (comment) {
+            return 'c';
+        }
+        if (string) {
+            return 's';
+        }
+        if (number) {
+            return 'n';
+        }
+        if (JS_KEYWORDS.has(word)) {
+            return 'k';
+        }
+
+        const isCall = source[end] === '(';
+        if (isCall || word === 'ui') {
+            return 'f';
+        }
+        return null;
+    };
+
+    const highlightJs = (source) => {
+        let html = '';
+        let position = 0;
+
+        for (const match of source.matchAll(TOKEN_PATTERN)) {
+            html += escapeHtml(source.slice(position, match.index));
+
+            const end = match.index + match[0].length;
+            const tokenClass = classForToken(match, source, end);
+            const text = escapeHtml(match[0]);
+            if (tokenClass) {
+                html += `<span class="${tokenClass}">${text}</span>`;
+            } else {
+                html += text;
+            }
+            position = end;
+        }
+
+        return html + escapeHtml(source.slice(position));
+    };
+
+    document.querySelectorAll('pre.js').forEach((pre) => {
+        pre.innerHTML = highlightJs(pre.textContent);
+    });
+
+
+    // --- Item icons ---------------------------------------------------------------------------
+
+    // Each data-icon="Name" element gets ICON_BASE + Name + ".png" as an icon, or a grey dot when
+    // the image can't load (offline, or ICON_BASE left empty).
+    const ICON_BASE = '';
+
+    const addIcon = (element) => {
+        const icon = document.createElement('span');
+        icon.className = 'ic';
+
+        const image = document.createElement('img');
+        image.alt = '';
+        image.src = `${ICON_BASE}${element.dataset.icon}.png`;
+        image.addEventListener('error', () => {
+            image.remove();
+            icon.classList.add('fallback');
+        });
+
+        icon.appendChild(image);
+        element.prepend(icon);
+    };
+
+    document.querySelectorAll('[data-icon]').forEach(addIcon);
+
+
+    // --- Decision storage ---------------------------------------------------------------------
+
+    // Unique per plan, or two plans opened in one browser share decisions.
+    const STORAGE_KEY = 'playdeal.engine-architecture.decisions';
+
+    // What was agreed in chat. A choice made on this page replaces the entry for that proposal.
+    const RECORDED_DECISIONS = {
+        A1: { status: '', notes: '' },
+        A2: { status: '', notes: '' },
+        A3: { status: '', notes: '' },
+        B1: { status: '', notes: '' },
+        B2: { status: '', notes: '' },
+        C1: { status: '', notes: '' },
+        C2: { status: '', notes: '' },
+        D1: { status: '', notes: '' },
+        D2: { status: '', notes: '' },
+        D3: { status: '', notes: '' },
+        E1: { status: '', notes: '' },
+        E2: { status: '', notes: '' },
+        E3: { status: '', notes: '' },
+        F1: { status: '', notes: '' },
+        F2: { status: '', notes: '' },
+        Z1: { status: '', notes: '' },
+    };
+
+    // localStorage when the page may use it. A data: page (the app's browser pane) throws on any
+    // use of it, so there the decisions are kept in memory and the page says they won't be kept.
+    const createStore = () => {
+        try {
+            const probe = `${STORAGE_KEY}.probe`;
+            localStorage.setItem(probe, probe);
+            localStorage.removeItem(probe);
+        } catch (e) {
+            return createMemoryStore();
+        }
+        return createLocalStore();
+    };
+
+    const createLocalStore = () => {
+        return {
+            persistent: true,
+            read: () => {
+                try {
+                    return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
+                } catch (e) {
+                    return {};
+                }
+            },
+            write: (decisions) => {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(decisions));
+            },
+            clear: () => {
+                localStorage.removeItem(STORAGE_KEY);
+            },
+        };
+    };
+
+    const createMemoryStore = () => {
+        return {
+            persistent: false,
+            read: () => ({}),
+            write: () => {},
+            clear: () => {},
+        };
+    };
+
+    const store = createStore();
+
+    // Every proposal's decision: what was saved on this page, else what was recorded from chat.
+    const readDecisions = () => {
+        return { ...structuredClone(RECORDED_DECISIONS), ...store.read() };
+    };
+
+    let decisions = readDecisions();
+
+    const setDecision = (id, change) => {
+        decisions[id] = { ...decisions[id], ...change };
+        store.write(decisions);
+        renderSummary();
+    };
+
+
+    // --- Decision controls --------------------------------------------------------------------
+
+    const STATUS_OPTIONS = [
+        { value: '', label: 'Undecided' },
+        { value: 'yes', label: 'Yes' },
+        { value: 'change', label: 'Yes, with changes' },
+        { value: 'later', label: 'Later' },
+        { value: 'no', label: 'No' },
+    ];
+
+    const statusLabel = (value) => {
+        const option = STATUS_OPTIONS.find(candidate => candidate.value === value);
+        if (!option) {
+            return 'Undecided';
+        }
+        return option.label;
+    };
+
+    const statusOf = (id) => decisions[id]?.status || '';
+    const notesOf = (id) => decisions[id]?.notes || '';
+
+    const proposals = [...document.querySelectorAll('.proposal')];
+
+    // The select and notes box for each proposal, by ID, so a reset can update them in place.
+    const controls = {};
+
+    const buildStatusSelect = (id) => {
+        const select = document.createElement('select');
+        select.setAttribute('aria-label', `Decision for ${id}`);
+        for (const option of STATUS_OPTIONS) {
+            select.add(new Option(option.label, option.value));
+        }
+        select.addEventListener('change', () => {
+            setDecision(id, { status: select.value });
+        });
+        return select;
+    };
+
+    const buildNotesBox = (id) => {
+        const notes = document.createElement('textarea');
+        notes.setAttribute('aria-label', `Notes for ${id}`);
+        notes.placeholder = 'Notes: what to change, answers to the open questions...';
+        notes.addEventListener('input', () => {
+            setDecision(id, { notes: notes.value });
+        });
+        return notes;
+    };
+
+    const addDecisionBar = (proposal) => {
+        const id = proposal.dataset.id;
+        const bar = document.createElement('div');
+        bar.className = 'decision';
+
+        const label = document.createElement('label');
+        label.textContent = 'Decision';
+
+        const select = buildStatusSelect(id);
+        const notes = buildNotesBox(id);
+        controls[id] = { select, notes };
+
+        bar.append(label, select, notes);
+        proposal.appendChild(bar);
+    };
+
+    const fillControls = () => {
+        for (const proposal of proposals) {
+            const id = proposal.dataset.id;
+            controls[id].select.value = statusOf(id);
+            controls[id].notes.value = notesOf(id);
+        }
+    };
+
+
+    // --- Navigation and summary ---------------------------------------------------------------
+
+    const buildNavLink = (proposal) => {
+        const id = proposal.dataset.id;
+        proposal.id = `p-${id}`;
+
+        const link = document.createElement('a');
+        link.href = `#p-${id}`;
+
+        const name = document.createElement('span');
+        name.textContent = `${id} · ${proposal.querySelector('h3').textContent}`;
+
+        const status = document.createElement('span');
+        status.className = `nav-status ${statusOf(id)}`;
+        if (statusOf(id)) {
+            status.textContent = statusLabel(statusOf(id));
+        }
+
+        link.addEventListener('click', () => {
+            setCollapsed(proposal, false);
+        });
+
+        link.append(name, status);
+        return link;
+    };
+
+    const renderNav = () => {
+        const links = document.getElementById('nav-links');
+        links.innerHTML = '';
+
+        for (const heading of document.querySelectorAll('.doc-section-title')) {
+            const groupTitle = document.createElement('h2');
+            groupTitle.textContent = heading.textContent;
+            links.appendChild(groupTitle);
+
+            let sibling = heading.nextElementSibling;
+            while (sibling && !sibling.classList.contains('doc-section-title')) {
+                if (sibling.classList.contains('proposal')) {
+                    links.appendChild(buildNavLink(sibling));
+                }
+                sibling = sibling.nextElementSibling;
+            }
+        }
+    };
+
+    const renderSummaryTable = () => {
+        const body = document.getElementById('summary-body');
+        body.innerHTML = '';
+
+        for (const proposal of proposals) {
+            const id = proposal.dataset.id;
+            const row = body.insertRow();
+            row.insertCell().textContent = id;
+            row.insertCell().textContent = proposal.dataset.title;
+            row.insertCell().textContent = statusLabel(statusOf(id));
+            row.insertCell().textContent = notesOf(id);
+        }
+    };
+
+    // A table cell's text: one line, with pipes escaped so they don't split the cell.
+    const markdownCell = (text) => {
+        return text.replace(/\r?\n/g, ' ').replace(/\|/g, '\\|');
+    };
+
+    const decisionsAsMarkdown = () => {
+        const lines = [
+            '# PlayDeal engine architecture decisions',
+            '',
+            '| ID | Proposal | Decision | Notes |',
+            '|---|---|---|---|',
+        ];
+        for (const proposal of proposals) {
+            const id = proposal.dataset.id;
+            const cells = [id, proposal.dataset.title, statusLabel(statusOf(id)), notesOf(id)];
+            lines.push(`| ${cells.map(markdownCell).join(' | ')} |`);
+        }
+        return lines.join('\n');
+    };
+
+    const renderSummary = () => {
+        renderSummaryTable();
+        renderNav();
+        renderSettledLines();
+        document.getElementById('markdown-output').value = decisionsAsMarkdown();
+    };
+
+
+    // --- Copy, download and reset -------------------------------------------------------------
+
+    const showStatus = (message) => {
+        document.getElementById('copy-status').textContent = message;
+    };
+
+    // Selects the Markdown box and copies it the old way. This works where the clipboard API
+    // doesn't exist (data: and other insecure pages), and leaves the text selected for Ctrl+C
+    // if even that is blocked.
+    const copyBySelecting = () => {
+        const output = document.getElementById('markdown-output');
+        output.focus();
+        output.select();
+        try {
+            return document.execCommand('copy');
+        } catch (e) {
+            return false;
+        }
+    };
+
+    const copyMarkdown = async () => {
+        const text = decisionsAsMarkdown();
+        if (navigator.clipboard && window.isSecureContext) {
+            try {
+                await navigator.clipboard.writeText(text);
+                return true;
+            } catch (e) {
+                // Blocked (no permission, page not focused): try selecting instead.
+            }
+        }
+        return copyBySelecting();
+    };
+
+    const downloadMarkdown = () => {
+        const blob = new Blob([decisionsAsMarkdown()], { type: 'text/markdown' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = 'engine-architecture-decisions.md';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    };
+
+    document.getElementById('copy-decisions').addEventListener('click', async () => {
+        const copied = await copyMarkdown();
+        if (copied) {
+            showStatus('Copied. Paste it into chat.');
+        } else {
+            showStatus('Couldn\'t copy here. The Markdown below is selected: press Ctrl+C.');
+        }
+    });
+
+    document.getElementById('download-decisions').addEventListener('click', () => {
+        downloadMarkdown();
+        showStatus('Download started: engine-architecture-decisions.md');
+    });
+
+    document.getElementById('reset-decisions').addEventListener('click', () => {
+        if (!confirm('Replace every decision and note with the ones recorded from chat?')) {
+            return;
+        }
+        store.clear();
+        decisions = readDecisions();
+        fillControls();
+        renderSummary();
+        collapseSettled();
+        showStatus('Reset to the recorded decisions.');
+    });
+
+
+    // --- Collapsing settled proposals -------------------------------------------------------
+
+    // The page opens on what still needs a decision: a proposal already marked Yes, Later or No
+    // starts collapsed to its head and a one-line decision. Undecided and "Yes, with changes" stay
+    // open. data-open on a <section> keeps it open anyway, for a settled proposal that changed in
+    // this revision.
+    const SETTLED_STATUSES = new Set(['yes', 'later', 'no']);
+
+    const isSettled = (proposal) => {
+        if (proposal.hasAttribute('data-open')) {
+            return false;
+        }
+        return SETTLED_STATUSES.has(statusOf(proposal.dataset.id));
+    };
+
+    const settledText = (id) => {
+        const notes = notesOf(id);
+        if (notes) {
+            return `${statusLabel(statusOf(id))} · ${notes}`;
+        }
+        return statusLabel(statusOf(id));
+    };
+
+    const setCollapsed = (proposal, collapsed) => {
+        proposal.classList.toggle('collapsed', collapsed);
+        const toggle = proposal.querySelector('.proposal-toggle');
+        toggle.textContent = collapsed ? 'Show' : 'Hide';
+        toggle.setAttribute('aria-expanded', String(!collapsed));
+    };
+
+    const addCollapseToggle = (proposal) => {
+        const toggle = document.createElement('button');
+        toggle.type = 'button';
+        toggle.className = 'proposal-toggle';
+        toggle.addEventListener('click', () => {
+            setCollapsed(proposal, !proposal.classList.contains('collapsed'));
+        });
+        proposal.querySelector('.proposal-head').appendChild(toggle);
+
+        const settled = document.createElement('p');
+        settled.className = 'proposal-settled';
+        proposal.querySelector('.proposal-head').after(settled);
+
+        setCollapsed(proposal, false);
+    };
+
+    // The one-line decision a collapsed proposal shows, kept current as decisions change.
+    const renderSettledLines = () => {
+        for (const proposal of proposals) {
+            const line = proposal.querySelector('.proposal-settled');
+            line.innerHTML = '<b>Decided:</b> ';
+            line.append(settledText(proposal.dataset.id));
+        }
+    };
+
+    const collapseSettled = () => {
+        for (const proposal of proposals) {
+            setCollapsed(proposal, isSettled(proposal));
+        }
+    };
+
+    document.getElementById('expand-all').addEventListener('click', () => {
+        for (const proposal of proposals) {
+            setCollapsed(proposal, false);
+        }
+    });
+
+    document.getElementById('collapse-settled').addEventListener('click', collapseSettled);
+
+
+    // --- Start --------------------------------------------------------------------------------
+
+    proposals.forEach(addDecisionBar);
+    proposals.forEach(addCollapseToggle);
+    fillControls();
+    renderSummary();
+    collapseSettled();
+
+    if (!store.persistent) {
+        document.getElementById('storage-warning').hidden = false;
+        document.getElementById('nav-save-note').textContent = 'Not saved in this view: copy or download before closing';
+    }
+</script>

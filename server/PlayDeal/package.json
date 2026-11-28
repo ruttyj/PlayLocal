@@ -1,0 +1,15 @@
+{
+  "name": "playdeal-engine",
+  "version": "1.0.0",
+  "private": true,
+  "description": "PlayDeal game engine",
+  "main": "src/PlayDealGame.js",
+  "scripts": {
+    "test": "mocha \"tests/**/*.test.js\""
+  },
+  "devDependencies": {
+    "chai": "4.5.0",
+    "mocha": "10.8.2"
+  },
+  "license": "ISC"
+}
