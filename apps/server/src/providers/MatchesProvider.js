@@ -15,6 +15,7 @@ export class MatchesProvider extends BaseProvider {
                 games: app.get('gameRegistry'),
                 snapshotEvery: app.get('config').snapshotEvery,
                 logger: app.get('logger'),
+                newSeed: app.options.newSeed,
             });
         });
     }

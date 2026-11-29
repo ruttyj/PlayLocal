@@ -2,7 +2,7 @@ import { GameRuntime } from '@play/core';
 import { ERROR_CODE, MATCH_STATUS, ROOM_STATUS } from '@play/protocol';
 import { ActionError } from '../domain/errors.js';
 import { resolveGameOptions } from '../games/gameOptions.js';
-import { newId, newSeed } from '../lib/random.js';
+import { newId, newSeed as randomSeed } from '../lib/random.js';
 
 // Matches: starting one, sending it commands, ending it, and rebuilding it after a restart. The
 // server talks to a game only through GameRuntime and the game's definition.
@@ -24,13 +24,18 @@ export class MatchService {
     #games;
     #snapshotEvery;
     #logger;
+    #newSeed;
 
-    /** `games` is the GameRegistry; `snapshotEvery` how many commands between snapshots. */
-    constructor({ repositories, games, snapshotEvery, logger }) {
+    /**
+     * `games` is the GameRegistry; `snapshotEvery` how many commands between snapshots.
+     * `newSeed()` gives each new match its seed (random; tests pass a fixed one).
+     */
+    constructor({ repositories, games, snapshotEvery, logger, newSeed = randomSeed }) {
         this.#repositories = repositories;
         this.#games = games;
         this.#snapshotEvery = snapshotEvery;
         this.#logger = logger;
+        this.#newSeed = newSeed;
     }
 
     // --- Starting -------------------------------------------------------
@@ -51,7 +56,7 @@ export class MatchService {
         const runtime = GameRuntime.create(definition, {
             players: seats.map((entry) => entry.seat),
             options: resolved.options,
-            seed: newSeed(),
+            seed: this.#newSeed(),
         });
         const saved = runtime.save();
 
