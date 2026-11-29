@@ -146,6 +146,11 @@ export class RealtimeClient {
         return this.next((reply) => reply.type === 'result' && reply.requestId === requestId);
     }
 
+    /** Calls `listener(code)` when the socket closes. */
+    onClose(listener) {
+        this.#socket.once('close', (code) => listener(code));
+    }
+
     close() {
         this.#socket.close();
     }

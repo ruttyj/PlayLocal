@@ -55,6 +55,7 @@ export class RealtimeServer {
     #logger;
     #rateLimiter;
     #heartbeat = null;
+    #isClosed = false;
 
     /**
      * `identities` is the IdentityService, `channels` the RoomChannels, `handlers` the
@@ -77,8 +78,13 @@ export class RealtimeServer {
         this.#heartbeat.unref();
     }
 
-    /** Stops the heartbeat and terminates every socket. */
+    /**
+     * Stops the heartbeat and terminates every socket. Sockets finish closing after this returns,
+     * when the database may already be closed, so from here on their messages and closes are
+     * ignored instead of publishing.
+     */
     close() {
+        this.#isClosed = true;
         clearInterval(this.#heartbeat);
         for (const socket of this.#webSocketServer.clients) {
             socket.terminate();
@@ -136,6 +142,9 @@ export class RealtimeServer {
      * ({ caller, rooms, readyState: 1, send }).
      */
     receive(socket, raw) {
+        if (this.#isClosed) {
+            return;
+        }
         if (!this.#rateLimiter.tryConsume(socket)) {
             this.#sendError(socket, ERROR_CODE.RATE_LIMITED, 'Too many messages; slow down');
             return;
@@ -159,6 +168,9 @@ export class RealtimeServer {
 
     /** The socket closed: its rooms lose it. Public so tests can close fake sockets. */
     disconnect(socket) {
+        if (this.#isClosed) {
+            return;
+        }
         this.#rateLimiter.forget(socket);
         this.#channels.unsubscribeAll(socket);
     }
