@@ -1,0 +1,33 @@
+{
+  "name": "@play/desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Desktop launcher for Play: hosts the server on this computer and shares it through a Cloudflare quick tunnel",
+  "author": "RuttyJ",
+  "license": "ISC",
+  "type": "module",
+  "main": "src/main/main.js",
+  "scripts": {
+    "build": "vite build",
+    "dev:renderer": "vite",
+    "fetch:cloudflared": "node scripts/fetch-cloudflared.mjs",
+    "stage": "node scripts/stage.mjs",
+    "start": "electron .",
+    "desktop": "npm run build && npm run fetch:cloudflared && npm run stage && npm start",
+    "dist": "node scripts/dist.mjs",
+    "test": "node --test test/"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11"
+  },
+  "devDependencies": {
+    "@electron/rebuild": "4.2.1",
+    "@vitejs/plugin-react": "4.7.0",
+    "electron": "41.10.7",
+    "electron-builder": "26.18.0",
+    "qrcode": "1.5.4",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "vite": "6.4.6"
+  }
+}

@@ -1,0 +1,9 @@
+# Made by the scripts, never committed:
+#   build/                 the staged server and web client (scripts/stage.mjs)
+#   resources/cloudflared/ the pinned cloudflared binary and its licence (scripts/fetch-cloudflared.mjs)
+#   dist-renderer/         the built launcher page (vite build)
+#   out/                   installers and unpacked builds (electron-builder)
+build/
+resources/cloudflared/
+dist-renderer/
+out/
