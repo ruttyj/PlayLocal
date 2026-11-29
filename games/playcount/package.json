@@ -1,0 +1,21 @@
+{
+  "name": "@play/game-playcount",
+  "version": "1.0.0",
+  "private": true,
+  "description": "PlayCount: a race to empty your stock pile by building shared piles from 1 to 12, on @play/core",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "scripts": {
+    "test": "mocha \"tests/**/*.test.js\""
+  },
+  "dependencies": {
+    "@play/core": "*"
+  },
+  "devDependencies": {
+    "chai": "4.5.0",
+    "mocha": "10.8.2"
+  },
+  "license": "ISC"
+}
