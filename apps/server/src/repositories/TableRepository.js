@@ -45,7 +45,9 @@ function toFieldValue(fieldSpec, value) {
 // --- Repository ---------------------------------------------------------
 
 export class TableRepository {
+    // Prepared statements built on first use, by changed fields and by WHERE clause.
     #updateStatements = new Map();
+    #selectStatements = new Map();
 
     /** `database` is a Database (anything with `prepare`), `spec` the table's description. */
     constructor(database, spec) {
@@ -80,7 +82,12 @@ export class TableRepository {
      * subclasses: the SQL must be written in code, never built from input.
      */
     select(whereSql, ...params) {
-        const rows = this.database.prepare(`SELECT * FROM ${this.spec.table} WHERE ${whereSql}`).all(...params);
+        let statement = this.#selectStatements.get(whereSql);
+        if (!statement) {
+            statement = this.database.prepare(`SELECT * FROM ${this.spec.table} WHERE ${whereSql}`);
+            this.#selectStatements.set(whereSql, statement);
+        }
+        const rows = statement.all(...params);
         return rows.map((row) => this.toRecord(row));
     }
 
