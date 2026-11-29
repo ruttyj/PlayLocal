@@ -37,8 +37,8 @@ extraResources:
     to: server/node_modules
     filter:
       - "**/*"
-  # The built web client; an empty folder until apps/web is built, and the server then serves
-  # only its API.
+  # The built web client. Until apps/web is built, build/web is empty, electron-builder leaves
+  # it out, and the server serves only its API.
   - from: build/web
     to: web
   # cloudflared's Apache-2.0 licence, fetched with the binary by scripts/fetch-cloudflared.mjs.
