@@ -1,0 +1,146 @@
+// The names and limits the Play server and web client share. Everything here is plain data so
+// both sides can import it without pulling in anything else.
+
+// --- Paths --------------------------------------------------------------
+
+export const API_PREFIX = '/api';
+
+// The WebSocket endpoint. The client connects to ws(s)://<location.host> + REALTIME_PATH, so it
+// works the same through the tunnel.
+export const REALTIME_PATH = '/api/realtime';
+
+// The cookies the server sets. Both are httpOnly: the client never reads them.
+export const IDENTITY_COOKIE = 'play_id';
+export const HOST_COOKIE = 'play_host';
+
+// --- Limits -------------------------------------------------------------
+
+export const LIMITS = Object.freeze({
+    // A display name, after trimming.
+    DISPLAY_NAME_MIN: 1,
+    DISPLAY_NAME_MAX: 24,
+    // Room codes are this many characters from ROOM_CODE_ALPHABET.
+    ROOM_CODE_LENGTH: 8,
+    // The most players one room holds (the game's maxPlayers is checked when starting).
+    ROOM_MAX_MEMBERS: 8,
+    // The largest WebSocket message the server reads, in bytes.
+    MAX_MESSAGE_BYTES: 16 * 1024,
+    // The largest HTTP JSON body the server reads.
+    MAX_HTTP_BODY_BYTES: 16 * 1024,
+    // A game command as JSON text, in bytes.
+    MAX_COMMAND_BYTES: 4 * 1024,
+    // How deeply a game command's fields may nest.
+    MAX_COMMAND_DEPTH: 6,
+    // A command or action type name.
+    MAX_TYPE_LENGTH: 64,
+    // A requestId the client attaches so it can match the reply.
+    MAX_REQUEST_ID_LENGTH: 64,
+});
+
+// No 0/O or 1/I/L, so a code read aloud or off a phone is typed right.
+export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+
+// --- Rooms and matches --------------------------------------------------
+
+export const ROOM_STATUS = Object.freeze({
+    // Players gather, pick a game and options, and get ready.
+    LOBBY: 'lobby',
+    // A match is on.
+    PLAYING: 'playing',
+    // The last match ended; its results are showing until a rematch or the return to the lobby.
+    FINISHED: 'finished',
+    // Nobody can use the room any more (everyone left, or the stale-room sweep closed it).
+    CLOSED: 'closed',
+});
+
+export const MATCH_STATUS = Object.freeze({
+    ACTIVE: 'active',
+    FINISHED: 'finished',
+    // Ended early: a player left or was kicked, the host returned to the lobby, the room closed,
+    // or the match could not be rebuilt after a restart.
+    ABANDONED: 'abandoned',
+});
+
+export const MEMBER_ROLE = Object.freeze({
+    HOST: 'host',
+    PLAYER: 'player',
+});
+
+// The room actions, run through POST /api/rooms/:roomId/actions/:name or the realtime `action`
+// message. `create` and `join` have their own HTTP routes because the caller has no room yet.
+export const ROOM_ACTION = Object.freeze({
+    CREATE: 'create',
+    JOIN: 'join',
+    LEAVE: 'leave',
+    KICK: 'kick',
+    SET_GAME: 'setGame',
+    SET_OPTIONS: 'setOptions',
+    READY: 'ready',
+    START: 'start',
+    REMATCH: 'rematch',
+    RETURN_TO_LOBBY: 'returnToLobby',
+    // Sends one game command to the room's match: body { command }.
+    COMMAND: 'command',
+});
+
+// --- Realtime messages --------------------------------------------------
+
+export const CLIENT_MESSAGE = Object.freeze({
+    PING: 'ping',
+    // { roomId, epoch?, lastSeq? }: start hearing a room. With the epoch and seq the client last
+    // saw, the server answers `resync` when the client missed anything.
+    SUBSCRIBE: 'subscribe',
+    // { roomId }
+    UNSUBSCRIBE: 'unsubscribe',
+    // { requestId, roomId, name, body? }: a room action, answered by `result`.
+    ACTION: 'action',
+    // { requestId, roomId, command }: a game command, answered by `result`.
+    COMMAND: 'command',
+});
+
+export const SERVER_MESSAGE = Object.freeze({
+    PONG: 'pong',
+    // { epoch, playerId }: sent once the socket is open.
+    WELCOME: 'welcome',
+    // { roomId, epoch, seq }: the socket now hears the room; a `room` (and `match`) follow.
+    SUBSCRIBED: 'subscribed',
+    // { roomId }: the socket's position was stale; drop local state and use the snapshot that follows.
+    RESYNC: 'resync',
+    // { roomId, epoch, seq, room }: the room as it is now (RoomView).
+    ROOM: 'room',
+    // { roomId, epoch, seq, match }: the match as one seat sees it (MatchUpdate).
+    MATCH: 'match',
+    // { roomId, reason }: the socket no longer hears the room (kicked, left, room closed).
+    REMOVED: 'removed',
+    // { requestId, ok, body? , error? }: the answer to an `action` or `command`.
+    RESULT: 'result',
+    // { code, message, requestId? }: a message the server could not take.
+    ERROR: 'error',
+});
+
+// --- Error codes --------------------------------------------------------
+
+// What the server answers with, in `error.code` (HTTP bodies and realtime messages). A refused
+// game command is COMMAND_REFUSED, with the game's own code in `gameError.code`.
+export const ERROR_CODE = Object.freeze({
+    BAD_REQUEST: 'bad_request',
+    PAYLOAD_TOO_LARGE: 'payload_too_large',
+    RATE_LIMITED: 'rate_limited',
+    NOT_FOUND: 'not_found',
+    UNAUTHENTICATED: 'unauthenticated',
+    NOT_SERVER_HOST: 'not_server_host',
+    NOT_MEMBER: 'not_member',
+    NOT_HOST: 'not_host',
+    ROOM_NOT_FOUND: 'room_not_found',
+    ROOM_FULL: 'room_full',
+    WRONG_STATUS: 'wrong_status',
+    PLAYER_NOT_FOUND: 'player_not_found',
+    UNKNOWN_ACTION: 'unknown_action',
+    UNKNOWN_GAME: 'unknown_game',
+    BAD_OPTIONS: 'bad_options',
+    WRONG_PLAYER_COUNT: 'wrong_player_count',
+    NOT_READY: 'not_ready',
+    NO_ACTIVE_MATCH: 'no_active_match',
+    COMMAND_REFUSED: 'command_refused',
+    INTERNAL: 'internal',
+});

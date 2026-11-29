@@ -1,0 +1,40 @@
+import { AccessPolicy } from '../actions/AccessPolicy.js';
+import { RoomActionRunner } from '../actions/RoomActionRunner.js';
+import { createRoomActions } from '../actions/roomActions.js';
+import { PresenceService } from '../services/PresenceService.js';
+import { RoomService } from '../services/RoomService.js';
+import { BaseProvider } from './BaseProvider.js';
+
+// Rooms: the rules (RoomService), who is online (PresenceService), the room actions and the
+// runner every action goes through.
+
+export class RoomsProvider extends BaseProvider {
+    register(app) {
+        app.register('presenceService', () => new PresenceService());
+        app.register('roomService', () => {
+            return new RoomService({
+                repositories: app.get('repositories'),
+                games: app.get('gameRegistry'),
+                matches: app.get('matchService'),
+                presence: app.get('presenceService'),
+                allowGuestRooms: app.get('config').allowGuestRooms,
+            });
+        });
+        app.register('roomActions', () => createRoomActions(app.get('roomService')));
+        app.register('roomActionRunner', () => {
+            const roomService = app.get('roomService');
+            return new RoomActionRunner({
+                database: app.get('database'),
+                repositories: app.get('repositories'),
+                actions: app.get('roomActions'),
+                accessPolicy: new AccessPolicy(),
+                viewRoom: (roomId) => roomService.viewOf(roomId),
+                // Looked up at publish time: the channels are the Realtime provider's, and they
+                // need the room service this runner sits beside.
+                getPublisher: () => app.get('roomChannels'),
+                logger: app.get('logger'),
+                now: app.get('now'),
+            });
+        });
+    }
+}

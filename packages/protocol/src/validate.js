@@ -1,0 +1,324 @@
+import { CLIENT_MESSAGE, ERROR_CODE, LIMITS, ROOM_ACTION, ROOM_CODE_ALPHABET } from './constants.js';
+
+// Runtime checks for everything a client sends. The server runs them on every input; the web
+// client can run the same ones before sending. Each returns a Checked result:
+//
+// @typedef {{ok: true, value: *} | {ok: false, error: {code: string, message: string}}} Checked
+//
+// `value` is the input cleaned up (trimmed, upper-cased, stripped of nothing it needs). Nothing
+// here throws for bad input.
+
+// --- Results ------------------------------------------------------------
+
+const accept = (value) => {
+    return { ok: true, value };
+};
+
+const refuse = (message) => {
+    return { ok: false, error: { code: ERROR_CODE.BAD_REQUEST, message } };
+};
+
+// --- Shapes -------------------------------------------------------------
+
+// A plain {...} object: not null, not an array, not a class instance.
+export const isPlainObject = (value) => {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+        return false;
+    }
+    const prototype = Object.getPrototypeOf(value);
+    return prototype === Object.prototype || prototype === null;
+};
+
+// Type names look like identifiers: "playCard", "end_turn". Nothing that could be a path or HTML.
+const TYPE_NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
+
+const isTypeName = (value) => {
+    return typeof value === 'string'
+        && value.length <= LIMITS.MAX_TYPE_LENGTH
+        && TYPE_NAME.test(value);
+};
+
+// A requestId the client chose, echoed back in the reply.
+const isRequestId = (value) => {
+    return typeof value === 'string'
+        && value.length >= 1
+        && value.length <= LIMITS.MAX_REQUEST_ID_LENGTH;
+};
+
+const isId = (value) => {
+    return typeof value === 'string' && value.length >= 1 && value.length <= 64;
+};
+
+// Control characters (newlines, tabs, NUL, bidi overrides) don't belong in a display name.
+const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/;
+
+// --- Display names and room codes ---------------------------------------
+
+// "  Sam   Smith " -> "Sam Smith". 1 to DISPLAY_NAME_MAX characters, no control characters.
+export const validateDisplayName = (raw) => {
+    if (typeof raw !== 'string') {
+        return refuse('A display name is text');
+    }
+
+    const name = raw.trim().replace(/\s+/g, ' ');
+    if (name.length < LIMITS.DISPLAY_NAME_MIN || name.length > LIMITS.DISPLAY_NAME_MAX) {
+        return refuse(`A display name is ${LIMITS.DISPLAY_NAME_MIN} to ${LIMITS.DISPLAY_NAME_MAX} characters`);
+    }
+    if (CONTROL_CHARACTERS.test(name)) {
+        return refuse('A display name can\'t contain control characters');
+    }
+    return accept(name);
+};
+
+// " abcd-efgh " -> "ABCDEFGH". Dashes and spaces are ignored so a code can be shown in groups.
+export const validateRoomCode = (raw) => {
+    if (typeof raw !== 'string') {
+        return refuse('A room code is text');
+    }
+
+    const code = raw.toUpperCase().replace(/[\s-]/g, '');
+    if (code.length !== LIMITS.ROOM_CODE_LENGTH) {
+        return refuse(`A room code is ${LIMITS.ROOM_CODE_LENGTH} characters`);
+    }
+    for (const character of code) {
+        if (!ROOM_CODE_ALPHABET.includes(character)) {
+            return refuse('That is not a room code');
+        }
+    }
+    return accept(code);
+};
+
+// --- Game commands ------------------------------------------------------
+
+// Whether `value` is JSON data no deeper than `depthLeft`: strings, finite numbers, booleans,
+// null, arrays and plain objects. Refuses functions, undefined, NaN, Infinity and class instances.
+const isJsonData = (value, depthLeft) => {
+    if (value === null || typeof value === 'string' || typeof value === 'boolean') {
+        return true;
+    }
+    if (typeof value === 'number') {
+        return Number.isFinite(value);
+    }
+    if (depthLeft === 0) {
+        return false;
+    }
+
+    let children;
+    if (Array.isArray(value)) {
+        children = value;
+    } else if (isPlainObject(value)) {
+        children = Object.values(value);
+    } else {
+        return false;
+    }
+
+    for (const child of children) {
+        if (!isJsonData(child, depthLeft - 1)) {
+            return false;
+        }
+    }
+    return true;
+};
+
+// A game command from a client: { type, ...fields }. The server sets `playerId` itself, so a
+// client that sends one is refused rather than silently corrected. The game's guards still check
+// every field; this only makes sure the command is small, plain JSON with a sensible type.
+export const validateGameCommand = (command) => {
+    if (!isPlainObject(command)) {
+        return refuse('A command is an object');
+    }
+    if (!isTypeName(command.type)) {
+        return refuse('A command needs a type: a name of letters, digits and _');
+    }
+    if (Object.hasOwn(command, 'playerId')) {
+        return refuse('A command must not carry a playerId: the server sets it');
+    }
+    if (!isJsonData(command, LIMITS.MAX_COMMAND_DEPTH)) {
+        return refuse(`A command is plain JSON, nested at most ${LIMITS.MAX_COMMAND_DEPTH} deep`);
+    }
+
+    const size = new TextEncoder().encode(JSON.stringify(command)).length;
+    if (size > LIMITS.MAX_COMMAND_BYTES) {
+        return refuse(`A command is at most ${LIMITS.MAX_COMMAND_BYTES} bytes`);
+    }
+    return accept(structuredClone(command));
+};
+
+// --- Room action bodies -------------------------------------------------
+
+const emptyBody = () => {
+    return accept({});
+};
+
+const checkKickBody = (body) => {
+    if (!isId(body.playerId)) {
+        return refuse('kick needs the playerId to remove');
+    }
+    return accept({ playerId: body.playerId });
+};
+
+const checkSetGameBody = (body) => {
+    if (!isId(body.gameId)) {
+        return refuse('setGame needs a gameId');
+    }
+    return accept({ gameId: body.gameId });
+};
+
+// The values are the game's to check (definition.validateOptions); here only the shape.
+const checkSetOptionsBody = (body) => {
+    if (!isPlainObject(body.options) || !isJsonData(body.options, 3)) {
+        return refuse('setOptions needs options: an object of plain values');
+    }
+    return accept({ options: structuredClone(body.options) });
+};
+
+const checkReadyBody = (body) => {
+    if (typeof body.ready !== 'boolean') {
+        return refuse('ready needs ready: true or false');
+    }
+    return accept({ ready: body.ready });
+};
+
+const checkJoinBody = (body) => {
+    const code = validateRoomCode(body.code);
+    if (!code.ok) {
+        return code;
+    }
+    return accept({ code: code.value });
+};
+
+// gameId and options are both optional: the server picks its first game and its defaults.
+const checkCreateBody = (body) => {
+    const value = {};
+    if (body.gameId !== undefined) {
+        if (!isId(body.gameId)) {
+            return refuse('gameId is a game id');
+        }
+        value.gameId = body.gameId;
+    }
+    if (body.options !== undefined) {
+        const options = checkSetOptionsBody(body);
+        if (!options.ok) {
+            return options;
+        }
+        value.options = options.value.options;
+    }
+    return accept(value);
+};
+
+const checkCommandBody = (body) => {
+    const command = validateGameCommand(body.command);
+    if (!command.ok) {
+        return command;
+    }
+    return accept({ command: command.value });
+};
+
+const BODY_CHECKS = new Map([
+    [ROOM_ACTION.CREATE, checkCreateBody],
+    [ROOM_ACTION.JOIN, checkJoinBody],
+    [ROOM_ACTION.LEAVE, emptyBody],
+    [ROOM_ACTION.KICK, checkKickBody],
+    [ROOM_ACTION.SET_GAME, checkSetGameBody],
+    [ROOM_ACTION.SET_OPTIONS, checkSetOptionsBody],
+    [ROOM_ACTION.READY, checkReadyBody],
+    [ROOM_ACTION.START, emptyBody],
+    [ROOM_ACTION.REMATCH, emptyBody],
+    [ROOM_ACTION.RETURN_TO_LOBBY, emptyBody],
+    [ROOM_ACTION.COMMAND, checkCommandBody],
+]);
+
+// The body of room action `name`, checked and reduced to the fields the action reads. A missing
+// body counts as {}. An unknown name is refused with UNKNOWN_ACTION.
+export const validateActionBody = (name, body = {}) => {
+    const check = BODY_CHECKS.get(name);
+    if (!check) {
+        return { ok: false, error: { code: ERROR_CODE.UNKNOWN_ACTION, message: `There is no room action "${name}"` } };
+    }
+    if (!isPlainObject(body)) {
+        return refuse('An action body is an object');
+    }
+    return check(body);
+};
+
+// --- Realtime client messages -------------------------------------------
+
+const checkSubscribe = (message) => {
+    if (!isId(message.roomId)) {
+        return refuse('subscribe needs a roomId');
+    }
+
+    const value = { type: message.type, roomId: message.roomId, epoch: null, lastSeq: null };
+    const hasPosition = message.epoch !== undefined || message.lastSeq !== undefined;
+    if (hasPosition) {
+        const isEpoch = typeof message.epoch === 'string' && message.epoch.length <= 64;
+        const isSeq = Number.isInteger(message.lastSeq) && message.lastSeq >= 0;
+        if (!isEpoch || !isSeq) {
+            return refuse('subscribe takes epoch (text) and lastSeq (a whole number) together');
+        }
+        value.epoch = message.epoch;
+        value.lastSeq = message.lastSeq;
+    }
+    return accept(value);
+};
+
+const checkUnsubscribe = (message) => {
+    if (!isId(message.roomId)) {
+        return refuse('unsubscribe needs a roomId');
+    }
+    return accept({ type: message.type, roomId: message.roomId });
+};
+
+const checkAction = (message) => {
+    if (!isRequestId(message.requestId)) {
+        return refuse('action needs a requestId');
+    }
+    if (!isId(message.roomId)) {
+        return refuse('action needs a roomId');
+    }
+    if (!isTypeName(message.name)) {
+        return refuse('action needs a name');
+    }
+
+    const body = validateActionBody(message.name, message.body);
+    if (!body.ok) {
+        return body;
+    }
+    return accept({ type: message.type, requestId: message.requestId, roomId: message.roomId, name: message.name, body: body.value });
+};
+
+const checkCommand = (message) => {
+    if (!isRequestId(message.requestId)) {
+        return refuse('command needs a requestId');
+    }
+    if (!isId(message.roomId)) {
+        return refuse('command needs a roomId');
+    }
+
+    const command = validateGameCommand(message.command);
+    if (!command.ok) {
+        return command;
+    }
+    return accept({ type: message.type, requestId: message.requestId, roomId: message.roomId, command: command.value });
+};
+
+const MESSAGE_CHECKS = new Map([
+    [CLIENT_MESSAGE.PING, (message) => accept({ type: message.type })],
+    [CLIENT_MESSAGE.SUBSCRIBE, checkSubscribe],
+    [CLIENT_MESSAGE.UNSUBSCRIBE, checkUnsubscribe],
+    [CLIENT_MESSAGE.ACTION, checkAction],
+    [CLIENT_MESSAGE.COMMAND, checkCommand],
+]);
+
+// A parsed realtime message from a client, checked and reduced to the fields its type reads.
+export const validateClientMessage = (message) => {
+    if (!isPlainObject(message)) {
+        return refuse('A message is a JSON object');
+    }
+
+    const check = MESSAGE_CHECKS.get(message.type);
+    if (!check) {
+        return refuse('Unknown message type');
+    }
+    return check(message);
+};

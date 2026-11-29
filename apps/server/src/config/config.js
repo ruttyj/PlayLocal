@@ -1,0 +1,151 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+// The server's settings, read once from environment variables at boot. A bad value throws, so the
+// process fails at boot instead of on the first request.
+//
+//   PORT               port to listen on (default 7100; 0 picks a free one)
+//   DATA_DIR           where play.db, its backups and the session secret live (default apps/server/data)
+//   STATIC_DIR         the built web client to serve (default apps/web/dist; skipped if missing)
+//   SESSION_SECRET     signs the identity cookies; generated and saved in DATA_DIR when unset
+//   HOST_TOKEN         proves the launcher's user is the server host; random per boot when unset
+//   ALLOW_GUEST_ROOMS  true lets any guest create rooms; by default only the server host can
+//   TRUST_PROXY        Express "trust proxy" (default loopback, so cloudflared's https is seen)
+//   STALE_ROOM_HOURS   idle hours before the sweep closes a room with nobody online (0 = never)
+//   SNAPSHOT_EVERY     write a match snapshot every this many commands (default 50)
+
+// apps/server/, so relative defaults don't depend on the working directory.
+const SERVER_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+
+export const DATABASE_FILE = 'play.db';
+
+const DEFAULT_PORT = 7100;
+const DEFAULT_TRUST_PROXY = 'loopback, linklocal, uniquelocal';
+const DEFAULT_STALE_ROOM_HOURS = 24;
+const DEFAULT_SNAPSHOT_EVERY = 50;
+const HOUR_MS = 60 * 60 * 1000;
+
+// --- Parsing helpers ----------------------------------------------------
+
+const parsePort = (value) => {
+    if (value === undefined || value === '') {
+        return DEFAULT_PORT;
+    }
+
+    const port = Number(value);
+    if (!Number.isInteger(port) || port < 0 || port > 65535) {
+        throw new Error(`Invalid PORT: ${value}`);
+    }
+    return port;
+};
+
+const TRUE_FLAG_VALUES = ['true', '1', 'yes', 'on'];
+const FALSE_FLAG_VALUES = ['false', '0', 'no', 'off'];
+
+// "true"/"1"/"yes"/"on" or "false"/"0"/"no"/"off" in any case; unset gives the default. Anything
+// else throws, so a typo doesn't silently fall back to the default.
+const parseFlag = (name, value, defaultValue) => {
+    const normalised = (value || '').trim().toLowerCase();
+    if (normalised === '') {
+        return defaultValue;
+    }
+    if (TRUE_FLAG_VALUES.includes(normalised)) {
+        return true;
+    }
+    if (FALSE_FLAG_VALUES.includes(normalised)) {
+        return false;
+    }
+    throw new Error(`Invalid ${name}: "${value}" (expected true/false, 1/0, yes/no or on/off)`);
+};
+
+// A number of hours as milliseconds, where 0 means "off" (null).
+const parseStaleRoomHours = (value) => {
+    const trimmed = (value || '').trim();
+    if (trimmed === '') {
+        return DEFAULT_STALE_ROOM_HOURS * HOUR_MS;
+    }
+
+    const hours = Number(trimmed);
+    if (!Number.isFinite(hours) || hours < 0) {
+        throw new Error(`Invalid STALE_ROOM_HOURS: "${value}" (expected a number of hours, 0 to turn the sweep off)`);
+    }
+    if (hours === 0) {
+        return null;
+    }
+    return hours * HOUR_MS;
+};
+
+const parseSnapshotEvery = (value) => {
+    const trimmed = (value || '').trim();
+    if (trimmed === '') {
+        return DEFAULT_SNAPSHOT_EVERY;
+    }
+
+    const every = Number(trimmed);
+    if (!Number.isInteger(every) || every < 1) {
+        throw new Error(`Invalid SNAPSHOT_EVERY: "${value}" (expected a whole number of at least 1)`);
+    }
+    return every;
+};
+
+// Reads the session secret saved in DATA_DIR, creating it on first boot. Keeping it on disk means
+// a restart doesn't sign everyone out.
+const readOrCreateSessionSecret = (dataDir) => {
+    const secretPath = path.join(dataDir, 'session-secret');
+    if (fs.existsSync(secretPath)) {
+        const saved = fs.readFileSync(secretPath, 'utf8').trim();
+        if (saved !== '') {
+            return saved;
+        }
+    }
+
+    const secret = crypto.randomBytes(32).toString('hex');
+    fs.mkdirSync(dataDir, { recursive: true });
+    fs.writeFileSync(secretPath, secret, { mode: 0o600 });
+    return secret;
+};
+
+// A host token must be long enough that guessing it is hopeless.
+const readHostToken = (value) => {
+    const trimmed = (value || '').trim();
+    if (trimmed === '') {
+        return { hostToken: crypto.randomBytes(24).toString('base64url'), hostTokenGenerated: true };
+    }
+    if (trimmed.length < 16) {
+        throw new Error('HOST_TOKEN must be at least 16 characters');
+    }
+    return { hostToken: trimmed, hostTokenGenerated: false };
+};
+
+// --- Loading ------------------------------------------------------------
+
+/** The absolute DATA_DIR; a relative one is from apps/server/. Also used by the backup script. */
+export function resolveDataDir(env) {
+    return path.resolve(SERVER_ROOT, env.DATA_DIR || './data');
+}
+
+/** The server configuration from environment variables (see the top of this file). */
+export function loadConfig(env = process.env) {
+    const dataDir = resolveDataDir(env);
+
+    const sessionSecretGenerated = !env.SESSION_SECRET;
+    let sessionSecret = env.SESSION_SECRET;
+    if (sessionSecretGenerated) {
+        sessionSecret = readOrCreateSessionSecret(dataDir);
+    }
+
+    return {
+        port: parsePort(env.PORT),
+        dataDir,
+        staticDir: path.resolve(SERVER_ROOT, env.STATIC_DIR || '../web/dist'),
+        sessionSecret,
+        sessionSecretGenerated,
+        ...readHostToken(env.HOST_TOKEN),
+        allowGuestRooms: parseFlag('ALLOW_GUEST_ROOMS', env.ALLOW_GUEST_ROOMS, false),
+        trustProxy: env.TRUST_PROXY || DEFAULT_TRUST_PROXY,
+        staleRoomMaxIdleMs: parseStaleRoomHours(env.STALE_ROOM_HOURS),
+        snapshotEvery: parseSnapshotEvery(env.SNAPSHOT_EVERY),
+    };
+}

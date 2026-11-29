@@ -1,0 +1,56 @@
+import crypto from 'node:crypto';
+import { RealtimeServer } from '../realtime/RealtimeServer.js';
+import { RoomChannels } from '../realtime/RoomChannels.js';
+import { SocketHandlerRegistry } from '../realtime/SocketHandlerRegistry.js';
+import {
+    ActionHandler,
+    CommandHandler,
+    PingHandler,
+    SubscribeHandler,
+    UnsubscribeHandler,
+} from '../realtime/handlers/index.js';
+import { BaseProvider } from './BaseProvider.js';
+
+// The WebSocket endpoint on /api/realtime, the room channels it publishes through, and the
+// handlers for each client message type.
+
+export class RealtimeProvider extends BaseProvider {
+    register(app) {
+        app.register('roomChannels', () => {
+            return new RoomChannels({
+                rooms: app.get('roomService'),
+                matches: app.get('matchService'),
+                presence: app.get('presenceService'),
+                // A new epoch per boot tells reconnecting clients their seq is from before.
+                epoch: app.options.epoch ?? crypto.randomBytes(8).toString('hex'),
+            });
+        });
+        app.register('socketHandlers', () => {
+            const channels = app.get('roomChannels');
+            const runner = app.get('roomActionRunner');
+            return new SocketHandlerRegistry([
+                new PingHandler(),
+                new SubscribeHandler({ channels }),
+                new UnsubscribeHandler({ channels }),
+                new ActionHandler({ runner }),
+                new CommandHandler({ runner }),
+            ]);
+        });
+        app.register('realtimeServer', () => {
+            return new RealtimeServer({
+                identities: app.get('identityService'),
+                channels: app.get('roomChannels'),
+                handlers: app.get('socketHandlers'),
+                logger: app.get('logger'),
+            });
+        });
+    }
+
+    boot(app) {
+        app.get('realtimeServer').attach(app.get('httpServer'));
+    }
+
+    shutdown(app) {
+        app.get('realtimeServer').close();
+    }
+}
