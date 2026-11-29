@@ -1,0 +1,193 @@
+import { ERROR_CODE, SERVER_MESSAGE } from '@play/protocol';
+import { ActionError } from '../domain/errors.js';
+import { sendMessage } from './sendMessage.js';
+
+// Each room's live channel: which sockets hear it, and the numbered stream of messages they get.
+//
+// Every `room` and `match` message carries the server's epoch (random per boot) and the room's
+// sequence number, which goes up by one per published message. A client that resubscribes with
+// the epoch and seq it last saw gets `resync` when it missed anything (or the server restarted),
+// then a fresh snapshot either way. Missed messages are not replayed: the snapshot is the state.
+//
+// A socket is a ws WebSocket (or a test fake) with `caller` ({ playerId, ... }) and `rooms` (a Set
+// of subscribed room ids) set by RealtimeServer.
+
+export class RoomChannels {
+    // roomId -> Set of sockets
+    #subscribers = new Map();
+    // roomId -> the last seq published
+    #seqs = new Map();
+    #rooms;
+    #matches;
+    #presence;
+
+    /** `rooms` is the RoomService, `matches` the MatchService, `presence` the PresenceService. */
+    constructor({ rooms, matches, presence, epoch }) {
+        this.#rooms = rooms;
+        this.#matches = matches;
+        this.#presence = presence;
+        this.epoch = epoch;
+    }
+
+    // --- Subscribing ----------------------------------------------------
+
+    /**
+     * Starts the socket hearing the room, which its player must be a member of (else a 403
+     * ActionError). Sends `subscribed`, `resync` if the client's position is stale, then the room
+     * and, when the player has a seat in the room's latest match, the match.
+     * `position` is { epoch, lastSeq } (both null when the client has none).
+     */
+    subscribe(socket, roomId, position) {
+        const seat = this.#rooms.seatOf(roomId, socket.caller.playerId);
+        if (seat === null) {
+            throw new ActionError(403, ERROR_CODE.NOT_MEMBER, 'You are not in this room');
+        }
+
+        const isNew = !socket.rooms.has(roomId);
+        if (isNew) {
+            this.#subscribersOf(roomId).add(socket);
+            socket.rooms.add(roomId);
+        }
+
+        const seq = this.#currentSeq(roomId);
+        sendMessage(socket, { type: SERVER_MESSAGE.SUBSCRIBED, roomId, epoch: this.epoch, seq });
+        if (isStale(position, this.epoch, seq)) {
+            sendMessage(socket, { type: SERVER_MESSAGE.RESYNC, roomId });
+        }
+        this.#sendSnapshot(socket, roomId, seq);
+
+        if (isNew && this.#presence.add(roomId, socket.caller.playerId)) {
+            this.publishRoom(roomId);
+        }
+    }
+
+    /** Stops the socket hearing the room. Its player going offline is published. */
+    unsubscribe(socket, roomId) {
+        if (!this.#detach(socket, roomId)) {
+            return;
+        }
+        if (this.#presence.remove(roomId, socket.caller.playerId)) {
+            this.publishRoom(roomId);
+        }
+    }
+
+    /** Unsubscribes the socket from every room (it closed). */
+    unsubscribeAll(socket) {
+        for (const roomId of [...socket.rooms]) {
+            this.unsubscribe(socket, roomId);
+        }
+    }
+
+    // --- Publishing -----------------------------------------------------
+
+    /** Sends every subscriber the room as it is now. */
+    publishRoom(roomId) {
+        const subscribers = this.#subscribers.get(roomId);
+        if (!subscribers) {
+            return;
+        }
+
+        const room = this.#rooms.viewOf(roomId);
+        const seq = this.#nextSeq(roomId);
+        for (const socket of subscribers) {
+            sendMessage(socket, { type: SERVER_MESSAGE.ROOM, roomId, epoch: this.epoch, seq, room });
+        }
+    }
+
+    /** Sends every seated subscriber the match as their seat sees it, with `events` redacted for them. */
+    publishMatch(roomId, matchId, events) {
+        const subscribers = this.#subscribers.get(roomId);
+        if (!subscribers) {
+            return;
+        }
+
+        const seats = this.#matches.seatsOf(matchId);
+        const seq = this.#nextSeq(roomId);
+        for (const socket of subscribers) {
+            const seat = seats.get(socket.caller.playerId);
+            if (seat === undefined) {
+                continue;
+            }
+            const match = this.#matches.viewFor(matchId, seat, events);
+            sendMessage(socket, { type: SERVER_MESSAGE.MATCH, roomId, epoch: this.epoch, seq, match });
+        }
+    }
+
+    /** Tells the players' sockets they're out of the room (left, kicked, closed) and unsubscribes them. */
+    removePlayers(roomId, playerIds) {
+        const subscribers = this.#subscribers.get(roomId);
+        if (!subscribers || playerIds.length === 0) {
+            return;
+        }
+
+        for (const socket of [...subscribers]) {
+            const playerId = socket.caller.playerId;
+            if (!playerIds.includes(playerId)) {
+                continue;
+            }
+            sendMessage(socket, { type: SERVER_MESSAGE.REMOVED, roomId });
+            this.#detach(socket, roomId);
+            this.#presence.remove(roomId, playerId);
+        }
+    }
+
+    // --- Helpers --------------------------------------------------------
+
+    #sendSnapshot(socket, roomId, seq) {
+        const room = this.#rooms.viewOf(roomId);
+        sendMessage(socket, { type: SERVER_MESSAGE.ROOM, roomId, epoch: this.epoch, seq, room });
+        if (!room.match) {
+            return;
+        }
+
+        const seat = this.#matches.seatsOf(room.match.id).get(socket.caller.playerId);
+        if (seat === undefined) {
+            return;
+        }
+        const match = this.#matches.viewFor(room.match.id, seat);
+        if (match) {
+            sendMessage(socket, { type: SERVER_MESSAGE.MATCH, roomId, epoch: this.epoch, seq, match });
+        }
+    }
+
+    // Removes the socket from the room's subscribers; returns whether it was subscribed.
+    #detach(socket, roomId) {
+        if (!socket.rooms.delete(roomId)) {
+            return false;
+        }
+
+        const subscribers = this.#subscribers.get(roomId);
+        subscribers.delete(socket);
+        if (subscribers.size === 0) {
+            this.#subscribers.delete(roomId);
+        }
+        return true;
+    }
+
+    #subscribersOf(roomId) {
+        let subscribers = this.#subscribers.get(roomId);
+        if (!subscribers) {
+            subscribers = new Set();
+            this.#subscribers.set(roomId, subscribers);
+        }
+        return subscribers;
+    }
+
+    #currentSeq(roomId) {
+        return this.#seqs.get(roomId) ?? 0;
+    }
+
+    #nextSeq(roomId) {
+        const seq = this.#currentSeq(roomId) + 1;
+        this.#seqs.set(roomId, seq);
+        return seq;
+    }
+}
+
+/** Whether a client's last position means it missed messages: another boot, or another seq. */
+function isStale(position, epoch, seq) {
+    if (position.epoch === null) {
+        return false;
+    }
+    return position.epoch !== epoch || position.lastSeq !== seq;
+}

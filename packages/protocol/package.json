@@ -1,0 +1,14 @@
+{
+  "name": "@play/protocol",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Message types, constants and runtime validators shared by the Play server and web client",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "license": "ISC"
+}
