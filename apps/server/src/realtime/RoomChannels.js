@@ -1,4 +1,4 @@
-import { ERROR_CODE, SERVER_MESSAGE } from '@play/protocol';
+import { ERROR_CODE, ROOM_STATUS, SERVER_MESSAGE } from '@play/protocol';
 import { ActionError } from '../domain/errors.js';
 import { sendMessage } from './sendMessage.js';
 
@@ -34,7 +34,7 @@ export class RoomChannels {
     /**
      * Starts the socket hearing the room, which its player must be a member of (else a 403
      * ActionError). Sends `subscribed`, `resync` if the client's position is stale, then the room
-     * and, when the player has a seat in the room's latest match, the match.
+     * and, while a match is on or its results show and the player has a seat in it, the match.
      * `position` is { epoch, lastSeq } (both null when the client has none).
      */
     subscribe(socket, roomId, position) {
@@ -136,7 +136,10 @@ export class RoomChannels {
     #sendSnapshot(socket, roomId, seq) {
         const room = this.#rooms.viewOf(roomId);
         sendMessage(socket, { type: SERVER_MESSAGE.ROOM, roomId, epoch: this.epoch, seq, room });
-        if (!room.match) {
+
+        // In the lobby the last match is history: the room's summary of it is enough.
+        const isShowingMatch = room.status === ROOM_STATUS.PLAYING || room.status === ROOM_STATUS.FINISHED;
+        if (!isShowingMatch) {
             return;
         }
 
