@@ -1,0 +1,252 @@
+/* The launcher page: one dark theme (the window's native frame is dark too, see main.js). */
+
+:root {
+    --surface: #14161f;
+    --panel: #1d2030;
+    --panel-border: #2c3046;
+    --text: #eef0f7;
+    --muted: #9aa0b8;
+    --accent: #6d8bff;
+    --accent-text: #0b1020;
+    --ok: #3ecf8e;
+    --busy: #f5c451;
+    --warn: #ff9f43;
+    --error: #ff6b6b;
+    --off: #5d6380;
+    --radius: 10px;
+    color-scheme: dark;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    background: var(--surface);
+    color: var(--text);
+    font: 15px/1.45 system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+h1,
+h2,
+p {
+    margin: 0;
+}
+
+/* --- Layout ------------------------------------------------------------------------------ */
+
+.app {
+    max-width: 560px;
+    margin: 0 auto;
+    padding: 16px;
+}
+
+.app-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+}
+
+.app-header h1 {
+    font-size: 22px;
+    letter-spacing: 0.02em;
+}
+
+.app-main {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.panel {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 16px;
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: var(--radius);
+}
+
+.panel h2 {
+    font-size: 16px;
+}
+
+.panel-heading {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.actions,
+.inline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.muted {
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.error-text {
+    color: var(--error);
+    font-size: 13px;
+}
+
+/* --- Controls ---------------------------------------------------------------------------- */
+
+.button {
+    padding: 8px 14px;
+    border: 1px solid var(--panel-border);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    cursor: pointer;
+}
+
+.button:hover:not(:disabled) {
+    border-color: var(--accent);
+}
+
+.button:focus-visible,
+.input:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.button:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.button.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-text);
+    font-weight: 600;
+}
+
+.button.small {
+    padding: 4px 10px;
+    font-size: 13px;
+}
+
+.input {
+    width: 110px;
+    padding: 7px 10px;
+    border: 1px solid var(--panel-border);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+}
+
+/* --- Status ------------------------------------------------------------------------------ */
+
+.status-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.status-dot {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+}
+
+.tone-off { background: var(--off); }
+.tone-busy { background: var(--busy); }
+.tone-ok { background: var(--ok); }
+.tone-warn { background: var(--warn); }
+.tone-error { background: var(--error); }
+
+.banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: rgba(255, 159, 67, 0.15);
+    color: var(--warn);
+    font-size: 13px;
+}
+
+/* --- Share ------------------------------------------------------------------------------- */
+
+.share {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    text-align: center;
+}
+
+.qr,
+.qr-placeholder {
+    border-radius: 8px;
+    background: #ffffff;
+}
+
+.share-url,
+.path {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+    font-size: 13px;
+    user-select: all;
+}
+
+/* --- Rooms ------------------------------------------------------------------------------- */
+
+.rooms {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.room {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--surface);
+}
+
+.room-title {
+    font-weight: 600;
+}
+
+.room-code {
+    font-size: 13px;
+    color: var(--muted);
+}
+
+/* --- Settings ---------------------------------------------------------------------------- */
+
+.setting {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-top: 10px;
+    border-top: 1px solid var(--panel-border);
+}
+
+.setting label,
+.setting-label {
+    font-weight: 600;
+}

@@ -1,0 +1,91 @@
+# Packaging for the desktop launcher. Build with `npm run dist` (scripts/dist.mjs), which builds
+# the launcher page, fetches cloudflared into resources/ and stages build/{server,web} first.
+appId: com.ruttyj.play
+productName: Play
+artifactName: Play-Setup-${version}.${ext}
+
+directories:
+  output: out
+  # Not the default "build": that folder holds the staged server, not installer resources.
+  buildResources: build-resources
+
+# The launcher itself (main, preload, renderer) goes into app.asar, with its one production
+# dependency, electron-updater (plain JS). Nothing native lives in the asar: the only native
+# module (better-sqlite3) ships with the staged server in extraResources, already rebuilt for
+# Electron.
+files:
+  - package.json
+  - src/main/**/*
+  - src/preload/**/*
+  - src/shared/**/*
+  - dist-renderer/**/*
+  # The window icon main.js loads; electron-builder also makes the app icons from it.
+  - build-resources/icon.png
+npmRebuild: false
+
+# Everything the forked server needs sits outside asar in process.resourcesPath, the layout
+# src/main/binaries.js expects: server/{package.json,src,node_modules}, web, cloudflared.
+extraResources:
+  - from: build/server
+    to: server
+    filter:
+      - package.json
+      - src/**/*
+  # electron-builder drops node_modules from an extraResources folder, so it needs its own entry.
+  # The @play/* workspace packages are real folders in here (scripts/stage.mjs).
+  - from: build/server/node_modules
+    to: server/node_modules
+    filter:
+      - "**/*"
+  # The built web client; an empty folder until apps/web is built, and the server then serves
+  # only its API.
+  - from: build/web
+    to: web
+  # cloudflared's Apache-2.0 licence, fetched with the binary by scripts/fetch-cloudflared.mjs.
+  - from: resources/cloudflared/LICENSE
+    to: cloudflared/LICENSE.txt
+
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  extraResources:
+    - from: resources/cloudflared/win32-x64
+      to: cloudflared/win32-x64
+
+nsis:
+  # A per-user install needs no admin rights, and lets electron-updater replace it in place.
+  perMachine: false
+  oneClick: true
+
+mac:
+  category: public.app-category.games
+  target:
+    - target: dmg
+  # Ad-hoc signed, not notarized. Hardened runtime would reject the ad-hoc signed Electron
+  # frameworks through library validation, so it stays off.
+  identity: "-"
+  hardenedRuntime: false
+  notarize: false
+  extraResources:
+    - from: resources/cloudflared/darwin-${arch}
+      to: cloudflared/darwin-${arch}
+
+linux:
+  category: Game
+  target:
+    - target: AppImage
+      arch:
+        - x64
+  extraResources:
+    - from: resources/cloudflared/linux-x64
+      to: cloudflared/linux-x64
+
+# electron-builder never uploads (scripts/dist.mjs passes `--publish never`). This block still
+# makes it write latest*.yml and the app's app-update.yml, which electron-updater reads.
+publish:
+  provider: github
+  owner: ruttyj
+  repo: PlayDealRewrite
+  releaseType: draft

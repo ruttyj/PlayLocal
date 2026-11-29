@@ -12,7 +12,9 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "npm test --workspaces --if-present"
+    "test": "npm test --workspaces --if-present",
+    "desktop": "npm run desktop -w @play/desktop",
+    "desktop:dist": "npm run dist -w @play/desktop --"
   },
   "license": "ISC"
 }

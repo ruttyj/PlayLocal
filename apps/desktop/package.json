@@ -1,5 +1,6 @@
 {
   "name": "@play/desktop",
+  "productName": "Play",
   "version": "1.0.0",
   "private": true,
   "description": "Desktop launcher for Play: hosts the server on this computer and shares it through a Cloudflare quick tunnel",
