@@ -1,0 +1,97 @@
+import { defineGame, EventLog } from '@play/core';
+import { DECKS } from './cards/decks.js';
+import { Stage } from './protocol/stages.js';
+import GameState, { DEFAULT_SETTINGS } from './state/GameState.js';
+import { matchActions } from './actions/index.js';
+import { turnPhases } from './rules/phases.js';
+import { legalActions } from './rules/legalActions.js';
+import { seatPlayer, startPlaying } from './rules/turns.js';
+import { buildView } from './views/buildView.js';
+import { zoneLayout } from './state/zones.js';
+
+// PlayDeal as a GameDefinition (@play/core): what GameRuntime and the server drive.
+// docs/plans/platform/core-contract.md describes the contract.
+
+// --- Options ----------------------------------------------------------
+
+// The rule settings a host may change, each a whole number of at least 1. minPlayers isn't
+// one of them: a hosted match checks the player count against the definition instead.
+const NUMBER_OPTIONS = [
+    'startingHandSize',
+    'cardsDrawnPerTurn',
+    'cardsDrawnWithEmptyHand',
+    'actionsPerTurn',
+    'maxHandSize',
+    'setsToWin',
+];
+
+const defaultOptions = { deck: 'standard' };
+for (const key of NUMBER_OPTIONS) {
+    defaultOptions[key] = DEFAULT_SETTINGS[key];
+}
+
+// The deck is named (a key of DECKS) so options stay small and readable in a save.
+const validateOptions = (options) => {
+    if (!Object.hasOwn(DECKS, options.deck)) {
+        return `deck must be one of ${Object.keys(DECKS).join(', ')}`;
+    }
+    for (const key of NUMBER_OPTIONS) {
+        const value = options[key];
+        if (!Number.isInteger(value) || value < 1) {
+            return `${key} must be a whole number of at least 1`;
+        }
+    }
+    return null;
+};
+
+// --- Setup and outcome ------------------------------------------------
+
+// Seats the players in the order given and starts the game: shuffled, dealt, and the first
+// player's turn in the draw phase. Setting up isn't a command, so its events are dropped.
+const setup = ({ players, options, rng }) => {
+    const { deck, ...settings } = options;
+    const state = new GameState({ rng, deckList: DECKS[deck], settings });
+    const setupEvents = new EventLog();
+
+    for (const playerId of players) {
+        seatPlayer(state, playerId);
+    }
+    startPlaying(state, setupEvents);
+    return state;
+};
+
+// The first player to complete setsToWin sets wins; nobody scores points.
+const outcome = (state) => {
+    if (state.status.stage !== Stage.FINISHED) {
+        return null;
+    }
+
+    const winners = [];
+    if (state.status.winnerId !== null) {
+        winners.push(state.status.winnerId);
+    }
+    return { winners };
+};
+
+// --- Definition -------------------------------------------------------
+
+const playDeal = defineGame({
+    id: 'playdeal',
+    name: 'PlayDeal',
+    // Saves are replayed (E3), so a change to the rules can make an old save play out
+    // differently. Bump this when that happens; loading refuses saves of another version.
+    version: 1,
+    minPlayers: 2,
+    maxPlayers: 5,
+    defaultOptions,
+    validateOptions,
+    setup,
+    actions: matchActions,
+    phases: turnPhases,
+    view: buildView,
+    legalActions,
+    outcome,
+    redactEvents: zoneLayout.redactEvents,
+});
+
+export { playDeal };

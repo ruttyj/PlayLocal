@@ -1,13 +1,13 @@
 # About
 
-PlayDealGame is an open source implementation of the much loved card game "Monopoly Deal".
+PlayDealGame is an open source property-trading card game with its own cards and names.
 This is a rewrite (work in progress) of [PlayDealGameLegacy](https://github.com/ruttyj/PlayDealGameLegacy) my first ever online multiplayer game.
 
 This game will be compatible with free Heroku hosting.
 
 # Current Progress
 
--   Game Engine (`server/PlayDeal`)
+-   Game Engine (`games/playdeal`)
     -   ✔️players
     -   ✔️hands
     -   ✔️banks
@@ -22,8 +22,8 @@ This game will be compatible with free Heroku hosting.
         -   ✔️turn phases
         -   ✔️discarding down to the hand limit
     -   ✔️requests
-        -   ✔️rent, birthday and debt collector
-        -   ✔️steal, swap and deal breaker
+        -   ✔️rent, Block Party and Debt Call
+        -   ✔️steal, swap and Hostile Takeover
         -   ✔️saying "No" (and "No" to a "No")
     -   ✔️payments (cash and property)
     -   ✔️houses and hotels
@@ -41,9 +41,8 @@ This game will be compatible with free Heroku hosting.
 
 Needs Node 20. From the repository root:
 
-    cd server/PlayDeal
     npm install
     npm test
 
-`npm test` runs every `tests/**/*.test.js` file with mocha and exits non-zero if any test fails.
+The root `npm test` runs the tests of every workspace. For PlayDeal that is every `games/playdeal/tests/**/*.test.js` file, run with mocha; it exits non-zero if any test fails.
 

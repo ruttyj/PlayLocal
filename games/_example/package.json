@@ -1,0 +1,21 @@
+{
+  "name": "@play/game-example",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Climb: a tiny example game on @play/core, proving a second game fits",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "scripts": {
+    "test": "mocha \"tests/**/*.test.js\""
+  },
+  "dependencies": {
+    "@play/core": "*"
+  },
+  "devDependencies": {
+    "chai": "4.5.0",
+    "mocha": "10.8.2"
+  },
+  "license": "ISC"
+}
