@@ -1,0 +1,100 @@
+// A PlayCount player for server tests, the same strategy as games/playcount/tests/bot.js but
+// reading only a seat's MatchUpdate: it plays the first card that fits a build pile (stock top,
+// then discard pile tops, then hand; numbers before wilds), else discards its highest hand
+// card, else ends its turn. Returns null when the seat has nothing to do.
+
+const DISCARD_PILE_COUNT = 4;
+
+// --- Choosing ---------------------------------------------------------
+
+/** The number a card counts as, or null for a wild. */
+function numberOf(view, card) {
+    const definition = view.definitions[card.key];
+    if (definition.number === undefined) {
+        return null;
+    }
+    return definition.number;
+}
+
+/** The cards the player may play, stock first. */
+function playableCards(view) {
+    const { viewerId, zones } = view;
+    const cards = [];
+
+    const stockTop = zones[`stock:${viewerId}`].top;
+    if (stockTop !== null) {
+        cards.push(stockTop);
+    }
+    for (let pile = 1; pile <= DISCARD_PILE_COUNT; pile += 1) {
+        const discardCards = zones[`discard:${viewerId}:${pile}`].cards;
+        if (discardCards.length > 0) {
+            cards.push(discardCards[discardCards.length - 1]);
+        }
+    }
+    cards.push(...zones[`hand:${viewerId}`].cards);
+    return cards;
+}
+
+/** The first build pile the card fits, or null. */
+function buildPileFor(view, card) {
+    const number = numberOf(view, card);
+    for (const pile of view.buildPiles) {
+        if (number === null || number === pile.needs) {
+            return pile.buildPile;
+        }
+    }
+    return null;
+}
+
+/** { cardId, buildPile } for the next play, or null when nothing fits. */
+function choosePlay(view) {
+    const cards = playableCards(view);
+    const numbers = cards.filter((card) => numberOf(view, card) !== null);
+    const wilds = cards.filter((card) => numberOf(view, card) === null);
+
+    for (const card of [...numbers, ...wilds]) {
+        const buildPile = buildPileFor(view, card);
+        if (buildPile !== null) {
+            return { cardId: card.id, buildPile };
+        }
+    }
+    return null;
+}
+
+/** The hand card to discard: the highest number, a wild only when nothing else is left. */
+function chooseDiscard(view) {
+    let best = null;
+    let bestRank = -1;
+    for (const card of view.zones[`hand:${view.viewerId}`].cards) {
+        const rank = numberOf(view, card) ?? 0;
+        if (rank > bestRank) {
+            best = card;
+            bestRank = rank;
+        }
+    }
+    return best;
+}
+
+// --- Command ----------------------------------------------------------
+
+export function nextPlayCountCommand(update) {
+    const { view, legalActions, commandCount } = update;
+    if (legalActions.length === 0) {
+        return null;
+    }
+
+    if (legalActions.includes('playCard')) {
+        const play = choosePlay(view);
+        if (play === null) {
+            throw new Error('legalActions offers playCard, but nothing in the view fits');
+        }
+        return { type: 'playCard', ...play };
+    }
+
+    if (legalActions.includes('discard')) {
+        // Spreads discards over the four piles so no single pile buries everything.
+        const discardPile = (commandCount % DISCARD_PILE_COUNT) + 1;
+        return { type: 'discard', cardId: chooseDiscard(view).id, discardPile };
+    }
+    return { type: 'endTurn' };
+}
