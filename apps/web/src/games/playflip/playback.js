@@ -18,6 +18,8 @@
 //   moment         the headline event of the beat, or null
 //   tripleDraw     { playerId, index, of } when the draw is part of a Triple Draw, else null
 //   summary        the round summary (roundEnd steps), from model.roundSummaryFrom
+//   finishedRound  { round, dealerId, lines: { playerId: [{ id, key }] } } (roundEnd steps): the
+//                  round as it ended, drawn until this step has played (see finishingRound)
 // }
 
 import { isSweepMove } from './model.js';
@@ -100,7 +102,7 @@ function sweepIndexes(events) {
 }
 
 function newStep(kind) {
-    return { kind, events: [], flightEvents: [], arrivingCardIds: [], playerIds: [], moment: null, tripleDraw: null, summary: null };
+    return { kind, events: [], flightEvents: [], arrivingCardIds: [], playerIds: [], moment: null, tripleDraw: null, summary: null, finishedRound: null };
 }
 
 function addPlayer(step, playerId) {
@@ -233,6 +235,7 @@ function addEvent(plan, event, isSweep) {
         const step = roundEndStep(plan);
         step.events.push(event);
         step.summary = plan.summary;
+        step.finishedRound = plan.finishedRound;
         return;
     }
     addGameEvent(plan, event);
@@ -242,10 +245,10 @@ function addEvent(plan, event, isSweep) {
  * Splits one batch of events into beats. `summary` (optional) is attached to the round-end step.
  * phaseChanged events carry nothing to show and are dropped.
  */
-export function planSteps(events, { summary = null } = {}) {
+export function planSteps(events, { summary = null, finishedRound = null } = {}) {
     const allEvents = events ?? [];
     const sweep = sweepIndexes(allEvents);
-    const plan = { steps: [], current: null, isDealing: false, tripleDraw: null, summary };
+    const plan = { steps: [], current: null, isDealing: false, tripleDraw: null, summary, finishedRound };
 
     for (let index = 0; index < allEvents.length; index += 1) {
         const event = allEvents[index];
@@ -286,13 +289,43 @@ export function holdFor(step, { reduced = false } = {}) {
 //   current    the step playing now, or null
 //   landed     whether the current step's cards have arrived
 //   held       Map playerId -> the view.players record to keep showing until released
+//   overrides  Map playerId -> a status a played step gave a held player ('busted', 'stayed',
+//              'lockedIn', 'luckySeven'), so the chip changes on the beat, not at release
 //   releaseAt  Map playerId -> the seq of the last queued step that changes them
 //   nextSeq    the seq the next queued step gets
 //   summary    the round summary on show (playback pauses while it is), or null
 // }
 
 export function initialPlayback() {
-    return { queue: [], current: null, landed: false, held: new Map(), releaseAt: new Map(), nextSeq: 1, summary: null };
+    return {
+        queue: [],
+        current: null,
+        landed: false,
+        held: new Map(),
+        overrides: new Map(),
+        releaseAt: new Map(),
+        nextSeq: 1,
+        summary: null,
+    };
+}
+
+const STATUS_BY_EVENT = {
+    playerBusted: 'busted',
+    playerStayed: 'stayed',
+    playerLockedIn: 'lockedIn',
+    luckySeven: 'luckySeven',
+};
+
+// The statuses the step's events give their players, on top of those already given.
+function applyStatusEvents(overrides, step) {
+    const next = new Map(overrides);
+    for (const event of step.events) {
+        const status = STATUS_BY_EVENT[event.type];
+        if (status) {
+            next.set(event.playerId, status);
+        }
+    }
+    return next;
 }
 
 /**
@@ -335,7 +368,8 @@ export function startNextStep(state) {
         return state;
     }
     const [current, ...queue] = state.queue;
-    return { ...state, current, queue, landed: current.arrivingCardIds.length === 0 };
+    const overrides = applyStatusEvents(state.overrides, current);
+    return { ...state, current, queue, overrides, landed: current.arrivingCardIds.length === 0 };
 }
 
 export function landStep(state) {
@@ -347,14 +381,16 @@ export function landStep(state) {
 
 function releasePlayersUpTo(state, seq) {
     const held = new Map(state.held);
+    const overrides = new Map(state.overrides);
     const releaseAt = new Map(state.releaseAt);
     for (const [playerId, lastSeq] of state.releaseAt) {
         if (lastSeq <= seq) {
             held.delete(playerId);
+            overrides.delete(playerId);
             releaseAt.delete(playerId);
         }
     }
-    return { held, releaseAt };
+    return { held, overrides, releaseAt };
 }
 
 /** Ends the current step: releases the players it was the last change for, shows its summary. */
@@ -362,12 +398,12 @@ export function finishStep(state) {
     if (!state.current) {
         return state;
     }
-    const { held, releaseAt } = releasePlayersUpTo(state, state.current.seq);
+    const released = releasePlayersUpTo(state, state.current.seq);
     let summary = state.summary;
     if (state.current.summary) {
         summary = state.current.summary;
     }
-    return { ...state, current: null, landed: false, held, releaseAt, summary };
+    return { ...state, ...released, current: null, landed: false, summary };
 }
 
 /** Closes the round summary so playback goes on (the next round's deal). */
@@ -407,7 +443,36 @@ export function hiddenCardIds(state) {
     return hidden;
 }
 
-/** The record to draw for a view player: the held one while their changes are still playing. */
+/**
+ * The record to draw for a view player: the held one while their changes are still playing,
+ * with any status a played beat gave them (a bust scores 0 at once).
+ */
 export function shownPlayer(state, viewPlayer) {
-    return state.held.get(viewPlayer.playerId) ?? viewPlayer;
+    const held = state.held.get(viewPlayer.playerId);
+    if (!held) {
+        return viewPlayer;
+    }
+    const status = state.overrides.get(viewPlayer.playerId);
+    if (!status) {
+        return held;
+    }
+    let roundScore = held.roundScore;
+    if (status === 'busted') {
+        roundScore = 0;
+    }
+    return { ...held, status, roundScore };
+}
+
+/**
+ * The round still being played back when the view has already dealt the next one: the
+ * finishedRound ({ round, dealerId, lines }) of the first round-end step not yet finished, or
+ * null. Until that step has played, the table draws these lines and this round number.
+ */
+export function finishingRound(state) {
+    for (const step of [state.current, ...state.queue]) {
+        if (step?.finishedRound) {
+            return step.finishedRound;
+        }
+    }
+    return null;
 }

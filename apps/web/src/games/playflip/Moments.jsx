@@ -16,7 +16,8 @@ export function MomentBanner({ stepKey, moment, definitions, reduced }) {
 
     return (
         <div aria-live="polite" className="pointer-events-none">
-            <AnimatePresence>
+            {/* One banner at a time: the next waits for the last to leave. */}
+            <AnimatePresence mode="wait">
                 {moment && (
                     <motion.div key={stepKey} className="pf-banner" data-tone={moment.tone} {...motionProps}>
                         {moment.cardKey && <Card face={faceForKey(moment.cardKey, definitions)} size="xs" />}

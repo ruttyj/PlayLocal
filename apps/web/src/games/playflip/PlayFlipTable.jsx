@@ -45,14 +45,26 @@ function makeNameOf(players, me) {
 }
 
 /**
- * The step's flights, aimed at the drawn card's own slot ('card:<id>') when it is in a line on
- * this view, so it lands where it will sit rather than the middle of the line.
+ * The cards to draw in a player's line: the view's, or while a finished round is still being
+ * played back (the view has dealt the next one already), that round's final line.
  */
-function aimAtCardSlots(flightEvents, view) {
+function shownLineCards(view, finishing, playerId) {
+    if (finishing) {
+        return finishing.lines[playerId] ?? [];
+    }
+    return lineCardsOf(view, playerId);
+}
+
+/**
+ * The step's flights, aimed at the drawn card's own slot ('card:<id>') when it is drawn in a
+ * line, so it lands where it will sit rather than the middle of the line.
+ */
+function aimAtCardSlots(flightEvents, view, finishing) {
     const aimed = [];
     for (const event of flightEvents) {
         const isIntoLine = typeof event.to === 'string' && event.to.startsWith('line:');
-        const isInThatLine = isIntoLine && view.zones[event.to]?.cards?.some((card) => card.id === event.cardId);
+        const playerId = Number(String(event.to).slice('line:'.length));
+        const isInThatLine = isIntoLine && shownLineCards(view, finishing, playerId).some((card) => card.id === event.cardId);
         if (isInThatLine) {
             aimed.push({ ...event, to: cardAnchorId(event.cardId) });
         } else {
@@ -115,22 +127,27 @@ function usePickedTarget(choice) {
 
 // --- Header ---------------------------------------------------------------------------
 
-function TableHeader({ view, nameOf }) {
+/** props: view, nameOf, finishing (the round still being played back, or null) */
+function TableHeader({ view, nameOf, finishing }) {
     const discard = view.zones.discard?.cards ?? [];
     const discardTop = discard[discard.length - 1];
     let discardFace;
     if (discardTop) {
         discardFace = faceForKey(discardTop.key, view.definitions);
     }
+    let round = view.round;
+    if (finishing) {
+        round = { number: finishing.round, dealerId: finishing.dealerId };
+    }
 
     return (
         <header className="pf-header flex items-center gap-3">
             <div className="min-w-0 flex-1">
-                <div className="display text-[26px] leading-none">Round {view.round.number}</div>
+                <div className="display text-[26px] leading-none">Round {round.number}</div>
                 <div className="mt-1 flex items-center gap-1.5 text-xs text-tx-2">
                     <span>First to {view.options.targetScore}</span>
                     <span aria-hidden="true">·</span>
-                    <span className="truncate">Dealer {nameOf(view.round.dealerId)}</span>
+                    <span className="truncate">Dealer {nameOf(round.dealerId)}</span>
                 </div>
             </div>
             <Pile zoneId="deck" top={null} count={view.zones.deck.count} size="xs" showCount label="Deck" />
@@ -158,7 +175,11 @@ function buildLineProps(viewPlayer, context) {
     const { view, viewerId, players, playback, moment, reduced } = context;
     const playerId = viewPlayer.playerId;
     const record = playback.shown(viewPlayer);
-    const waitingOnId = view.choice?.chooserId ?? view.round.turnPlayerId;
+    // Nobody's turn shows while the last round plays out: the view's turn is the next round's.
+    let waitingOnId = view.choice?.chooserId ?? view.round.turnPlayerId;
+    if (playback.finishing) {
+        waitingOnId = null;
+    }
     let lineMoment;
     if (moment?.line?.playerId === playerId) {
         lineMoment = moment.line.effect;
@@ -168,7 +189,7 @@ function buildLineProps(viewPlayer, context) {
         player: players.find((candidate) => candidate.seat === playerId) ?? { name: `Seat ${playerId}`, online: true },
         record,
         status: lineStatus(record, view, playerId === viewerId),
-        cards: lineCardsOf(view, playerId),
+        cards: shownLineCards(view, playback.finishing, playerId),
         definitions: view.definitions,
         hidden: playback.hidden,
         isTurn: waitingOnId === playerId && view.phase !== null,
@@ -195,14 +216,14 @@ function LiveTable({ match, players, sendCommand }) {
     const nameOf = useMemo(() => makeNameOf(players, viewerId), [players, viewerId]);
     const current = playback.current;
 
-    // Flights for the beat being played; the view of the moment the beat started picks the slots.
-    const viewRef = useRef(view);
-    viewRef.current = view;
+    // Flights for the beat being played; the lines drawn when the beat started pick the slots.
+    const linesRef = useRef({ view, finishing: playback.finishing });
+    linesRef.current = { view, finishing: playback.finishing };
     const flightEvents = useMemo(() => {
         if (!current) {
             return NO_EVENTS;
         }
-        return aimAtCardSlots(current.flightEvents, viewRef.current);
+        return aimAtCardSlots(current.flightEvents, linesRef.current.view, linesRef.current.finishing);
     }, [current]);
     const drawnIds = useMemo(() => new Set(current?.arrivingCardIds ?? []), [current]);
     useZoneTransitions(flightEvents, {
@@ -231,14 +252,14 @@ function LiveTable({ match, players, sendCommand }) {
         myProps = lineProps(myViewPlayer);
         // Shown once your line has caught up with the view, and only when a repeat is possible.
         const isMyLineSettled = myProps.record === myViewPlayer;
-        if (isMyLineSettled && myViewPlayer.numberCount > 0) {
+        if (isMyLineSettled && myViewPlayer.numberCount > 0 && !playback.finishing) {
             risk = bustRisk(view, viewerId);
         }
     }
 
     return (
         <div className="pf-table" data-reduced={reduced ? '' : undefined}>
-            <TableHeader view={view} nameOf={nameOf} />
+            <TableHeader view={view} nameOf={nameOf} finishing={playback.finishing} />
 
             <div className="pf-opponents flex flex-col gap-1.5">
                 {opponentIds.map((playerId) => {

@@ -207,7 +207,8 @@ export function opponentOrder(viewPlayers, me) {
  */
 export function lineStatus(viewPlayer, view, isMe) {
     const { playerId, status } = viewPlayer;
-    if (view.round?.luckySevenBy === playerId) {
+    // 'luckySeven' is the playback's status for a Lucky Seven still being played back.
+    if (view.round?.luckySevenBy === playerId || status === 'luckySeven') {
         return { key: 'lucky', label: 'Lucky 7', tone: 'lucky' };
     }
     if (status === PlayerStatus.BUSTED) {

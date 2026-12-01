@@ -7,6 +7,7 @@ import {
     dismissSummary,
     enqueueSteps,
     finishStep,
+    finishingRound,
     hiddenCardIds,
     holdFor,
     initialPlayback,
@@ -20,6 +21,18 @@ import { playStepCues } from './cues.js';
 
 function isPageHidden() {
     return typeof document !== 'undefined' && document.hidden;
+}
+
+// The round that just ended, as the table keeps drawing it while its last beats play.
+function finishedRoundOf(summary, previousView) {
+    if (!summary) {
+        return null;
+    }
+    const lines = {};
+    for (const row of summary.rows) {
+        lines[row.playerId] = row.cards;
+    }
+    return { round: summary.round, dealerId: previousView.round?.dealerId, lines };
 }
 
 /**
@@ -49,7 +62,7 @@ function useQueueUpdates(match, setState, cardKeys) {
         }
 
         const summary = roundSummaryFrom(match.events, previous.view, cardKeys, match.view.options?.targetScore);
-        const steps = planSteps(match.events, { summary });
+        const steps = planSteps(match.events, { summary, finishedRound: finishedRoundOf(summary, previous.view) });
         setState((state) => {
             const next = enqueueSteps(state, steps, previous.view.players);
             // Timers crawl in a background tab: don't replay what nobody watched.
@@ -93,6 +106,8 @@ function useStepTimers(state, setState, reduced) {
  * The playback for a live table. Returns {
  *   current        the step playing now (its moment, its flight events), or null
  *   summary        the round summary to show, or null
+ *   finishing      the round still being played back after the view dealt the next one
+ *                  ({ round, dealerId, lines }), or null (playback.finishingRound)
  *   hidden         Set of card ids not to draw yet
  *   shown(player)  the view.players record to draw for a player right now
  *   dismissSummary()
@@ -119,5 +134,6 @@ export function usePlayback(match, { reduced, viewerId }) {
     const shown = useCallback((viewPlayer) => shownPlayer(state, viewPlayer), [state]);
     const closeSummary = useCallback(() => setState(dismissSummary), []);
 
-    return { current: state.current, summary: state.summary, hidden, shown, dismissSummary: closeSummary, cardKeys };
+    const finishing = finishingRound(state);
+    return { current: state.current, summary: state.summary, finishing, hidden, shown, dismissSummary: closeSummary, cardKeys };
 }

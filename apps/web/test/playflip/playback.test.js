@@ -3,6 +3,7 @@ import {
     dismissSummary,
     enqueueSteps,
     finishStep,
+    finishingRound,
     hiddenCardIds,
     holdFor,
     initialPlayback,
@@ -122,6 +123,30 @@ describe('the playback reducer', () => {
 
         state = startNextStep(dismissSummary(state));
         expect(state.current.kind).toBe('roundStart');
+    });
+
+    it('shows a bust on its beat, before the player is released', () => {
+        const steps = planSteps([moved(5, 'deck', 'line:2'), { type: 'playerBusted', playerId: 2, cardId: 5 }, moved(6, 'deck', 'line:1')]);
+        let state = enqueueSteps(initialPlayback(), steps, before);
+        expect(shownPlayer(state, viewPlayer(2, { status: 'busted' })).status).toBe('active');
+
+        state = startNextStep(state);
+        expect(shownPlayer(state, viewPlayer(2, { status: 'busted' }))).toMatchObject({ status: 'busted', roundScore: 0 });
+    });
+
+    it('keeps drawing the finished round until its round-end beat has played', () => {
+        const finishedRound = { round: 4, dealerId: 2, lines: { 1: [{ id: 5, key: 'NUMBER_7' }] } };
+        const steps = planSteps(
+            [moved(5, 'deck', 'line:1'), { type: 'roundScored', round: 4, scores: {}, totals: {} }, { type: 'roundStarted', round: 5, dealerId: 3 }],
+            { summary: { round: 4 }, finishedRound },
+        );
+        let state = enqueueSteps(initialPlayback(), steps, before);
+        expect(finishingRound(state)).toBe(finishedRound);
+
+        state = finishStep(landStep(startNextStep(state)));
+        expect(finishingRound(state)).toBe(finishedRound);
+        state = finishStep(startNextStep(state));
+        expect(finishingRound(state)).toBeNull();
     });
 
     it('skips to the end but keeps the last summary', () => {
