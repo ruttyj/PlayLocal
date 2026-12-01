@@ -5,8 +5,8 @@ import { describeStep } from '../../src/games/playflip/moments.js';
 import { planSteps } from '../../src/games/playflip/playback.js';
 import { PLAYERS, DEFINITIONS, chooseMoves, hitStayMoves, makeView, moved, viewPlayer } from './fixtures.js';
 
-function makeMatch({ view, legalMoves = [], events = [], seat = 1 }) {
-    return { matchId: 'm1', gameId: 'playflip', seat, events, view, legalActions: [], legalMoves, outcome: null, commandCount: 3 };
+function makeMatch({ view, legalMoves = [], events = [], seat = 1, commandCount = 3 }) {
+    return { matchId: 'm1', gameId: 'playflip', seat, events, view, legalActions: [], legalMoves, outcome: null, commandCount };
 }
 
 describe('PlayFlip table', () => {
@@ -64,12 +64,17 @@ describe('PlayFlip table', () => {
             const before = makeView({ lines: { 2: [[20, 'NUMBER_9']] }, round: { turnPlayerId: 2 } });
             const after = makeView({ lines: { 2: [[20, 'NUMBER_9'], [21, 'NUMBER_3']] }, round: { turnPlayerId: 3 } });
             const { rerender } = render(<Table match={makeMatch({ view: before })} players={PLAYERS} sendCommand={vi.fn()} readOnly={false} />);
-            rerender(<Table match={makeMatch({ view: after, events: [moved(21, 'deck', 'line:2')] })} players={PLAYERS} sendCommand={vi.fn()} readOnly={false} />);
+            const update = makeMatch({ view: after, events: [moved(21, 'deck', 'line:2')], commandCount: 4 });
+            rerender(<Table match={update} players={PLAYERS} sendCommand={vi.fn()} readOnly={false} />);
 
             expect(screen.queryByRole('img', { name: '3' })).toBeNull();
             act(() => {
                 vi.advanceTimersByTime(1000);
             });
+            expect(screen.getByRole('img', { name: '3' })).toBeInTheDocument();
+
+            // The same update delivered again is not replayed: the card stays put.
+            rerender(<Table match={{ ...update }} players={PLAYERS} sendCommand={vi.fn()} readOnly={false} />);
             expect(screen.getByRole('img', { name: '3' })).toBeInTheDocument();
         } finally {
             vi.useRealTimers();
@@ -83,7 +88,7 @@ describe('PlayFlip table', () => {
             { type: 'matchOver', winners: [3], totals: { 1: 40, 2: 12, 3: 205 } },
         ];
         render(<Table match={makeMatch({ view, events })} players={PLAYERS} sendCommand={vi.fn()} readOnly />);
-        expect(screen.getByText('Final table')).toBeInTheDocument();
+        expect(screen.getByText('Round 6')).toBeInTheDocument();
         expect(screen.getByText('Winner')).toBeInTheDocument();
         expect(screen.getByText('205')).toBeInTheDocument();
     });
