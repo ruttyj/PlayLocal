@@ -1,0 +1,101 @@
+// The REST side of the client, as TanStack Query hooks. Live room and match state come over the
+// socket (realtime/roomStore.js); these cover who you are, what games exist and the server's
+// public settings.
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ApiError, api } from './http.js';
+
+export const queryKeys = {
+    identity: ['identity'],
+    games: ['games'],
+    config: ['config'],
+    rooms: ['rooms'],
+};
+
+// --- Identity -------------------------------------------------------------
+
+/** The caller (IdentityView), or null when they haven't chosen a name yet. */
+async function fetchIdentity() {
+    try {
+        return await api.get('/api/identity');
+    } catch (error) {
+        if (error instanceof ApiError && error.status === 401) {
+            return null;
+        }
+        throw error;
+    }
+}
+
+export function useIdentity() {
+    return useQuery({ queryKey: queryKeys.identity, queryFn: fetchIdentity, staleTime: Infinity });
+}
+
+/**
+ * Chooses or changes the caller's name: { displayName, hostToken? }. A host token also makes them
+ * the server host. Updates the cached identity on success.
+ */
+export function useSaveIdentity() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: (body) => api.post('/api/identity', body),
+        onSuccess: (identity) => {
+            queryClient.setQueryData(queryKeys.identity, identity);
+            queryClient.invalidateQueries({ queryKey: queryKeys.rooms });
+        },
+    });
+}
+
+/** Trades a host token for the host cookie, for a caller who already has a name. */
+export async function claimHost(hostToken) {
+    return api.post('/api/identity/host', { hostToken });
+}
+
+// --- Games and config ------------------------------------------------------
+
+export function useGames() {
+    return useQuery({
+        queryKey: queryKeys.games,
+        queryFn: async () => (await api.get('/api/games')).games,
+        staleTime: Infinity,
+    });
+}
+
+/**
+ * The server's public settings ({ publicUrl, allowGuestRooms } from GET /api/config), or {} on a
+ * server without the route: the invite link then falls back to this page's origin. publicUrl
+ * changes when the tunnel restarts, so it is re-read whenever an invite is shown (refetch()).
+ */
+export function useServerConfig() {
+    return useQuery({
+        queryKey: queryKeys.config,
+        queryFn: async () => {
+            try {
+                return (await api.get('/api/config')) ?? {};
+            } catch {
+                return {};
+            }
+        },
+        staleTime: 0,
+    });
+}
+
+// --- Rooms ------------------------------------------------------------------
+
+/** The caller's open rooms (every open room for the server host). */
+export function useMyRooms({ enabled }) {
+    return useQuery({
+        queryKey: queryKeys.rooms,
+        queryFn: async () => (await api.get('/api/rooms')).rooms,
+        enabled,
+    });
+}
+
+export function useCreateRoom() {
+    return useMutation({
+        mutationFn: async (body) => (await api.post('/api/rooms', body)).room,
+    });
+}
+
+/** Joins (or, for a member, re-enters) the room with this code; resolves to its RoomView. */
+export async function joinRoomByCode(code) {
+    return (await api.post('/api/rooms/join', { code })).room;
+}
