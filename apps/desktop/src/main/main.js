@@ -19,6 +19,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createAppUpdater, inAppInstallSupport } from './appUpdater.js';
 import { resolveCloudflaredPath, resolveServerPaths } from './binaries.js';
+import { reportPublicUrl } from './hostApi.js';
 import { createHostingSession, installQuitCleanup } from './hostingSession.js';
 import { createSenderCheck, registerIpcHandlers } from './ipc.js';
 import { createKeepAwake } from './keepAwake.js';
@@ -93,6 +94,7 @@ function createHosting() {
         }),
         createTunnel: ({ port }) => createTunnelProcess({ spawn, binaryPath: cloudflaredPath, port }),
         createRoomWatcher: ({ port, hostToken }) => createRoomWatcher({ fetch: globalThis.fetch, port, hostToken }),
+        reportPublicUrl: (input) => reportPublicUrl({ fetch: globalThis.fetch, ...input }),
         keepAwake,
     });
     session.on('log', ({ source, line }) => console.log(`[${source}] ${line}`));

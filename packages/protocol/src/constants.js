@@ -13,6 +13,11 @@ export const REALTIME_PATH = '/api/realtime';
 export const IDENTITY_COOKIE = 'play_id';
 export const HOST_COOKIE = 'play_host';
 
+// The query parameter the launcher's "open my seat" link carries the host token in
+// (http://localhost:<port>/?hostToken=...). The web client exchanges it for the host cookie
+// through POST /api/identity/host (or POST /api/identity when it has no name yet).
+export const HOST_TOKEN_PARAM = 'hostToken';
+
 // --- Limits -------------------------------------------------------------
 
 export const LIMITS = Object.freeze({
@@ -110,7 +115,7 @@ export const SERVER_MESSAGE = Object.freeze({
     ROOM: 'room',
     // { roomId, epoch, seq, match }: the match as one seat sees it (MatchUpdate).
     MATCH: 'match',
-    // { roomId, reason }: the socket no longer hears the room (kicked, left, room closed).
+    // { roomId }: the socket no longer hears the room (kicked, left, room closed).
     REMOVED: 'removed',
     // { requestId, ok, body? , error? }: the answer to an `action` or `command`.
     RESULT: 'result',
@@ -129,6 +134,8 @@ export const ERROR_CODE = Object.freeze({
     NOT_FOUND: 'not_found',
     UNAUTHENTICATED: 'unauthenticated',
     NOT_SERVER_HOST: 'not_server_host',
+    // A browser WebSocket from a page on another site (neither this host nor the public URL).
+    FORBIDDEN_ORIGIN: 'forbidden_origin',
     NOT_MEMBER: 'not_member',
     NOT_HOST: 'not_host',
     ROOM_NOT_FOUND: 'room_not_found',

@@ -30,6 +30,10 @@ export function testConfig(overrides = {}) {
         trustProxy: 'loopback',
         staleRoomMaxIdleMs: 60 * 60 * 1000,
         snapshotEvery: 50,
+        publicUrl: null,
+        // The tests play Climb, the example game, because its matches are short.
+        showExampleGames: true,
+        realtimeRateLimit: { limit: 40, windowMs: 10 * 1000 },
         ...overrides,
     };
 }

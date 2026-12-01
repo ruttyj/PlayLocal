@@ -42,6 +42,8 @@ export class RealtimeProvider extends BaseProvider {
                 channels: app.get('roomChannels'),
                 handlers: app.get('socketHandlers'),
                 logger: app.get('logger'),
+                publicUrl: app.get('publicUrl'),
+                rateLimit: app.get('config').realtimeRateLimit,
             });
         });
     }

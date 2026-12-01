@@ -1180,6 +1180,84 @@ test('without a room watcher factory the session hosts as usual', async () => {
     assert.equal(snapshot.status, 'hosting');
 });
 
+// --- Public URL ----------------------------------------------------------------------------
+
+/** A harness whose reportPublicUrl records each report (and pushes it to `order`). */
+function createReportingHarness({ failWith = null } = {}) {
+    const reports = [];
+    let harness = null;
+    harness = createHarness({
+        reportPublicUrl: async (input) => {
+            reports.push(input);
+            harness.order.push(`report:${input.publicUrl}`);
+            if (failWith) {
+                throw new Error(failWith);
+            }
+        },
+    });
+    return { ...harness, reports };
+}
+
+test('the server is told the tunnel URL once hosting, with the port and host token', async () => {
+    const harness = createReportingHarness();
+
+    await startHosting(harness);
+    await flush();
+
+    assert.deepEqual(harness.reports, [{ port: 7007, hostToken: 'host-token-1', publicUrl: URL_A }]);
+});
+
+test('a tunnel drop clears the URL and the restarted tunnel\'s URL is reported', async () => {
+    const harness = createReportingHarness();
+    await startHosting(harness);
+
+    await dropTunnel(harness);
+    harness.tunnels[0].succeed(URL_B);
+    await flush();
+
+    const urls = harness.reports.map((report) => report.publicUrl);
+    assert.deepEqual(urls, [URL_A, null, URL_B]);
+});
+
+test('stop clears the URL before stopping the tunnel and the server', async () => {
+    const harness = createReportingHarness();
+    await startHosting(harness);
+    await flush();
+
+    await harness.session.stop();
+
+    assert.deepEqual(harness.order.slice(-3), ['report:null', 'tunnel.stop', 'server.stop']);
+});
+
+test('a stop before the tunnel came up and a server crash report nothing', async () => {
+    const stopped = createReportingHarness();
+    stopped.session.start();
+    await flush();
+    stopped.servers[0].succeed();
+    await flush();
+    await stopped.session.stop();
+    assert.deepEqual(stopped.reports, []);
+
+    const crashed = createReportingHarness();
+    await startHosting(crashed);
+    await flush();
+    crashed.servers[0].exitUnexpectedly(1);
+    await flush();
+    assert.deepEqual(crashed.reports.map((report) => report.publicUrl), [URL_A]);
+});
+
+test('a failed report is logged and hosting carries on', async () => {
+    const harness = createReportingHarness({ failWith: 'ECONNREFUSED' });
+    const lines = [];
+    harness.session.on('log', (entry) => lines.push(entry));
+
+    const snapshot = await startHosting(harness);
+    await flush();
+
+    assert.equal(snapshot.status, 'hosting');
+    assert.deepEqual(lines, [{ source: 'server', line: 'Could not tell the server its public URL: ECONNREFUSED' }]);
+});
+
 // --- Quit cleanup --------------------------------------------------------------------------
 
 class FakeApp extends EventEmitter {

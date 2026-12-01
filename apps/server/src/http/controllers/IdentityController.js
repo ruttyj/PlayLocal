@@ -8,7 +8,8 @@ import { Controller } from './Controller.js';
 //   GET  /          the caller (IdentityView), or 401
 //   POST /          { displayName, hostToken? }: a new guest (setting the identity cookie), or a
 //                   new name for the current one; a valid hostToken also makes them the server host
-//   POST /host      { hostToken }: the current guest becomes the server host
+//   POST /host      { hostToken }: the current guest becomes the server host; 403 for a wrong
+//                   token, then 401 when there is no guest yet
 
 const ONE_YEAR_SECONDS = 365 * 24 * 60 * 60;
 
@@ -45,8 +46,13 @@ export class IdentityController extends Controller {
             }
             res.json(identityView({ ...caller, isServerHost: isClaimingHost || caller.isServerHost }));
         });
-        router.post('/host', this.#rateLimit, requireCaller, (req, res) => {
+        // The token is checked before the caller, so a client landing on ?hostToken= learns in one
+        // call whether the token is good (403 means drop it) and whether a name is still needed
+        // (401: send it with POST / together with the display name instead).
+        router.post('/host', this.#rateLimit, (req, res, next) => {
             this.#requireHostToken(req.body?.hostToken);
+            next();
+        }, requireCaller, (req, res) => {
             this.#setCookie(req, res, HOST_COOKIE, this.#identities.hostCookieValue(req.caller.playerId));
             res.json(identityView({ ...req.caller, isServerHost: true }));
         });

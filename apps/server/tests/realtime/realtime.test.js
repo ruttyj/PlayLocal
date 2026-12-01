@@ -1,6 +1,7 @@
 import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { ERROR_CODE, SERVER_MESSAGE } from '@play/protocol';
+import { isAllowedOrigin } from '../../src/realtime/RealtimeServer.js';
 import { FakeSocket } from '../support/fakeSockets.js';
 import { createLobby, startMatch } from '../support/serviceFixture.js';
 
@@ -54,6 +55,35 @@ describe('RealtimeServer.receive', () => {
         }
         assert.equal(socket.sentOfType(SERVER_MESSAGE.PONG).length, 40);
         assert.equal(socket.lastOfType(SERVER_MESSAGE.ERROR).code, ERROR_CODE.RATE_LIMITED);
+    });
+
+    it('takes its rate limit from the config', () => {
+        const { receive, host } = useLobby({ configOverrides: { realtimeRateLimit: { limit: 100, windowMs: 1000 } } });
+        const socket = new FakeSocket(host);
+        for (let index = 0; index < 50; index += 1) {
+            receive(socket, { type: 'ping' });
+        }
+        assert.equal(socket.sentOfType(SERVER_MESSAGE.PONG).length, 50);
+    });
+});
+
+describe('isAllowedOrigin', () => {
+    const PUBLIC_URL = 'https://x.trycloudflare.com';
+
+    it('lets a request with no Origin through (not a browser page)', () => {
+        assert.equal(isAllowedOrigin(undefined, 'localhost:7100', null), true);
+    });
+
+    it('accepts the same host and the public URL', () => {
+        assert.equal(isAllowedOrigin('http://localhost:7100', 'localhost:7100', null), true);
+        assert.equal(isAllowedOrigin('https://x.trycloudflare.com', 'localhost:7100', PUBLIC_URL), true);
+    });
+
+    it('refuses another site, another port, a stale public URL and junk', () => {
+        assert.equal(isAllowedOrigin('https://evil.example', 'localhost:7100', PUBLIC_URL), false);
+        assert.equal(isAllowedOrigin('http://localhost:9999', 'localhost:7100', null), false);
+        assert.equal(isAllowedOrigin('https://x.trycloudflare.com', 'localhost:7100', null), false);
+        assert.equal(isAllowedOrigin('null', 'localhost:7100', PUBLIC_URL), false);
     });
 });
 

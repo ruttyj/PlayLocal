@@ -3,14 +3,11 @@ import { ERROR_CODE, LIMITS, REALTIME_PATH, SERVER_MESSAGE, validateClientMessag
 import { RateLimiter } from '../lib/RateLimiter.js';
 import { sendMessage } from './sendMessage.js';
 
-// The realtime endpoint: the WebSocket upgrade on REALTIME_PATH, with the identity cookie checked
-// first, and each accepted socket's life. Every message is size-capped (by ws), rate-limited per
+// The realtime endpoint: the WebSocket upgrade on REALTIME_PATH, with the page's Origin and the
+// identity cookie checked first, and each accepted socket's life. Every message is size-capped (by ws), rate-limited per
 // socket, parsed, checked with the protocol's validateClientMessage and handed to the handler for
 // its type (SocketHandlerRegistry). A heartbeat terminates sockets that stop answering pings.
 
-// Per socket: at most this many messages in this window. A person tapping cards sends a few a
-// second at most; a burst well past that is a broken or hostile client.
-const RATE_LIMIT = { limit: 40, windowMs: 10 * 1000 };
 const HEARTBEAT_MS = 30 * 1000;
 
 // --- Upgrade handling ---------------------------------------------------
@@ -23,9 +20,35 @@ function getPathname(url) {
     }
 }
 
-/** Writes a minimal HTTP error response on a raw upgrade socket and closes it. */
-function rejectUpgrade(socket, status, statusText, message) {
-    const body = JSON.stringify({ code: ERROR_CODE.UNAUTHENTICATED, message });
+/**
+ * Whether a browser page on `origin` may open a socket here. Browsers always send Origin on a
+ * WebSocket upgrade and a page cannot forge it, so checking it stops another site's page from
+ * opening a socket with the player's cookies. A request with no Origin is not from a browser
+ * page (a script or test client holding the cookies anyway) and is let through.
+ *   same origin: the page's host is the Host the request came to ("localhost:7100")
+ *   public URL:  the page came through the tunnel ("https://x.trycloudflare.com"), whatever Host
+ *                cloudflared forwarded
+ */
+export function isAllowedOrigin(origin, hostHeader, publicUrl) {
+    if (origin === undefined) {
+        return true;
+    }
+
+    let pageUrl;
+    try {
+        pageUrl = new URL(origin);
+    } catch {
+        return false;
+    }
+
+    const isSameHost = hostHeader !== undefined && pageUrl.host === hostHeader.toLowerCase();
+    const isPublicUrl = publicUrl !== null && pageUrl.origin === publicUrl;
+    return isSameHost || isPublicUrl;
+}
+
+/** Writes a minimal HTTP error response (protocol ErrorBody) on a raw upgrade socket and closes it. */
+function rejectUpgrade(socket, { status, statusText, code, message }) {
+    const body = JSON.stringify({ code, message });
     socket.end(
         `HTTP/1.1 ${status} ${statusText}\r\n`
         + 'Content-Type: application/json\r\n'
@@ -53,20 +76,24 @@ export class RealtimeServer {
     #channels;
     #handlers;
     #logger;
+    #publicUrl;
     #rateLimiter;
     #heartbeat = null;
     #isClosed = false;
 
     /**
      * `identities` is the IdentityService, `channels` the RoomChannels, `handlers` the
-     * SocketHandlerRegistry and `logger` console-like. `now()` (ms) drives the rate limit.
+     * SocketHandlerRegistry, `logger` console-like and `publicUrl` the PublicUrl (for the Origin
+     * check). `rateLimit` is { limit, windowMs }: at most `limit` messages per socket in any
+     * `windowMs` (config.realtimeRateLimit). `now()` (ms) drives the rate limit.
      */
-    constructor({ identities, channels, handlers, logger, now = Date.now }) {
+    constructor({ identities, channels, handlers, logger, publicUrl, rateLimit, now = Date.now }) {
         this.#identities = identities;
         this.#channels = channels;
         this.#handlers = handlers;
         this.#logger = logger;
-        this.#rateLimiter = new RateLimiter({ ...RATE_LIMIT, now });
+        this.#publicUrl = publicUrl;
+        this.#rateLimiter = new RateLimiter({ ...rateLimit, now });
         this.#webSocketServer = new WebSocketServer({ noServer: true, maxPayload: LIMITS.MAX_MESSAGE_BYTES });
         this.#webSocketServer.on('connection', (socket) => this.#setUpSocket(socket));
     }
@@ -94,7 +121,10 @@ export class RealtimeServer {
 
     // --- Upgrades -------------------------------------------------------
 
-    /** Accepts an identified upgrade on REALTIME_PATH; an unidentified one gets a 401, any other path is dropped. */
+    /**
+     * Accepts an identified upgrade on REALTIME_PATH. A page from another site gets a 403 and an
+     * unidentified caller a 401; any other path is dropped.
+     */
     #handleUpgrade(request, socket, head) {
         // Without a listener, an 'error' on the raw socket (the browser dropping it) would be an
         // uncaught exception and stop the server.
@@ -109,9 +139,25 @@ export class RealtimeServer {
             return;
         }
 
+        const { origin, host } = request.headers;
+        if (!isAllowedOrigin(origin, host, this.#publicUrl.get())) {
+            rejectUpgrade(socket, {
+                status: 403,
+                statusText: 'Forbidden',
+                code: ERROR_CODE.FORBIDDEN_ORIGIN,
+                message: 'Open the game from this server\'s own address',
+            });
+            return;
+        }
+
         const caller = this.#identities.identify(request.headers.cookie);
         if (!caller) {
-            rejectUpgrade(socket, 401, 'Unauthorized', 'Choose a name first');
+            rejectUpgrade(socket, {
+                status: 401,
+                statusText: 'Unauthorized',
+                code: ERROR_CODE.UNAUTHENTICATED,
+                message: 'Choose a name first',
+            });
             return;
         }
 

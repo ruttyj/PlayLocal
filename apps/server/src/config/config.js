@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { toPublicOrigin } from '../lib/publicUrl.js';
 
 // The server's settings, read once from environment variables at boot. A bad value throws, so the
 // process fails at boot instead of on the first request.
@@ -15,6 +16,11 @@ import { fileURLToPath } from 'node:url';
 //   TRUST_PROXY        Express "trust proxy" (default loopback, so cloudflared's https is seen)
 //   STALE_ROOM_HOURS   idle hours before the sweep closes a room with nobody online (0 = never)
 //   SNAPSHOT_EVERY     write a match snapshot every this many commands (default 50)
+//   PUBLIC_URL         the URL players reach the server on, for invite links; the launcher sets
+//                      it at runtime instead (PUT /api/host/public-url) once its tunnel is up
+//   SHOW_EXAMPLE_GAMES true also hosts the core's example game (Climb); off by default
+//   REALTIME_RATE_LIMIT           WebSocket messages one socket may send per window (default 40)
+//   REALTIME_RATE_WINDOW_SECONDS  that window, in seconds (default 10)
 
 // apps/server/, so relative defaults don't depend on the working directory.
 const SERVER_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -25,6 +31,8 @@ const DEFAULT_PORT = 7100;
 const DEFAULT_TRUST_PROXY = 'loopback, linklocal, uniquelocal';
 const DEFAULT_STALE_ROOM_HOURS = 24;
 const DEFAULT_SNAPSHOT_EVERY = 50;
+const DEFAULT_REALTIME_RATE_LIMIT = 40;
+const DEFAULT_REALTIME_RATE_WINDOW_SECONDS = 10;
 const HOUR_MS = 60 * 60 * 1000;
 
 // --- Parsing helpers ----------------------------------------------------
@@ -77,17 +85,42 @@ const parseStaleRoomHours = (value) => {
     return hours * HOUR_MS;
 };
 
-const parseSnapshotEvery = (value) => {
+// A whole number of at least 1; unset gives the default.
+const parsePositiveInteger = (name, value, defaultValue) => {
     const trimmed = (value || '').trim();
     if (trimmed === '') {
-        return DEFAULT_SNAPSHOT_EVERY;
+        return defaultValue;
     }
 
-    const every = Number(trimmed);
-    if (!Number.isInteger(every) || every < 1) {
-        throw new Error(`Invalid SNAPSHOT_EVERY: "${value}" (expected a whole number of at least 1)`);
+    const number = Number(trimmed);
+    if (!Number.isInteger(number) || number < 1) {
+        throw new Error(`Invalid ${name}: "${value}" (expected a whole number of at least 1)`);
     }
-    return every;
+    return number;
+};
+
+// An absolute http(s) URL, kept as its origin; unset gives null.
+const parsePublicUrl = (value) => {
+    const trimmed = (value || '').trim();
+    if (trimmed === '') {
+        return null;
+    }
+
+    const origin = toPublicOrigin(trimmed);
+    if (origin === null) {
+        throw new Error(`Invalid PUBLIC_URL: "${value}" (expected an http or https URL)`);
+    }
+    return origin;
+};
+
+const parseRealtimeRateLimit = (env) => {
+    const limit = parsePositiveInteger('REALTIME_RATE_LIMIT', env.REALTIME_RATE_LIMIT, DEFAULT_REALTIME_RATE_LIMIT);
+    const windowSeconds = parsePositiveInteger(
+        'REALTIME_RATE_WINDOW_SECONDS',
+        env.REALTIME_RATE_WINDOW_SECONDS,
+        DEFAULT_REALTIME_RATE_WINDOW_SECONDS,
+    );
+    return { limit, windowMs: windowSeconds * 1000 };
 };
 
 // Reads the session secret saved in DATA_DIR, creating it on first boot. Keeping it on disk means
@@ -146,6 +179,9 @@ export function loadConfig(env = process.env) {
         allowGuestRooms: parseFlag('ALLOW_GUEST_ROOMS', env.ALLOW_GUEST_ROOMS, false),
         trustProxy: env.TRUST_PROXY || DEFAULT_TRUST_PROXY,
         staleRoomMaxIdleMs: parseStaleRoomHours(env.STALE_ROOM_HOURS),
-        snapshotEvery: parseSnapshotEvery(env.SNAPSHOT_EVERY),
+        snapshotEvery: parsePositiveInteger('SNAPSHOT_EVERY', env.SNAPSHOT_EVERY, DEFAULT_SNAPSHOT_EVERY),
+        publicUrl: parsePublicUrl(env.PUBLIC_URL),
+        showExampleGames: parseFlag('SHOW_EXAMPLE_GAMES', env.SHOW_EXAMPLE_GAMES, false),
+        realtimeRateLimit: parseRealtimeRateLimit(env),
     };
 }

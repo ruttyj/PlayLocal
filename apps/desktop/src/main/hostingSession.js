@@ -78,6 +78,9 @@ import {
  *   the same tunnel is restarted after drops
  * @property {(input: { port: number, hostToken: string }) => ManagedRoomWatcher} [createRoomWatcher]
  *   called once per start, after the server answers; without it no rooms are reported
+ * @property {(input: { port: number, hostToken: string, publicUrl: string | null }) => Promise<void>}
+ *   [reportPublicUrl]  tells the server the tunnel's URL when it comes up and null when it drops
+ *   or hosting stops (hostApi.js), so invite links use it; without it the server is never told
  * @property {KeepAwake} keepAwake
  * @property {() => string} [createHostToken]  defaults to 24 random bytes in base64url
  * @property {RetryPolicy} [retryPolicy]  defaults to DEFAULT_RETRY_POLICY
@@ -121,6 +124,8 @@ import {
  * @property {ManagedServer | null} server
  * @property {ManagedTunnel | null} tunnel
  * @property {ManagedRoomWatcher | null} roomWatcher
+ * @property {Promise<void>} publicUrlReports  the reports to the server so far, chained so they
+ *   arrive in order; it never rejects
  */
 
 /** @type {Timers} */
@@ -186,6 +191,7 @@ function createRun(hostToken) {
         server: null,
         tunnel: null,
         roomWatcher: null,
+        publicUrlReports: Promise.resolve(),
     };
 }
 
@@ -543,10 +549,31 @@ export class HostingSession extends EventEmitter {
             this.#previousUrl = previousUrl;
         }
         this.#setStatus('hosting');
+        this.#reportPublicUrl(run, url);
 
         if (urlChanged) {
             this.emit('url-changed', { previousUrl, url });
         }
+    }
+
+    /**
+     * Queues telling the run's server its public URL (null: none right now). A failure is only
+     * logged: invite links then fall back to the address the page was opened on.
+     * @param {Run} run
+     * @param {string | null} publicUrl
+     */
+    #reportPublicUrl(run, publicUrl) {
+        const report = this.#options.reportPublicUrl;
+        const port = this.#port;
+        if (!report || port === null) {
+            return;
+        }
+
+        run.publicUrlReports = run.publicUrlReports
+            .then(() => report({ port, hostToken: run.hostToken, publicUrl }))
+            .catch((error) => {
+                this.emit('log', { source: 'server', line: `Could not tell the server its public URL: ${messageOf(error)}` });
+            });
     }
 
     /**
@@ -563,6 +590,7 @@ export class HostingSession extends EventEmitter {
 
         this.#url = null;
         this.#setStatus('tunnel-restarting');
+        this.#reportPublicUrl(run, null);
         this.#restartTunnel(run, new Error(`cloudflared exited with code ${code}`));
     }
 
@@ -635,7 +663,7 @@ export class HostingSession extends EventEmitter {
 
         this.#url = null;
         this.#retry = null;
-        this.#stopping = this.#stopRun(run).finally(() => {
+        this.#stopping = this.#stopRun(run, target).finally(() => {
             this.#stopping = null;
             this.#finishStop(this.#stopTarget);
         });
@@ -647,15 +675,34 @@ export class HostingSession extends EventEmitter {
      * throws (a 'state' listener or keep-awake failing), so children never outlive a stop; the
      * throw then rejects the stop instead.
      * @param {Run | null} run
+     * @param {'idle' | 'failed'} target
      */
-    async #stopRun(run) {
+    async #stopRun(run, target) {
         try {
             this.#setStatus('stopping');
             // The rooms end with the run, so a later start never shows this run's list.
             this.emit('rooms', null);
         } finally {
+            await this.#clearPublicUrl(run, target);
             await stopProcesses(run);
         }
+    }
+
+    /**
+     * On a stop() after the server was told a public URL, clears it before the tunnel goes, so
+     * no new invite links point at a dead tunnel. A failure teardown skips it: the server may be
+     * the thing that crashed.
+     * @param {Run | null} run
+     * @param {'idle' | 'failed'} target
+     */
+    async #clearPublicUrl(run, target) {
+        const wasReported = run !== null && run.lastUrl !== null;
+        if (target !== 'idle' || !wasReported) {
+            return;
+        }
+
+        this.#reportPublicUrl(run, null);
+        await run.publicUrlReports;
     }
 
     // async, so a throwing 'state' listener rejects stop() instead of throwing out of it.

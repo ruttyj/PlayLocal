@@ -2,9 +2,9 @@ import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { ROOM_STATUS, SERVER_MESSAGE } from '@play/protocol';
 import { GameRegistry } from '../../src/games/GameRegistry.js';
-import { REGISTERED_GAMES } from '../../src/games/registeredGames.js';
+import { REGISTERED_GAMES, gamesToHost } from '../../src/games/registeredGames.js';
 import { FakeSocket } from '../support/fakeSockets.js';
-import { createLobby, startMatch } from '../support/serviceFixture.js';
+import { createLobby, createServiceFixture, startMatch } from '../support/serviceFixture.js';
 
 let fixture;
 afterEach(async () => {
@@ -12,21 +12,40 @@ afterEach(async () => {
     fixture = null;
 });
 
+const ALL_GAMES = gamesToHost({ showExampleGames: true });
+
 describe('GameRegistry', () => {
     it('refuses two games with one id', () => {
         assert.throws(() => new GameRegistry([REGISTERED_GAMES[0], REGISTERED_GAMES[0]]), /already registered/);
     });
 
     it('finds games by id, and nothing on the prototype', () => {
-        const registry = new GameRegistry(REGISTERED_GAMES);
+        const registry = new GameRegistry(ALL_GAMES);
         assert.equal(registry.get('climb').name, 'Climb');
         assert.equal(registry.get('toString'), null);
         assert.equal(registry.defaultGameId(), 'playdeal');
     });
 });
 
+describe('the example game', () => {
+    it('is hosted only when showExampleGames is on', () => {
+        const hiddenIds = gamesToHost({ showExampleGames: false }).map((game) => game.id);
+        assert.deepEqual(hiddenIds, ['playdeal', 'playcount', 'playflip']);
+        assert.deepEqual(ALL_GAMES.map((game) => game.id), [...hiddenIds, 'climb']);
+    });
+
+    it('is not listed or creatable on a server with it off', () => {
+        fixture = createServiceFixture({ showExampleGames: false });
+        const host = fixture.addGuest('Host', { isServerHost: true });
+
+        const listedIds = fixture.get('gameRegistry').list().map((game) => game.id);
+        assert.equal(listedIds.includes('climb'), false);
+        assert.equal(fixture.run(host, 'create', null, { gameId: 'climb' }).status, 404);
+    });
+});
+
 describe('every registered game', () => {
-    for (const definition of REGISTERED_GAMES) {
+    for (const definition of ALL_GAMES) {
         it(`${definition.id} starts through the server with its fewest players`, () => {
             const lobby = createLobby({ gameId: definition.id, guestCount: definition.minPlayers - 1 });
             fixture = lobby.fixture;

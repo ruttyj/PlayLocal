@@ -245,12 +245,17 @@ export class RoomService {
 
     /** The rooms the caller can see: their own, or every open room for the server host. */
     listFor(caller) {
-        let rooms;
         if (caller.isServerHost) {
-            rooms = this.#repositories.rooms.listOpen();
-        } else {
-            rooms = this.#repositories.rooms.listOpenForPlayer(caller.playerId);
+            return this.listOpen();
         }
+
+        const rooms = this.#repositories.rooms.listOpenForPlayer(caller.playerId);
+        return rooms.map((room) => this.viewOf(room.id));
+    }
+
+    /** Every open room (RoomView[]), for the server host and the launcher. */
+    listOpen() {
+        const rooms = this.#repositories.rooms.listOpen();
         return rooms.map((room) => this.viewOf(room.id));
     }
 

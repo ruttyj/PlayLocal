@@ -1,25 +1,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import {
-    cookieHeaderFrom,
-    createRoomWatcher,
-    gameNamesFrom,
-    LAUNCHER_DISPLAY_NAME,
-    summarizeRooms,
-} from '../src/main/roomWatcher.js';
+import { createRoomWatcher, readRoomSummaries } from '../src/main/roomWatcher.js';
 
+const HOST_TOKEN = 'host-token-0123456789';
+
+// A room as GET /api/host/rooms lists it (the server's HostRoomSummary).
 const ROOM = {
     id: 'room-1',
     code: 'ABCDEFGH',
     gameId: 'playdeal',
+    gameName: 'PlayDeal',
     status: 'lobby',
-    members: [
-        { playerId: 'p1', online: true },
-        { playerId: 'p2', online: false },
-        { playerId: 'p3', online: true },
-    ],
-    match: null,
+    players: 3,
+    online: 2,
+    matchStatus: null,
 };
 
 // --- Fakes ---------------------------------------------------------------------------------
@@ -59,44 +54,32 @@ function createFakeTimers() {
     };
 }
 
-function jsonResponse(status, body, setCookies = []) {
+function jsonResponse(status, body) {
     return {
         ok: status >= 200 && status < 300,
         status,
-        headers: { getSetCookie: () => setCookies },
         json: async () => body,
     };
 }
 
 /**
- * A fake server: POST /api/identity sets two cookies, GET /api/rooms answers with `rooms` when
- * both are sent. `next` overrides the answer to the next GET /api/rooms.
+ * A fake server: GET /api/host/rooms answers with `rooms` when the host token is sent as a
+ * bearer token, else 403. `roomsAnswers` overrides the next answers in order.
  */
 function createFakeServer() {
     const requests = [];
     const server = {
         rooms: [ROOM],
-        identityStatus: 200,
         roomsAnswers: [],
         requests,
         async fetch(url, init = {}) {
             requests.push({ url, init });
-            if (url.endsWith('/api/games')) {
-                return jsonResponse(200, { games: [{ id: 'playdeal', name: 'PlayDeal' }] });
-            }
-            if (url.endsWith('/api/identity')) {
-                return jsonResponse(server.identityStatus, {}, [
-                    'play_id=guest.token; Path=/; HttpOnly; SameSite=Lax',
-                    'play_host=hosthash; Path=/; HttpOnly',
-                ]);
-            }
-
             const queued = server.roomsAnswers.shift();
             if (queued) {
                 return queued();
             }
-            if (init.headers?.cookie !== 'play_id=guest.token; play_host=hosthash') {
-                return jsonResponse(401, {});
+            if (init.headers?.authorization !== `Bearer ${HOST_TOKEN}`) {
+                return jsonResponse(403, {});
             }
             return jsonResponse(200, { rooms: server.rooms });
         },
@@ -110,7 +93,7 @@ function createHarness(overrides = {}) {
     const watcher = createRoomWatcher({
         fetch: server.fetch,
         port: 7100,
-        hostToken: 'host-token-0123456789',
+        hostToken: HOST_TOKEN,
         intervalMs: 1000,
         timers,
         ...overrides,
@@ -122,64 +105,41 @@ function createHarness(overrides = {}) {
 
 // --- Parsing -------------------------------------------------------------------------------
 
-test('cookieHeaderFrom keeps each cookie\'s name and value only', () => {
-    const header = cookieHeaderFrom(['a=1; Path=/; HttpOnly', 'b=2', 'broken']);
+test('readRoomSummaries keeps the server\'s summaries as they are', () => {
+    const withMatch = { ...ROOM, matchStatus: 'active' };
 
-    assert.equal(header, 'a=1; b=2');
+    assert.deepEqual(readRoomSummaries([withMatch]), [withMatch]);
 });
 
-test('summarizeRooms counts members and the ones online', () => {
-    const summary = summarizeRooms([{ ...ROOM, match: { status: 'active' } }], gameNamesFrom([{ id: 'playdeal', name: 'PlayDeal' }]));
+test('readRoomSummaries copes with a missing list, entries without an id and odd fields', () => {
+    assert.deepEqual(readRoomSummaries(undefined), []);
+    assert.deepEqual(readRoomSummaries([null, { code: 'X' }]), []);
 
-    assert.deepEqual(summary, [{
-        id: 'room-1',
-        code: 'ABCDEFGH',
-        gameId: 'playdeal',
-        gameName: 'PlayDeal',
-        status: 'lobby',
-        players: 3,
-        online: 2,
-        matchStatus: 'active',
-    }]);
-});
-
-test('summarizeRooms copes with a missing list, members or game name', () => {
-    assert.deepEqual(summarizeRooms(undefined), []);
-    assert.equal(summarizeRooms([{ ...ROOM, members: undefined }])[0].players, 0);
-    assert.equal(summarizeRooms([ROOM])[0].gameName, 'playdeal');
-});
-
-test('gameNamesFrom keeps well-formed games only', () => {
-    const names = gameNamesFrom([{ id: 'a', name: 'Alpha' }, { id: 'b' }, null]);
-
-    assert.deepEqual([...names], [['a', 'Alpha']]);
-    assert.equal(gameNamesFrom(undefined).size, 0);
+    const [odd] = readRoomSummaries([{ ...ROOM, gameName: undefined, players: -1, online: 'two', matchStatus: 7 }]);
+    assert.equal(odd.gameName, 'playdeal');
+    assert.equal(odd.players, 0);
+    assert.equal(odd.online, 0);
+    assert.equal(odd.matchStatus, null);
 });
 
 // --- Polling -------------------------------------------------------------------------------
 
-test('start reads the games, signs in as the host, then lists the rooms with its cookies', async () => {
+test('start lists the rooms from the host route with the host token, without signing in', async () => {
     const { server, watcher, received } = createHarness();
 
     watcher.start();
     await flush();
 
-    const [games, signIn, list] = server.requests;
-    assert.equal(games.url, 'http://127.0.0.1:7100/api/games');
-    assert.equal(signIn.url, 'http://127.0.0.1:7100/api/identity');
-    assert.equal(signIn.init.method, 'POST');
-    assert.deepEqual(JSON.parse(signIn.init.body), {
-        displayName: LAUNCHER_DISPLAY_NAME,
-        hostToken: 'host-token-0123456789',
-    });
-    assert.equal(list.url, 'http://127.0.0.1:7100/api/rooms');
-    assert.equal(received.length, 1);
-    assert.equal(received[0][0].players, 3);
-    assert.equal(received[0][0].gameName, 'PlayDeal');
+    assert.equal(server.requests.length, 1);
+    const [list] = server.requests;
+    assert.equal(list.url, 'http://127.0.0.1:7100/api/host/rooms');
+    assert.equal(list.init.headers.authorization, `Bearer ${HOST_TOKEN}`);
+    assert.equal(list.init.headers.cookie, undefined);
+    assert.deepEqual(received, [[ROOM]]);
 });
 
-test('later polls reuse the games and the sign-in, and run every interval', async () => {
-    const { server, timers, watcher, received } = createHarness();
+test('later polls run every interval', async () => {
+    const { timers, watcher, received } = createHarness();
     watcher.start();
     await flush();
 
@@ -187,55 +147,23 @@ test('later polls reuse the games and the sign-in, and run every interval', asyn
     timers.fireAll();
     await flush();
 
-    const signIns = server.requests.filter((request) => request.url.endsWith('/api/identity'));
-    const gameReads = server.requests.filter((request) => request.url.endsWith('/api/games'));
-    assert.equal(signIns.length, 1);
-    assert.equal(gameReads.length, 1);
     assert.equal(received.length, 2);
 });
 
-test('a 401 signs in again on the next poll', async () => {
+test('a refused or failed poll emits nothing and keeps polling', async () => {
     const { server, timers, watcher, received } = createHarness();
-    watcher.start();
-    await flush();
-    server.roomsAnswers.push(async () => jsonResponse(401, {}));
-
-    timers.fireAll();
-    await flush();
-    assert.equal(received.length, 1);
-
-    timers.fireAll();
-    await flush();
-    const signIns = server.requests.filter((request) => request.url.endsWith('/api/identity'));
-    assert.equal(signIns.length, 2);
-    assert.equal(received.length, 2);
-});
-
-test('a failed poll emits nothing and keeps polling', async () => {
-    const { server, timers, watcher, received } = createHarness();
+    server.roomsAnswers.push(async () => jsonResponse(403, {}));
     server.roomsAnswers.push(async () => {
         throw new Error('ECONNRESET');
     });
 
     watcher.start();
     await flush();
+    timers.fireAll();
+    await flush();
     assert.deepEqual(received, []);
     assert.equal(timers.count(), 1);
 
-    timers.fireAll();
-    await flush();
-    assert.equal(received.length, 1);
-});
-
-test('a refused sign-in emits nothing and tries again next time', async () => {
-    const { server, timers, watcher, received } = createHarness();
-    server.identityStatus = 403;
-
-    watcher.start();
-    await flush();
-    assert.deepEqual(received, []);
-
-    server.identityStatus = 200;
     timers.fireAll();
     await flush();
     assert.equal(received.length, 1);

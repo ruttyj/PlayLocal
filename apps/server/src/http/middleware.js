@@ -22,6 +22,27 @@ export function requireCaller(req, res, next) {
     next();
 }
 
+/**
+ * 403 unless the request carries the server's host token as `Authorization: Bearer <token>`.
+ * For the launcher's own routes (/api/host): it holds the token but no cookies.
+ */
+export function createRequireHostToken(identities) {
+    return function requireHostToken(req, res, next) {
+        const header = req.headers.authorization ?? '';
+        const bearerPrefix = 'Bearer ';
+        let token = null;
+        if (header.startsWith(bearerPrefix)) {
+            token = header.slice(bearerPrefix.length).trim();
+        }
+
+        if (!identities.isHostToken(token)) {
+            res.status(403).json({ code: ERROR_CODE.NOT_SERVER_HOST, message: 'This route needs the host token' });
+            return;
+        }
+        next();
+    };
+}
+
 /** At most `limit` requests per `windowMs` from one address, else 429. */
 export function createRateLimit({ limit, windowMs, now }) {
     const limiter = new RateLimiter({ limit, windowMs, now });

@@ -1,8 +1,9 @@
 import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { ERROR_CODE, MATCH_STATUS, ROOM_STATUS } from '@play/protocol';
+import { climb } from '@play/game-example';
 import { nextClimbCommand } from '../support/climbBot.js';
-import { createLobby, startMatch } from '../support/serviceFixture.js';
+import { createLobby, createServiceFixture, startMatch } from '../support/serviceFixture.js';
 
 // Matches through room actions: commands, the command log, snapshots, finishing and rebuilding.
 
@@ -148,5 +149,33 @@ describe('MatchService', () => {
         const room = fixture.get('roomService').viewOf(match.roomId);
         assert.equal(room.status, ROOM_STATUS.LOBBY);
         assert.equal(room.match.outcome.reason, 'replay_failed');
+    });
+});
+
+describe('legal moves in the view', () => {
+    // Climb has no legalMoves, so a copy that adds one stands in for a game that does.
+    const climbWithMoves = {
+        ...climb,
+        legalMoves: (state, playerId) => [{ command: { type: 'example' }, seenBy: playerId }],
+    };
+
+    const startClimb = (games) => {
+        fixture = createServiceFixture({}, { games });
+        const host = fixture.addGuest('Host', { isServerHost: true });
+        const guest = fixture.addGuest('Guest');
+        const { room } = fixture.run(host, 'create', null, { gameId: 'climb', options: { stockSize: 2 } }).body;
+        fixture.run(guest, 'join', room.id, { code: room.code });
+        startMatch({ fixture, host, guests: [guest], roomId: room.id });
+        return fixture.repositories.matches.findActiveForRoom(room.id).id;
+    };
+
+    it('is left out when the game has no legalMoves', () => {
+        const matchId = startClimb([climb]);
+        assert.equal('legalMoves' in viewOf(matchId, 1), false);
+    });
+
+    it('is the definition\'s legalMoves for the seat when the game has one', () => {
+        const matchId = startClimb([climbWithMoves]);
+        assert.deepEqual(viewOf(matchId, 2).legalMoves, [{ command: { type: 'example' }, seenBy: 2 }]);
     });
 });

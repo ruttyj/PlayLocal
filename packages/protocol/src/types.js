@@ -67,8 +67,32 @@
  *                                    for this seat; empty in a snapshot
  * @property {Object} view            definition.view(state, seat)
  * @property {string[]} legalActions  command types this seat may send now
+ * @property {Object[]} [legalMoves]  the moves this seat may make now, one entry per move; only
+ *                                    present when the game provides legalMoves
  * @property {null|Object} outcome
  * @property {number} commandCount    accepted commands so far
+ */
+
+/**
+ * What GET /api/config answers: settings the web client reads before anything else.
+ * @typedef {Object} ServerConfigView
+ * @property {string|null} publicUrl   the origin players reach the server on (the launcher's
+ *                                     tunnel, e.g. "https://x.trycloudflare.com"); null when
+ *                                     unknown, so the client uses its own location.origin
+ * @property {boolean} allowGuestRooms whether guests may create rooms (else only the server host)
+ */
+
+/**
+ * One room in GET /api/host/rooms (the launcher's Rooms panel).
+ * @typedef {Object} HostRoomSummary
+ * @property {string} id
+ * @property {string} code
+ * @property {string} gameId
+ * @property {string} gameName        the game's display name (its id when the game is gone)
+ * @property {'lobby'|'playing'|'finished'} status
+ * @property {number} players         members in the room
+ * @property {number} online          members with a live socket on the room
+ * @property {null|'active'|'finished'|'abandoned'} matchStatus   the latest match's; null before one
  */
 
 /**

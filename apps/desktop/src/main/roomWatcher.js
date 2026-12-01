@@ -1,25 +1,22 @@
-// Polls the running server's open rooms for the launcher's Rooms panel. GET /api/rooms lists
-// every open room only for the server host, so the watcher first signs in as a guest named
-// "Launcher" with the session's host token (POST /api/identity), keeps the two cookies that
-// sets, and sends them with each poll. Game names come from GET /api/games, read once per run.
-// In the app `fetch` is the global fetch; tests pass a fake.
+// Polls the running server's open rooms for the launcher's Rooms panel, through the host-only
+// GET /api/host/rooms with the session's host token (hostApi.js). The server already counts each
+// room's players and names its game. In the app `fetch` is the global fetch; tests pass a fake.
 //
 // Events: 'rooms' (RoomSummary[]) after every successful poll. A failed poll emits nothing, so
-// the panel keeps the last list; a 401 (the server forgot the guest) signs in again next time.
+// the panel keeps the last list.
 import { EventEmitter } from 'node:events';
 
-export const LAUNCHER_DISPLAY_NAME = 'Launcher';
+import { HOST_REQUEST_TIMEOUT_MS, hostApiUrl, hostAuthHeaders } from './hostApi.js';
+
 export const DEFAULT_POLL_INTERVAL_MS = 3000;
-// One request may not hang the watcher, so each gets at most this long.
-const REQUEST_TIMEOUT_MS = 5000;
 
 /**
- * What the Rooms panel shows for one room.
+ * What the Rooms panel shows for one room (the server's HostRoomSummary).
  * @typedef {object} RoomSummary
  * @property {string} id
  * @property {string} code
  * @property {string} gameId
- * @property {string} gameName     the game's display name, or its id when the server didn't say
+ * @property {string} gameName     the game's display name
  * @property {string} status       the room's status, e.g. 'lobby'
  * @property {number} players      members in the room
  * @property {number} online       members connected right now
@@ -40,73 +37,41 @@ const GLOBAL_TIMERS = {
 
 // --- Parsing -------------------------------------------------------------------------------
 
-/**
- * The Cookie header that sends back what a response set, e.g.
- * ['play_id=abc; Path=/; HttpOnly', 'play_host=def; Path=/'] -> 'play_id=abc; play_host=def'.
- * @param {string[]} setCookieHeaders
- * @returns {string}
- */
-export function cookieHeaderFrom(setCookieHeaders) {
-    const pairs = [];
-    for (const header of setCookieHeaders) {
-        const [pair] = header.split(';');
-        if (pair.includes('=')) {
-            pairs.push(pair.trim());
-        }
+/** @param {unknown} value */
+function toCount(value) {
+    if (Number.isInteger(value) && /** @type {number} */ (value) >= 0) {
+        return /** @type {number} */ (value);
     }
-    return pairs.join('; ');
+    return 0;
 }
 
 /**
- * Game names by id, from the `games` array of GET /api/games (GameSummary[]).
- * @param {unknown} games
- * @returns {Map<string, string>}
- */
-export function gameNamesFrom(games) {
-    const names = new Map();
-    if (!Array.isArray(games)) {
-        return names;
-    }
-
-    for (const game of games) {
-        if (typeof game?.id === 'string' && typeof game?.name === 'string') {
-            names.set(game.id, game.name);
-        }
-    }
-    return names;
-}
-
-/**
- * Counts what the panel needs from the server's RoomViews.
- * @param {unknown} rooms  the `rooms` array from GET /api/rooms
- * @param {Map<string, string>} [gameNames]  from gameNamesFrom
+ * The panel's rooms from the `rooms` array of GET /api/host/rooms. Entries without an id are
+ * skipped and odd fields made safe, so a server from another version can't break the panel.
+ * @param {unknown} rooms
  * @returns {RoomSummary[]}
  */
-export function summarizeRooms(rooms, gameNames = new Map()) {
+export function readRoomSummaries(rooms) {
     if (!Array.isArray(rooms)) {
         return [];
     }
 
     const summaries = [];
     for (const room of rooms) {
-        const members = Array.isArray(room?.members) ? room.members : [];
-        let online = 0;
-        for (const member of members) {
-            if (member?.online) {
-                online += 1;
-            }
+        if (typeof room?.id !== 'string') {
+            continue;
         }
 
         const gameId = String(room.gameId);
         summaries.push({
-            id: String(room.id),
+            id: room.id,
             code: String(room.code),
             gameId,
-            gameName: gameNames.get(gameId) ?? gameId,
+            gameName: typeof room.gameName === 'string' ? room.gameName : gameId,
             status: String(room.status),
-            players: members.length,
-            online,
-            matchStatus: room.match?.status ?? null,
+            players: toCount(room.players),
+            online: toCount(room.online),
+            matchStatus: typeof room.matchStatus === 'string' ? room.matchStatus : null,
         });
     }
     return summaries;
@@ -133,20 +98,12 @@ export class RoomWatcher extends EventEmitter {
     #timer = null;
     // Counts start() calls, so a poll still in flight from before a stop() is dropped.
     #generation = 0;
-    /** @type {string | null} */
-    #cookieHeader = null;
-    /** @type {Map<string, string> | null} */
-    #gameNames = null;
 
     /** @param {RoomWatcherOptions} options */
     constructor(options) {
         super();
         this.#options = options;
         this.#timers = options.timers ?? GLOBAL_TIMERS;
-    }
-
-    get #baseUrl() {
-        return `http://127.0.0.1:${this.#options.port}`;
     }
 
     /** Polls now and then every intervalMs until stop(). A second call does nothing. */
@@ -197,59 +154,18 @@ export class RoomWatcher extends EventEmitter {
         }, intervalMs);
     }
 
-    /**
-     * The open rooms, or null when the guest has to sign in again first.
-     * @returns {Promise<RoomSummary[] | null>}
-     */
+    /** @returns {Promise<RoomSummary[]>} */
     async #fetchRooms() {
-        if (this.#gameNames === null) {
-            this.#gameNames = await this.#fetchGameNames();
-        }
-        if (this.#cookieHeader === null) {
-            this.#cookieHeader = await this.#signIn();
-        }
-
-        const response = await this.#options.fetch(`${this.#baseUrl}/api/rooms`, {
-            headers: { cookie: this.#cookieHeader },
-            signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        const response = await this.#options.fetch(hostApiUrl(this.#options.port, '/rooms'), {
+            headers: hostAuthHeaders(this.#options.hostToken),
+            signal: AbortSignal.timeout(HOST_REQUEST_TIMEOUT_MS),
         });
-        if (response.status === 401) {
-            this.#cookieHeader = null;
-            return null;
-        }
         if (!response.ok) {
-            throw new Error(`GET /api/rooms answered ${response.status}`);
+            throw new Error(`GET /api/host/rooms answered ${response.status}`);
         }
 
         const body = await response.json();
-        return summarizeRooms(body?.rooms, this.#gameNames);
-    }
-
-    /** The server's game names; GET /api/games needs no identity. */
-    async #fetchGameNames() {
-        const response = await this.#options.fetch(`${this.#baseUrl}/api/games`, {
-            signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-        });
-        if (!response.ok) {
-            throw new Error(`GET /api/games answered ${response.status}`);
-        }
-
-        const body = await response.json();
-        return gameNamesFrom(body?.games);
-    }
-
-    /** Becomes the server host as a "Launcher" guest; returns the Cookie header to send. */
-    async #signIn() {
-        const response = await this.#options.fetch(`${this.#baseUrl}/api/identity`, {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ displayName: LAUNCHER_DISPLAY_NAME, hostToken: this.#options.hostToken }),
-            signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-        });
-        if (!response.ok) {
-            throw new Error(`POST /api/identity answered ${response.status}`);
-        }
-        return cookieHeaderFrom(response.headers.getSetCookie());
+        return readRoomSummaries(body?.rooms);
     }
 }
 

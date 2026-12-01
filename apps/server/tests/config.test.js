@@ -22,6 +22,9 @@ describe('loadConfig', () => {
         assert.equal(config.allowGuestRooms, false);
         assert.equal(config.snapshotEvery, 50);
         assert.equal(config.staleRoomMaxIdleMs, 24 * 60 * 60 * 1000);
+        assert.equal(config.publicUrl, null);
+        assert.equal(config.showExampleGames, false);
+        assert.deepEqual(config.realtimeRateLimit, { limit: 40, windowMs: 10 * 1000 });
         assert.equal(config.sessionSecretGenerated, true);
         assert.equal(fs.readFileSync(path.join(dataDir, 'session-secret'), 'utf8'), config.sessionSecret);
         assert.equal(loadConfig({ DATA_DIR: dataDir }).sessionSecret, config.sessionSecret);
@@ -52,5 +55,25 @@ describe('loadConfig', () => {
         assert.throws(() => loadConfig({ ...base, ALLOW_GUEST_ROOMS: 'maybe' }), /Invalid ALLOW_GUEST_ROOMS/);
         assert.throws(() => loadConfig({ ...base, HOST_TOKEN: 'short' }), /at least 16/);
         assert.throws(() => loadConfig({ ...base, SNAPSHOT_EVERY: '0' }), /Invalid SNAPSHOT_EVERY/);
+    });
+
+    it('reads the public URL as an origin, the example-game flag and the realtime rate limit', () => {
+        dataDir = makeDataDir();
+        const base = { DATA_DIR: dataDir, SESSION_SECRET: 's' };
+        const config = loadConfig({
+            ...base,
+            PUBLIC_URL: 'https://x.trycloudflare.com/lobby?a=1',
+            SHOW_EXAMPLE_GAMES: 'true',
+            REALTIME_RATE_LIMIT: '500',
+            REALTIME_RATE_WINDOW_SECONDS: '2',
+        });
+
+        assert.equal(config.publicUrl, 'https://x.trycloudflare.com');
+        assert.equal(config.showExampleGames, true);
+        assert.deepEqual(config.realtimeRateLimit, { limit: 500, windowMs: 2000 });
+
+        assert.throws(() => loadConfig({ ...base, PUBLIC_URL: 'ftp://x' }), /Invalid PUBLIC_URL/);
+        assert.throws(() => loadConfig({ ...base, REALTIME_RATE_LIMIT: '0' }), /Invalid REALTIME_RATE_LIMIT/);
+        assert.throws(() => loadConfig({ ...base, REALTIME_RATE_WINDOW_SECONDS: '1.5' }), /Invalid REALTIME_RATE_WINDOW_SECONDS/);
     });
 });

@@ -1,8 +1,10 @@
 import http from 'node:http';
 import express from 'express';
 import { LIMITS } from '@play/protocol';
+import { ConfigController } from '../http/controllers/ConfigController.js';
 import { GamesController } from '../http/controllers/GamesController.js';
 import { HealthController } from '../http/controllers/HealthController.js';
+import { HostController } from '../http/controllers/HostController.js';
 import { IdentityController } from '../http/controllers/IdentityController.js';
 import { RoomsController } from '../http/controllers/RoomsController.js';
 import { StaticController } from '../http/controllers/StaticController.js';
@@ -11,6 +13,7 @@ import {
     createErrorHandler,
     createIdentify,
     createRateLimit,
+    createRequireHostToken,
     requireCaller,
 } from '../http/middleware.js';
 import { BaseProvider } from './BaseProvider.js';
@@ -30,7 +33,10 @@ function createExpressApp(app) {
 
     expressApp.use('/api/health', app.get('healthController').router());
     expressApp.use('/api', express.json({ limit: LIMITS.MAX_HTTP_BODY_BYTES }));
+    // The launcher's routes take the host token instead of cookies, so they come before identify.
+    expressApp.use('/api/host', createRequireHostToken(app.get('identityService')), app.get('hostController').router());
     expressApp.use('/api', createIdentify(app.get('identityService')));
+    expressApp.use('/api/config', app.get('configController').router());
     expressApp.use('/api/games', app.get('gamesController').router());
     expressApp.use('/api/identity', app.get('identityController').router());
     expressApp.use('/api/rooms', requireCaller, app.get('roomsController').router());
@@ -65,6 +71,16 @@ export class HttpProvider extends BaseProvider {
     registerControllers(app) {
         app.register('healthController', () => new HealthController({ games: app.get('gameRegistry') }));
         app.register('gamesController', () => new GamesController({ games: app.get('gameRegistry') }));
+        app.register('configController', () => {
+            return new ConfigController({ config: app.get('config'), publicUrl: app.get('publicUrl') });
+        });
+        app.register('hostController', () => {
+            return new HostController({
+                rooms: app.get('roomService'),
+                games: app.get('gameRegistry'),
+                publicUrl: app.get('publicUrl'),
+            });
+        });
         app.register('identityController', () => {
             const now = app.get('now');
             return new IdentityController({
