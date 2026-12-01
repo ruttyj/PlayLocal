@@ -20,9 +20,23 @@
         width: min(calc(100vw - 28px), 1080px);
         margin-left: calc(50% - min(calc(50vw - 14px), 540px));
     }
-    .pf-table > .pf-header { grid-column: 1 / -1; }
+    .pf-table > .pf-header { grid-column: 1; grid-row: 1; }
     .pf-table > .pf-opponents { grid-column: 1; grid-row: 2; overflow-y: auto; }
-    .pf-table > .pf-mine { grid-column: 2; grid-row: 2; display: flex; flex-direction: column; gap: 8px; justify-content: flex-end; }
+    .pf-table > .pf-mine { grid-column: 2; grid-row: 1 / span 2; display: flex; flex-direction: column; gap: 8px; justify-content: flex-end; }
+}
+
+/* Desktop windows: no thumb to reach for, so your line sits at the top beside the others. */
+@media (orientation: landscape) and (min-width: 700px) and (min-height: 501px) {
+    .pf-table { align-content: start; }
+    .pf-table > .pf-mine { justify-content: flex-start; }
+}
+
+/* Short landscape phones: smaller buttons so your line and the buttons fit one screen. */
+@media (orientation: landscape) and (max-height: 500px) {
+    .pf-hit,
+    .pf-stay { height: 54px; }
+    .pf-hit { font-size: 24px; }
+    .pf-mine-line { padding: 8px 10px; }
 }
 
 /* --- Lines ------------------------------------------------------------------------------- */
