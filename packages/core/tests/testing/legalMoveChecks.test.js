@@ -76,10 +76,11 @@ describe('legal move checks', () => {
     });
 
     it('plays a seeded match to its end by legal moves alone', () => {
-        const { isOver, commands } = playRandomMoves(raceGame, MATCH, { replayEvery: 3 });
+        const { isOver, commands, typeCounts } = playRandomMoves(raceGame, MATCH, { replayEvery: 3 });
 
         assert.isTrue(isOver);
         assert.isAbove(commands, 2);
+        assert.deepEqual(typeCounts, { roll: commands });
     });
 
     it('throws when a match offers a failing move', () => {

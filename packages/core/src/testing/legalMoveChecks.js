@@ -151,11 +151,13 @@ const chooseMove = (rng, movers) => {
 //   match       { players, options?, seed } for GameRuntime.create
 //   maxCommands stop after this many commands even if the match isn't over
 //   replayEvery dispatch every move on copies every this many commands (0 = never)
-// Returns { runtime, commands, isOver }.
+// Returns { runtime, commands, isOver, typeCounts }, where typeCounts is { commandType: count }
+// of what was dispatched, so a test can check the match reached the moves it cares about.
 const playRandomMoves = (definition, match, { maxCommands = 300, replayEvery = 0 } = {}) => {
     const runtime = GameRuntime.create(definition, match);
     const rng = new RandomNumberGen(`${match.seed}:moves`);
     const playerIds = match.players;
+    const typeCounts = {};
 
     let commands = 0;
     while (commands < maxCommands && runtime.outcome() === null) {
@@ -175,9 +177,10 @@ const playRandomMoves = (definition, match, { maxCommands = 300, replayEvery = 0
             throw new Error(`The chosen move ${JSON.stringify(move.command)} was refused: ${result.error.message}`);
         }
         commands += 1;
+        typeCounts[move.command.type] = (typeCounts[move.command.type] || 0) + 1;
     }
 
-    return { runtime, commands, isOver: runtime.outcome() !== null };
+    return { runtime, commands, isOver: runtime.outcome() !== null, typeCounts };
 };
 
 export { findBadMoves, findMovesThatFailToDispatch, playRandomMoves };

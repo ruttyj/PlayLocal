@@ -1,8 +1,8 @@
 import { RequestKind } from '../state/Request.js';
 import { openRequest, moveToPending } from '../rules/requests.js';
 import { collectionOfCard, tidyCollection } from '../rules/collections.js';
-import { targetsFitAbility } from './targets.js';
-import { targetCardCanBeTaken } from './takingGuards.js';
+import { targetsFitAbility, opponentIds } from './targets.js';
+import { targetCardCanBeTaken, takeableCardSpots } from './takingGuards.js';
 
 // Steal Property (STEAL_PROPERTY): asks the target for one property card that isn't part of a
 // complete set. Contestable with "No".
@@ -40,5 +40,19 @@ export default {
 
     agreedEffects: {
         [RequestKind.STEAL_PROPERTY]: takeCard,
+    },
+
+    // Each opponent's card that could be taken, tapped where it lies.
+    moveOptions(state, playerId) {
+        const options = [];
+        for (const opponentId of opponentIds(state, playerId)) {
+            for (const spot of takeableCardSpots(state, opponentId)) {
+                options.push({
+                    fields: { targetPlayerId: opponentId, targetCardId: spot.cardId },
+                    targets: [spot],
+                });
+            }
+        }
+        return options;
     },
 };

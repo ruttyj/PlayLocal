@@ -182,8 +182,10 @@ describe('getView', () => {
                 noChain: [2],
                 status: RequestStatus.OPEN,
                 respondentId: 1,
+                allowedResponses: [Command.GIVE_IN],
             }]);
             assert.equal(view.turn.phase, Phase.RESPONSES);
+            assert.deepEqual(game.getView(2).requests[0].allowedResponses, [], 'only for whoever must answer');
         });
 
         it('shows the turn with its current phase, and the status', () => {

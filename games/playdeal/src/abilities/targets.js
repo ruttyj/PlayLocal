@@ -31,15 +31,39 @@ const targetsFitAbility = (state, command) => {
     return null;
 };
 
+// Every player but this one, in turn order.
+const opponentIds = (state, playerId) => {
+    return state.players.ids().filter(otherId => otherId !== playerId);
+};
+
 // The ids of the players the card is aimed at, in turn order.
 const pickTargets = (state, command, target) => {
     if (target === 'all') {
-        return state.players.ids().filter(playerId => playerId !== command.playerId);
+        return opponentIds(state, command.playerId);
     }
     return [command.targetPlayerId];
 };
 
+// --- Legal moves ------------------------------------------------------
+
+// Where a card aimed at players can be aimed (for an ability's moveOptions): at everyone at
+// once, which is played on the centre area, or at each opponent in turn.
+// Returns [{ fields, targets }] as moveOptions does.
+const aimOptions = (state, playerId, target) => {
+    if (target === 'all') {
+        return [{ fields: {}, targets: [{ area: 'play' }] }];
+    }
+
+    const options = [];
+    for (const opponentId of opponentIds(state, playerId)) {
+        options.push({ fields: { targetPlayerId: opponentId }, targets: [{ playerId: opponentId }] });
+    }
+    return options;
+};
+
 export {
     targetsFitAbility,
+    opponentIds,
     pickTargets,
+    aimOptions,
 };

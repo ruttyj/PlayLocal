@@ -1,7 +1,7 @@
 import { RequestKind } from '../state/Request.js';
 import { openRequest } from '../rules/requests.js';
-import { giveCollectionTo, checkForWin } from '../rules/collections.js';
-import { targetsFitAbility } from './targets.js';
+import { giveCollectionTo, checkForWin, isComplete, collectionZoneId } from '../rules/collections.js';
+import { targetsFitAbility, opponentIds } from './targets.js';
 import { targetCollectionIsCompleteSet } from './takingGuards.js';
 
 // Hostile Takeover (HOSTILE_TAKEOVER): asks the target for one of their complete sets, with its houses
@@ -37,5 +37,21 @@ export default {
 
     agreedEffects: {
         [RequestKind.STEAL_COLLECTION]: takeCollection,
+    },
+
+    // Each opponent's complete set, tapped as a whole.
+    moveOptions(state, playerId) {
+        const options = [];
+        for (const opponentId of opponentIds(state, playerId)) {
+            for (const collectionId of state.collections.idsOf(opponentId)) {
+                if (isComplete(state, collectionId)) {
+                    options.push({
+                        fields: { targetPlayerId: opponentId, targetCollectionId: collectionId },
+                        targets: [{ playerId: opponentId, zoneId: collectionZoneId(collectionId) }],
+                    });
+                }
+            }
+        }
+        return options;
     },
 };

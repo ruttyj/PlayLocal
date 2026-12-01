@@ -1,6 +1,6 @@
 import { Errors } from '../protocol/errors.js';
 import { error } from '@play/core';
-import { collectionOfCard, isComplete } from '../rules/collections.js';
+import { collectionOfCard, collectionZoneId, isComplete } from '../rules/collections.js';
 
 // Guards for the abilities that take property from another player: stealProperty,
 // swapProperty and stealCollection. Each reads command.targetPlayerId, so list them after
@@ -50,7 +50,25 @@ const targetCollectionIsCompleteSet = (state, command) => {
     return null;
 };
 
+// --- Legal moves ------------------------------------------------------
+
+// The cards that could change hands from ownerId's table, each as the spot a client taps:
+// [{ playerId, zoneId, cardId }], collection by collection.
+const takeableCardSpots = (state, ownerId) => {
+    const spots = [];
+    for (const collectionId of state.collections.idsOf(ownerId)) {
+        const zoneId = collectionZoneId(collectionId);
+        for (const cardId of state.zones.cardsIn(zoneId)) {
+            if (whyCardCantBeTaken(state, cardId, ownerId) === null) {
+                spots.push({ playerId: ownerId, zoneId, cardId });
+            }
+        }
+    }
+    return spots;
+};
+
 export {
+    takeableCardSpots,
     targetCardCanBeTaken,
     offeredCardCanBeGiven,
     targetCollectionIsCompleteSet,

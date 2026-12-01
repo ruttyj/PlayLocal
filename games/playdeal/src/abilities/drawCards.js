@@ -10,4 +10,9 @@ export default {
     apply(state, command, card, events) {
         drawFromDeck(state, command.playerId, card.definition.ability.amount, events);
     },
+
+    // Played on the centre area, aimed at nobody.
+    moveOptions() {
+        return [{ fields: {}, targets: [{ area: 'play' }] }];
+    },
 };

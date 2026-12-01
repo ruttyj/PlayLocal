@@ -1,5 +1,6 @@
 import { PROPERTY_SETS } from '../cards/propertySets.js';
 import { currentPhase } from '../rules/phases.js';
+import { answersTo } from '../rules/legalActions.js';
 import { zoneLayout } from '../state/zones.js';
 import { collectionZoneId, collectionSet, isComplete } from '../rules/collections.js';
 
@@ -11,7 +12,8 @@ import { collectionZoneId, collectionSet, isComplete } from '../rules/collection
 //   players: [{ id, handCount, bank: [card], collections: [{ id, set, isComplete, cards: [card] }] }]
 //   deckCount, active: [card], discard: [card], pending: [{ requestId, cards: [card] }]
 //   requests: [{ id, kind, authorId, targetId, sourceCardId, payload, contestable, noChain,
-//                status, respondentId }]
+//                status, respondentId, allowedResponses }]   allowedResponses: the command
+//                types the viewer may answer with, [] unless it waits on the viewer
 //   turn: null | { playerId, hasDrawn, actionsUsed, wantsToEnd, phase }
 //   status: { stage, winnerId }, settings
 //   definitions: { CARD_KEY: definition } for the cards in this game; propertySets
@@ -80,9 +82,18 @@ const viewPendingZones = (state, viewerId) => {
     return pending;
 };
 
+// The command types the viewer may answer the request with: [] unless the request is waiting
+// on them. Only the respondent's own view lists sayNo, as it shows they hold a "No".
+const allowedResponsesFor = (state, request, viewerId) => {
+    if (request.whoMustRespond() !== viewerId) {
+        return [];
+    }
+    return answersTo(state, request, viewerId);
+};
+
 // Every request, closed ones included, oldest first. respondentId is whoever must answer
 // next, or null once the request isn't open.
-const viewRequest = (request) => {
+const viewRequest = (state, request, viewerId) => {
     return {
         id: request.id,
         kind: request.kind,
@@ -94,6 +105,7 @@ const viewRequest = (request) => {
         noChain: [...request.noChain],
         status: request.status,
         respondentId: request.whoMustRespond(),
+        allowedResponses: allowedResponsesFor(state, request, viewerId),
     };
 };
 
@@ -124,7 +136,7 @@ const buildView = (state, viewerId) => {
         active: visibleCards(state, 'active', viewerId),
         discard: visibleCards(state, 'discard', viewerId),
         pending: viewPendingZones(state, viewerId),
-        requests: state.requests.all().map(viewRequest),
+        requests: state.requests.all().map(request => viewRequest(state, request, viewerId)),
         turn: viewTurn(state),
         status: { ...state.status },
         settings: { ...state.settings },

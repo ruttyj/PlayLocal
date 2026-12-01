@@ -5,6 +5,7 @@ import GameState, { DEFAULT_SETTINGS } from './state/GameState.js';
 import { matchActions } from './actions/index.js';
 import { turnPhases } from './rules/phases.js';
 import { legalActions } from './rules/legalActions.js';
+import { legalMoves } from './rules/legalMoves.js';
 import { seatPlayer, startPlaying } from './rules/turns.js';
 import { buildView } from './views/buildView.js';
 import { zoneLayout } from './state/zones.js';
@@ -89,6 +90,9 @@ const playDeal = defineGame({
     actions: matchActions,
     phases: turnPhases,
     view: buildView,
+    legalMoves,
+    // Kept as its own function: a hint per phase (a type can be listed with no card to use it
+    // on yet), which the rules tests pin down.
     legalActions,
     outcome,
     redactEvents: zoneLayout.redactEvents,
