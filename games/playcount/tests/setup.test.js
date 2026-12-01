@@ -88,6 +88,12 @@ describe('PlayCount setup', () => {
             assert.doesNotThrow(() => startPlayCount({ players: sixPlayers, options: { stockSize: 26 } }));
         });
 
+        it('checks the deck size in validateOptions once it knows the player count', () => {
+            assert.match(playCount.validateOptions({ stockSize: 27 }, { playerCount: 6 }), /needs 167 cards/);
+            assert.isNull(playCount.validateOptions({ stockSize: 27 }, { playerCount: 5 }));
+            assert.isNull(playCount.validateOptions({ stockSize: 27 }), 'no player count yet, as in a lobby');
+        });
+
         it('refuses options it doesn\'t know, and teams', () => {
             assert.throws(() => startPlayCount({ options: { teams: true } }));
         });

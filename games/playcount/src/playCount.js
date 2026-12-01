@@ -8,7 +8,7 @@ import {
     zoneLayout,
     stockZoneId,
 } from './table.js';
-import { possiblePlays, isHandEmpty, isGameOver } from './rules.js';
+import { legalMoves } from './legalMoves.js';
 import { dealOne } from './deck.js';
 import { phases, startTurn } from './turns.js';
 import { outcome } from './outcome.js';
@@ -46,7 +46,18 @@ const stockSizeFor = (options, playerCount) => {
     return 20;
 };
 
-const validateOptions = (options) => {
+// The deck must deal every stock pile and the first hand. null when it can.
+const whyDeckIsTooSmall = (stockSize, playerCount) => {
+    const cardsNeeded = stockSize * playerCount + HAND_SIZE;
+    if (cardsNeeded > DECK_SIZE) {
+        return `stockSize ${stockSize} needs ${cardsNeeded} cards for ${playerCount} players, but the deck has ${DECK_SIZE}`;
+    }
+    return null;
+};
+
+// playerCount is missing when a lobby checks the options before the players are known; the
+// deck size is checked once it is given (GameRuntime.create always gives it).
+const validateOptions = (options, { playerCount } = {}) => {
     const { stockSize } = options;
     if (stockSize === null) {
         return null;
@@ -56,18 +67,10 @@ const validateOptions = (options) => {
     if (!isInRange) {
         return `stockSize must be null or a whole number from 1 to ${MAX_STOCK_SIZE}`;
     }
-    return null;
-};
-
-// validateOptions doesn't know how many players there are, so the check that the deck can
-// deal every stock pile and the first hand happens here.
-const checkDeckIsBigEnough = (stockSize, playerCount) => {
-    const cardsNeeded = stockSize * playerCount + HAND_SIZE;
-    if (cardsNeeded > DECK_SIZE) {
-        throw new Error(
-            `stockSize ${stockSize} needs ${cardsNeeded} cards for ${playerCount} players, but the deck has ${DECK_SIZE}`,
-        );
+    if (playerCount === undefined) {
+        return null;
     }
+    return whyDeckIsTooSmall(stockSize, playerCount);
 };
 
 // --- Setup ------------------------------------------------------------
@@ -91,7 +94,6 @@ const dealStockPiles = (state, stockSize, events) => {
 // The runtime's first settle enters the draw phase, which fills the first player's hand.
 const setup = ({ players, options, rng }) => {
     const stockSize = stockSizeFor(options, players.length);
-    checkDeckIsBigEnough(stockSize, players.length);
 
     const state = {
         rng,
@@ -115,31 +117,6 @@ const setup = ({ players, options, rng }) => {
     return state;
 };
 
-// --- Legal actions ----------------------------------------------------
-
-// Whether each command the play phase allows can actually be sent by the player now.
-const ACTION_IS_AVAILABLE = {
-    playCard: (state, playerId) => possiblePlays(state, playerId).length > 0,
-    discard: (state, playerId) => !isHandEmpty(state, playerId),
-    endTurn: (state, playerId) => isHandEmpty(state, playerId),
-};
-
-// The command types the player could send now and have accepted: [] when it isn't their turn
-// or the match is over.
-const legalActions = (state, playerId) => {
-    if (isGameOver(state) || state.turn.playerId !== playerId) {
-        return [];
-    }
-
-    const available = [];
-    for (const type of phases.allowedActions(state)) {
-        if (ACTION_IS_AVAILABLE[type](state, playerId)) {
-            available.push(type);
-        }
-    }
-    return available;
-};
-
 // --- Definition -------------------------------------------------------
 
 const playCount = defineGame({
@@ -154,7 +131,7 @@ const playCount = defineGame({
     actions: defineActions([playCardAction, discardAction, endTurnAction]),
     phases,
     view,
-    legalActions,
+    legalMoves,
     outcome,
     redactEvents: zoneLayout.redactEvents,
 });

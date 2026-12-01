@@ -1,5 +1,6 @@
 import { assert } from 'chai';
 import { GameRuntime, CoreErrors, CoreEvent } from '@play/core';
+import { playRandomMoves } from '@play/core/testing';
 import { climb } from '../src/index.js';
 
 const startClimb = (overrides = {}) => {
@@ -156,11 +157,39 @@ describe('Climb (the example game)', () => {
             assert.isTrue(dealtToTwo.every(event => event.cardId === null));
         });
 
-        it('offers play and endTurn to the player whose turn it is, and nothing to anyone else', () => {
+        it('offers the turn player each card that fits the build pile, then endTurn; others nothing', () => {
+            const runtime = startClimb();
+            const one = moveCardForTests(runtime, 'ONE', 'deck', 'hand:1');
+            const plays = runtime.legalMoves(1).filter(move => move.command.type === 'play');
+
+            assert.deepInclude(plays, {
+                command: { type: 'play', playerId: 1, cardId: one },
+                label: 'Play',
+                source: { zoneId: 'hand:1', cardId: one },
+                targets: [{ zoneId: 'build' }],
+            });
+            for (const move of plays) {
+                assert.isNull(runtime.check(move.command));
+            }
+            assert.deepEqual(runtime.legalActions(1), ['play', 'endTurn']);
+            assert.deepEqual(runtime.legalMoves(2), []);
+            assert.deepEqual(runtime.legalActions(2), []);
+        });
+
+        it('offers only endTurn when nothing fits', () => {
+            // Seed 'climb' deals player 1 no 1 and no wild.
             const runtime = startClimb();
 
-            assert.deepEqual(runtime.legalActions(1), ['play', 'endTurn']);
-            assert.deepEqual(runtime.legalActions(2), []);
+            assert.deepEqual(runtime.legalMoves(1), [
+                { command: { type: 'endTurn', playerId: 1 }, label: 'End turn', targets: [] },
+            ]);
+            assert.deepEqual(runtime.legalActions(1), ['endTurn']);
+        });
+
+        it('every move offered in seeded matches dispatches', () => {
+            for (const seed of ['a', 'b', 'c']) {
+                playRandomMoves(climb, { players: [1, 2, 3], seed }, { maxCommands: 200, replayEvery: 40 });
+            }
         });
     });
 
