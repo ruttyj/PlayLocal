@@ -1,0 +1,758 @@
+/*
+ * PlayDeal's table. Plain CSS like ui-kit.css (pieces drawn from one size variable read better
+ * as calc() than as utilities); classes are prefixed pd- so they never clash with the kit's pk-.
+ * Portrait first (C1 option A, stacked bands); landscape and desktop put the opponents and
+ * centre beside the viewer's own table.
+ */
+
+/* --- Card touches on the A3 frame ---------------------------------------------------------- */
+
+/* A tappable card is a <button>, and browsers centre a button's content vertically, which
+   pushes the band down from the top edge (so a cascade showed blank card tops). Lay the face
+   out from the top as the non-button card does. (A ui-kit fix to promote.) */
+.pd-table button.pk-card,
+.pd-choice button.pk-card {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+}
+
+/* Two-district cards (wilds, rent): the band is split between both district colours. */
+.pd-card--split .pk-card__band {
+    background: linear-gradient(105deg, var(--set) 0 52%, var(--set2, var(--set)) 52% 100%);
+}
+
+/* Any-district cards (the super wild, the any-district rent card). */
+.pd-card--rainbow .pk-card__band {
+    background: linear-gradient(90deg, #a50c0c, #ff7100, #e8c700, #049004, #00b3d6, #134bbf, #940194);
+}
+
+.pd-card--money {
+    background: radial-gradient(120% 90% at 50% 40%, #fffaf0, var(--paper) 60%, #efe3c4);
+}
+/* A card that can't be played now, while it is the viewer's turn to play. */
+.pd-dimmed {
+    filter: saturate(0.55) brightness(0.72);
+}
+
+.pd-glow-soft {
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--acc) 70%, transparent), 0 3px 10px rgba(0, 0, 0, 0.45);
+}
+
+.pd-coin-sm {
+    width: 18px;
+    height: 18px;
+    font-size: 10px;
+}
+.pd-coin-lg {
+    width: 30px;
+    height: 30px;
+    font-size: 15px;
+}
+
+.pd-muted {
+    color: var(--tx-2);
+    font-size: 13px;
+}
+
+/* --- Layout -------------------------------------------------------------------------------- */
+
+.pd-table {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 10px;
+    min-height: 0;
+}
+.pd-table__them,
+.pd-table__me {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+}
+.pd-table__me {
+    flex: 1;
+}
+
+/* The bar and hand stay at the bottom of the screen; the rest scrolls above them if needed. */
+.pd-dock {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    margin: auto -14px 0;
+    padding: 6px 14px calc(env(safe-area-inset-bottom) + 2px);
+    background: linear-gradient(180deg, transparent, rgba(7, 10, 18, 0.88) 22%, var(--ink-0));
+}
+
+/* Landscape phones, tablets and desktop: two columns, wider than the shell's 560px column. */
+@media (orientation: landscape) and (min-width: 700px) {
+    .pd-table {
+        position: relative;
+        left: 50%;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+        align-items: start;
+        gap: 18px;
+        width: min(1180px, calc(100vw - 28px));
+        transform: translateX(-50%);
+    }
+    .pd-table__them {
+        position: sticky;
+        top: 8px;
+    }
+    /* Tall enough that the bar and hand sit at the bottom of the window, under the shell's top bar. */
+    .pd-table__me {
+        min-height: calc(100dvh - 90px);
+    }
+    .pd-dock {
+        margin: auto 0 0;
+        padding: 6px 0 4px;
+    }
+}
+
+/* --- Opponents ------------------------------------------------------------------------------ */
+
+.pd-opponents {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.pd-opp-strip {
+    display: flex;
+    gap: 6px;
+}
+
+.pd-opp {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    padding: 7px 8px 8px;
+    border: 1px solid var(--hair);
+    border-radius: 14px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.025));
+    color: var(--tx-0);
+    text-align: left;
+    transition: transform 120ms, border-color 160ms, box-shadow 160ms;
+}
+.pd-opp:active {
+    transform: scale(0.98);
+}
+.pd-opp[data-turn] {
+    border-color: color-mix(in srgb, var(--acc) 55%, transparent);
+}
+.pd-opp[data-open] {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.04));
+}
+.pd-opp[data-targetable] {
+    border: 2px solid var(--acc);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--acc) 22%, transparent), 0 0 24px color-mix(in srgb, var(--acc) 45%, transparent);
+    animation: pd-breathe 1.6s ease-in-out infinite;
+}
+
+.pd-opp__top {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+}
+.pd-opp__avatar {
+    display: inline-flex;
+    flex: none;
+}
+.pd-opp__who {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+.pd-opp__name {
+    overflow: hidden;
+    font-size: 13px;
+    font-weight: 700;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.pd-opp__meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--tx-1);
+    font-size: 11px;
+    font-weight: 700;
+}
+/* The hand count drawn as a tiny card back with the number beside it. */
+.pd-opp__hand::before {
+    content: '';
+    display: inline-block;
+    width: 8px;
+    height: 11px;
+    margin-right: 3px;
+    border-radius: 2px;
+    background: linear-gradient(150deg, var(--acc), color-mix(in srgb, var(--acc) 40%, #000));
+    vertical-align: -1px;
+}
+.pd-opp__bank .pk-coin {
+    width: 19px;
+    height: 19px;
+    font-size: 10px;
+}
+
+.pd-opp__pips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    min-height: 9px;
+}
+.pd-opp__nosets {
+    color: var(--tx-2);
+    font-size: 10px;
+}
+
+.pd-pip {
+    display: inline-flex;
+    gap: 1.5px;
+    padding: 1.5px;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.06);
+}
+.pd-pip i {
+    width: 5px;
+    height: 8px;
+    border-radius: 1.5px;
+    background: color-mix(in srgb, var(--set) 22%, transparent);
+}
+.pd-pip i[data-on] {
+    background: var(--set);
+}
+.pd-pip[data-complete] {
+    box-shadow: 0 0 0 1.5px #f4c95d;
+}
+
+.pd-opp-open {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+}
+.pd-opp-open__head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.pd-opp-open__name {
+    font-weight: 800;
+}
+.pd-opp-open__bank {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+.pd-close {
+    display: grid;
+    width: 30px;
+    height: 30px;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--ink-3);
+    color: var(--tx-1);
+    font-size: 18px;
+}
+
+.pd-row-scroll {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    min-width: 0;
+    overflow-x: auto;
+    padding: 4px 4px 6px;
+    scrollbar-width: none;
+}
+.pd-row-scroll::-webkit-scrollbar {
+    display: none;
+}
+
+/* --- Districts (cascades) ---------------------------------------------------------------- */
+
+.pd-stack {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 12px;
+    transition: box-shadow 160ms, background 160ms;
+}
+.pd-stack[data-complete] {
+    background: color-mix(in srgb, var(--set) 16%, transparent);
+    box-shadow: 0 0 0 1.5px #f4c95d, 0 0 18px rgba(244, 201, 93, 0.25);
+}
+.pd-stack[data-targetable] {
+    cursor: pointer;
+    box-shadow: 0 0 0 2px var(--acc), 0 0 0 5px color-mix(in srgb, var(--acc) 22%, transparent), 0 0 24px color-mix(in srgb, var(--acc) 45%, transparent);
+    animation: pd-breathe 1.6s ease-in-out infinite;
+}
+.pd-stack__head {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 10.5px;
+    font-weight: 800;
+}
+.pd-stack__progress {
+    padding: 1px 6px;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--set) 75%, #000);
+    color: #fff;
+    white-space: nowrap;
+}
+.pd-stack__rent {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    height: 16px;
+    padding: 0 5px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.1);
+    color: var(--tx-0);
+    white-space: nowrap;
+}
+.pd-stack[data-chosen],
+.pd-opp[data-chosen] {
+    box-shadow: 0 0 0 3px var(--acc), 0 10px 24px rgba(0, 0, 0, 0.5);
+}
+.pd-stack__rent::before {
+    content: 'rent ';
+    color: var(--tx-2);
+    font-weight: 600;
+}
+.pd-stack__cards {
+    position: relative;
+}
+.pd-stack__card {
+    position: absolute !important;
+    left: 0;
+}
+
+.pd-newset {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    width: 64px;
+    height: 90px;
+    margin-top: 22px;
+    border: 2px solid var(--acc);
+    border-radius: 8px;
+    color: var(--acc);
+    font-size: 10.5px;
+    font-weight: 700;
+    text-align: center;
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--acc) 22%, transparent), 0 0 22px color-mix(in srgb, var(--acc) 40%, transparent);
+    animation: pd-breathe 1.6s ease-in-out infinite;
+}
+.pd-newset span {
+    font-size: 24px;
+    line-height: 1;
+}
+
+/* --- The viewer's side ------------------------------------------------------------------- */
+
+.pd-mine {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 10px 6px;
+    border: 1px solid var(--hair);
+    border-radius: 18px;
+    background: radial-gradient(140% 120% at 0% 0%, color-mix(in srgb, var(--acc) 10%, transparent), transparent 60%), rgba(255, 255, 255, 0.03);
+}
+.pd-mine__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+.pd-mine__goal {
+    display: flex;
+    gap: 4px;
+}
+.pd-mine__goal i {
+    width: 18px;
+    height: 6px;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.12);
+}
+.pd-mine__goal i[data-on] {
+    background: #f4c95d;
+    box-shadow: 0 0 8px rgba(244, 201, 93, 0.6);
+}
+.pd-mine__body {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+}
+.pd-mine__sets {
+    flex: 1;
+    min-height: 140px;
+}
+.pd-mine__empty {
+    align-self: center;
+    padding: 0 6px;
+}
+
+.pd-bank {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    width: 74px;
+    padding: 8px 4px;
+    border: 1px dashed var(--hair-2);
+    border-radius: 14px;
+    color: var(--tx-1);
+    transition: box-shadow 160ms, border-color 160ms;
+}
+.pd-bank[data-targetable] {
+    border: 2px solid var(--acc);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--acc) 22%, transparent), 0 0 24px color-mix(in srgb, var(--acc) 45%, transparent);
+    animation: pd-breathe 1.6s ease-in-out infinite;
+}
+.pd-bank__label {
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+.pd-bank__cards {
+    display: flex;
+    justify-content: center;
+}
+.pd-bank__cards .pk-card + .pk-card {
+    margin-left: -20px;
+}
+
+.pd-pending {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--acc) 14%, transparent);
+}
+.pd-pending__label {
+    color: var(--tx-0);
+    font-size: 12px;
+    font-weight: 700;
+}
+.pd-pending__cards {
+    display: flex;
+    gap: 8px;
+}
+
+/* --- Centre --------------------------------------------------------------------------------- */
+
+.pd-centre {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.pd-centre__row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+.pd-deck[data-ready] .pk-card {
+    animation: pd-breathe 1.6s ease-in-out infinite;
+}
+
+.pd-play {
+    display: grid;
+    flex: 1;
+    min-height: 74px;
+    place-items: center;
+    border: 1px dashed var(--hair-2);
+    border-radius: 14px;
+    transition: box-shadow 160ms, border-color 160ms;
+}
+.pd-play[data-targetable] {
+    cursor: pointer;
+    border: 2px solid var(--acc);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--acc) 22%, transparent), 0 0 26px color-mix(in srgb, var(--acc) 45%, transparent);
+    animation: pd-breathe 1.6s ease-in-out infinite;
+}
+.pd-play__label {
+    color: var(--tx-2);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+.pd-play[data-targetable] .pd-play__label {
+    color: var(--acc);
+}
+.pd-play__cards {
+    display: flex;
+    align-items: center;
+}
+.pd-play__more {
+    margin-right: 6px;
+}
+
+.pd-lastline {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    padding: 6px 10px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--tx-1);
+    font-size: 12.5px;
+    font-weight: 600;
+    text-align: left;
+}
+.pd-lastline__dot {
+    width: 7px;
+    height: 7px;
+    flex: none;
+    border-radius: 50%;
+    background: var(--acc);
+}
+
+/* --- Requests ------------------------------------------------------------------------------ */
+
+.pd-banner {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.pd-banner__row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--warn) 10%, transparent);
+    font-size: 12.5px;
+    font-weight: 600;
+}
+.pd-banner__row[data-mine] {
+    border-color: var(--acc);
+    background: color-mix(in srgb, var(--acc) 16%, transparent);
+}
+.pd-banner__dot {
+    width: 8px;
+    height: 8px;
+    flex: none;
+    border-radius: 50%;
+    background: var(--warn);
+    animation: pd-pulse 1.2s ease-in-out infinite;
+}
+.pd-banner__text {
+    flex: 1;
+    min-width: 0;
+}
+
+.pd-chain {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.pd-chain__nope {
+    border-color: color-mix(in srgb, var(--bad) 50%, transparent);
+    background: color-mix(in srgb, var(--bad) 16%, transparent);
+    color: #ffb3ba;
+}
+
+.pd-btn-nope {
+    background: linear-gradient(180deg, #e0424f, #b3263a);
+    color: #fff;
+    box-shadow: 0 6px 20px rgba(179, 38, 58, 0.45);
+}
+
+.pd-choice {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.pd-meter {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 34px;
+    padding: 0 6px 0 12px;
+    overflow: hidden;
+    border-radius: 17px;
+    background: var(--ink-3);
+}
+.pd-meter__fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    background: color-mix(in srgb, var(--warn) 45%, transparent);
+    transition: width 220ms ease-out;
+}
+.pd-meter__fill[data-full] {
+    background: color-mix(in srgb, var(--ok) 45%, transparent);
+}
+.pd-meter__text {
+    position: relative;
+    flex: 1;
+    font-family: var(--font-display);
+    font-size: 18px;
+    font-weight: 700;
+}
+.pd-meter .pill {
+    position: relative;
+}
+
+.pd-log {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+    padding: 0 0 8px;
+    list-style: none;
+    font-size: 14px;
+}
+.pd-log li:first-child {
+    color: var(--tx-0);
+    font-weight: 700;
+}
+
+/* --- Action bar and hand ------------------------------------------------------------------ */
+
+.pd-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 52px;
+    padding: 6px 6px 6px 10px;
+    border: 1px solid var(--hair);
+    border-radius: 16px;
+    background: rgba(20, 27, 46, 0.92);
+    backdrop-filter: blur(10px);
+}
+.pd-bar--turn[data-mine] {
+    border-color: color-mix(in srgb, var(--acc) 50%, transparent);
+}
+.pd-bar--confirm,
+.pd-bar--selected {
+    border-color: var(--acc);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--acc) 18%, transparent);
+}
+.pd-bar__text {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    font-size: 13.5px;
+    font-weight: 700;
+    line-height: 1.25;
+}
+.pd-bar__hint {
+    display: block;
+    margin-top: 2px;
+    color: var(--acc);
+    font-size: 12px;
+    font-weight: 600;
+}
+.pd-bar__buttons {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+    max-width: 62%;
+}
+.pd-bar__buttons .btn-sm {
+    padding: 0 12px;
+}
+
+/* The bottom padding is room for the fan's outer cards, which tilt and drop below the row. */
+.pd-hand {
+    min-height: 140px;
+    padding-top: 24px;
+    padding-bottom: 18px;
+}
+.pd-hand__empty {
+    align-self: center;
+    color: var(--tx-2);
+    font-size: 13px;
+}
+
+/* --- Big moments ---------------------------------------------------------------------------- */
+
+.pd-moment {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+    background: radial-gradient(60% 40% at 50% 50%, rgba(7, 10, 18, 0.7), transparent 75%);
+}
+.pd-moment[data-kind='nope'] {
+    background: none;
+}
+.pd-moment__card {
+    padding: 18px 28px;
+    border: 2px solid var(--moment);
+    border-radius: 20px;
+    background: linear-gradient(160deg, color-mix(in srgb, var(--moment) 45%, #0c1222), #0c1222 70%);
+    box-shadow: 0 0 60px color-mix(in srgb, var(--moment) 55%, transparent), 0 20px 50px rgba(0, 0, 0, 0.6);
+    text-align: center;
+}
+.pd-moment[data-kind='nope'] .pd-moment__card {
+    --moment: #e0424f;
+    padding: 8px 22px;
+    border-width: 4px;
+    background: rgba(179, 38, 58, 0.9);
+}
+.pd-moment__title {
+    font-family: var(--font-display);
+    font-size: 40px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+}
+.pd-moment__detail {
+    margin-top: 4px;
+    color: var(--tx-1);
+    font-size: 14px;
+    font-weight: 600;
+}
+
+/* --- Motion -------------------------------------------------------------------------------- */
+
+@keyframes pd-breathe {
+    50% {
+        filter: brightness(1.18);
+    }
+}
+@keyframes pd-pulse {
+    50% {
+        opacity: 0.35;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .pd-opp[data-targetable],
+    .pd-stack[data-targetable],
+    .pd-newset,
+    .pd-bank[data-targetable],
+    .pd-play[data-targetable],
+    .pd-deck[data-ready] .pk-card,
+    .pd-banner__dot {
+        animation: none;
+    }
+}
