@@ -3,7 +3,7 @@
 // socket subscribes, and the room's status picks the screen: lobby, match or results.
 import { useEffect, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { ERROR_CODE, ROOM_STATUS } from '@play/protocol';
 import { joinRoomByCode, useGames, useIdentity } from '@/api/queries.js';
@@ -98,9 +98,11 @@ function useRoomSubscription(joinedRoom) {
 
 function JoinedRoom({ code, identity }) {
     const navigate = useNavigate();
+    const queryClient = useQueryClient();
     const { data: games } = useGames();
+    const joinKey = ['join', code, identity.playerId];
     const join = useQuery({
-        queryKey: ['join', code, identity.playerId],
+        queryKey: joinKey,
         queryFn: () => joinRoomByCode(code),
         retry: false,
         staleTime: Infinity,
@@ -113,8 +115,10 @@ function JoinedRoom({ code, identity }) {
     useAbandonedMatchNotice(room);
 
     const goHome = () => navigate('/');
+    // Out of the room (left, kicked, closed): forget it, so opening the link again joins afresh.
     function leftRoom() {
         roomStore.getState().forget(room.id);
+        queryClient.removeQueries({ queryKey: joinKey });
         navigate('/');
     }
 
@@ -124,9 +128,10 @@ function JoinedRoom({ code, identity }) {
     if (!room) {
         return <LobbySkeleton />;
     }
-    if (entry.removed) {
+    // A refused subscribe (not a member any more) means the same as being removed.
+    if (entry.removed || entry.error) {
         return (
-            <Notice title="You're out of this room" onAction={goHome}>
+            <Notice title="You're out of this room" onAction={leftRoom}>
                 The host removed you, or the room closed.
             </Notice>
         );
