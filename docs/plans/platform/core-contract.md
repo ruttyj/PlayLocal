@@ -13,12 +13,13 @@ export const myGame = defineGame({
   version: 1,              // rules version: a save only loads on the same version. Bump it when a rule change could make an old command log replay differently.
   minPlayers: 2, maxPlayers: 6,
   defaultOptions: { stockSize: 30 },     // EVERY option, with its default. Unknown keys are refused.
-  validateOptions(options) { return null /* or 'a problem, as a sentence' */ },  // optional; gets defaults merged with overrides
+  validateOptions(options, { playerCount }) { return null /* or 'a problem, as a sentence' */ },  // optional; gets defaults merged with overrides
   setup({ players, options, rng }) { return state },    // builds the starting state
   actions: defineActions([...]),
   phases: definePhases({...}),
   view(state, playerId) { return plainData },            // what one player may see
-  legalActions(state, playerId) { return ['play', ...] },// command types the player may send now
+  legalMoves(state, playerId) { return [move, ...] },    // every move the player may make now (see "Legal moves")
+  legalActions(state, playerId) { return ['play', ...] },// optional; command types the player may send now. Default: the types of legalMoves
   outcome(state) { return null /* or { winners: [id], scores?: { [id]: n } } */ },
   redactEvents(events, playerId) { return events },      // optional; default shows every event
 });
@@ -32,6 +33,8 @@ export const myGame = defineGame({
 - **State** is whatever object `setup` returns. Only the game's own functions touch it. Store the `rng` in it.
 - **Determinism.** All randomness comes from `rng` (`rng.rand()`, `rng.randIntBetween(a, b)`, `zones.shuffle(zoneId, rng)`). Never use `Math.random`, `Date` or anything else that differs between runs. A save is only the seed plus the commands, and loading replays them.
 - **`view`** returns fresh plain JSON that shares nothing with the state. Hidden card ids must never appear: ids are handed out in deck order, so an id gives its card away.
+- **`validateOptions(options, { playerCount })`** gets the defaults merged with the overrides. `playerCount` is given when the match starts (`GameRuntime.create` always passes it) but is missing when a host checks options before the players are known (a lobby), so check anything that depends on it only when it is there. PlayCount uses it to refuse a stock size the deck can't deal.
+- **`legalMoves`** must only offer moves dispatch accepts as they stand (see "Legal moves"). An open request or choice must be shown in full to whoever must answer it: kind, who asked, the amount or options, and the command types that answer it (PlayDeal's `requests[].allowedResponses`, PlayFlip's `choice.allowedResponses`). Only that player's view lists the answers: a "No" among them shows they hold one.
 - **`outcome`** is `null` while the match is on. Once it returns non-null, the runtime refuses every command with `GAME_OVER`.
 - **`setup`** emits nothing visible: clients read the starting view. Any events it creates are dropped.
 
@@ -41,6 +44,36 @@ export const myGame = defineGame({
 - `guards`: `(state, command) => null | error(code, message, details?)`. They run in order and stop at the first error, so a later guard can rely on an earlier one. Guards only read the state. Use `CoreErrors` codes, or spread them into your own list: `{ ...CoreErrors, MY_CODE: 'MY_CODE' }`.
 - `apply(state, command, events)`: changes the state and emits events, `events.emit('type', { ...fields })`. It runs only after every guard passes, so it may assume what they checked. It must not throw for player input. A refusal belongs in a guard.
 - A command is plain JSON from a client: `{ type, playerId, ...fields }`. Treat every field as untrusted until a guard has checked it.
+
+## Legal moves: `legalMoves(state, playerId)`
+
+Every move the player may make now, for a client that works by "select a card, then tap where it goes" (UI decision G1 option B). Only legal things glow, so normal play never meets a refusal. A move is plain JSON:
+
+```js
+{
+  command: { type: 'playAction', playerId: 1, cardId: 41, collectionId: 3, targetPlayerId: 2 }, // dispatch accepts it as it stands
+  label: 'Play',                      // optional: a short verb for a button or chip
+  source: { zoneId: 'hand:1', cardId: 41 },             // optional: what the player selects first
+  targets: [{ zoneId: 'collection:3' }, { playerId: 2 }], // what they tap after it, in order; [] when nothing
+  requestId: 7,                       // optional: the open request (response window) the move answers
+  picks: [{ field: 'augmentCardIds', kind: 'cards', options: [52, 53], min: 0, max: 2 }], // optional
+}
+```
+
+- **`command`** is complete, `playerId` included. The client sends it unchanged, or with a pick's field filled in differently (below). The server's guards stay the source of truth.
+- **Spots** (`source` and each target) say where on the table something is, with whichever of these apply: `zoneId` (a core zone, e.g. `bank:1`, `build:3`, `line:2`), `cardId` (a card in it), `playerId` (a seat), `area` (a client-drawn place that is no zone: `play` for the centre where an action card aimed at nobody or everyone is played, `newCollection` for a new collection of the player's own). A move without `source` is a button (Draw, End turn, Hit, Accept).
+- **Grouping.** The client groups moves by `source` to find what is selectable, then by `targets[0]` for where the selected card can go, then by `targets[1]` and so on: a move with two targets (PlayDeal's Swap: their card, then yours; rent aimed at one player: your collection, then the player) is two taps. A move with a `source` and no targets acts on the selected card itself (PlayDeal's Flip, a "No"): the client shows it as a chip on the selection. When one place takes more than one move, the client shows verb chips from `label`. UI decision C2 (table for one pick, sheet for more) maps onto `targets.length`.
+- **Picks** are for a command field whose choices multiply too fast to list each one: which cards pay a debt, which cards to discard, which Rent Hikes to add. `command` already holds one accepted choice, the game's suggestion (C2: pre-select payment cards), and the pick describes the others: `{ field, kind: 'cards', options: cardIds, min, max, ...rules }` means `command[field]` may be any `min`..`max` of `options` that also meets the rules. PlayDeal's payment adds `minValue`: the picked cards' values must total at least `minValue`, or be every option when those total less, and no picked card may be spare (the others already covering `minValue`). A game documents any rule it adds.
+- **What is left out.** A move that is legal but does nothing (PlayDeal: moving a card that is alone in its collection out to a new one) may be left out. Everything offered must be accepted.
+- **`legalActions`** is optional. The default is the types of `legalMoves`, in order, each once. PlayDeal keeps its own (a per-phase hint that its tests pin down); the other games use the default.
+- **`makeMove({ command, label?, source?, targets?, requestId?, picks? })`** builds a move, leaving out the optional fields not given so the move stays plain JSON.
+
+How the games fill it in:
+- **Climb / PlayCount:** each playable card (hand, the top of the stock, the top of each discard pile) onto each build pile it fits (`targets: [{ zoneId: 'build:2' }]`); each hand card onto each of the player's discard piles; `endTurn` only with an empty hand.
+- **PlayFlip:** Hit and Stay buttons for the turn player; a choice gives one `chooseTarget` move per option, `source` the action card, `targets: [{ playerId, zoneId: 'line:<id>' }]`, `requestId` the choice.
+- **PlayDeal:** `drawCards`; bank (`bank:<id>`); play a property (each collection it fits, `newCollection`); move a property; flip a wild (no target); play an action card through its ability's `moveOptions` (the centre, an opponent, a collection to charge rent on, a card or set to take); add a building; `endTurn`; `discard` (a pick of 1..over-the-limit hand cards); and in the responses phase `sayNo` (one per "No" card held), `pay` (a suggested payment plus a `minValue` pick) or `giveIn`, and `placeProperty` for each paid or stolen card waiting in `pending:<requestId>`.
+
+**Testing.** `@play/core/testing` holds the checks every game runs: `findBadMoves(runtime, playerIds)` (moves that are malformed or that `runtime.check` refuses), `findMovesThatFailToDispatch(definition, runtime, playerIds)` (each move really dispatched on a replayed copy) and `playRandomMoves(definition, { players, seed, options }, { maxCommands, replayEvery })`, which plays a seeded match by random legal moves, checking every player's moves before each command, and throws when a move fails or nobody can move while the match is on. It returns `{ runtime, commands, isOver, typeCounts }`, so a test can also check the matches reached every command type.
 
 ## Phases: `definePhases({ phaseOf, turnOf?, phases })`
 
@@ -73,17 +106,19 @@ How the three games fit:
 ```js
 const match = GameRuntime.create(myGame, { players: [1, 2, 3], options: { stockSize: 20 }, seed: 'abc' });
 match.dispatch({ type: 'draw', playerId: 1 });  // { ok: true, events } | { ok: false, error: { code, message, details? } }
-match.view(2); match.legalActions(2); match.outcome();
+match.view(2); match.legalMoves(2); match.legalActions(2); match.outcome();
+match.check({ type: 'draw', playerId: 2 });  // null when dispatch would accept it, else the error; changes nothing
 const saved = match.save();   // { gameId, version, options, seed, players, commands }, plain JSON
 const again = GameRuntime.load(myGame, saved);  // replays; throws on another gameId/version or a refused command
 ```
 
-- `create` throws (it doesn't return an error) when the player count, player ids, options or seed are wrong. The host validates them first (with `definition.minPlayers`, `maxPlayers` and `validateOptions`). `seed` is a string or a finite number, saved as given. A number hashes as its decimal text, so `42` and `'42'` give the same match. When the seed is missing, a random one is used and saved.
+- `create` throws (it doesn't return an error) when the player count, player ids, options or seed are wrong. The host validates them first (with `definition.minPlayers`, `maxPlayers` and `validateOptions`, passing `{ playerCount }` once it is known). `seed` is a string or a finite number, saved as given. A number hashes as its decimal text, so `42` and `'42'` give the same match. When the seed is missing, a random one is used and saved.
 - `dispatch` order: the command is not an object → `BAD_COMMAND`; `outcome` is non-null → `GAME_OVER`; no action handles it → `UNKNOWN_ACTION`; then the action's guards. A refused command changes nothing and is not logged. If it's accepted: `apply`, then `settle`, then a JSON copy of the command is appended to the log.
 - Events are **unredacted**. Send each player `definition.redactEvents(result.events, playerId)`.
 - `save()` reveals every hidden card when replayed. Never send it to a client.
 - `getStateForTests()` returns the live state for test setup. Changing it skips every rule.
 - `runCommand(definition, state, command)` is the same pipeline without the log, for harnesses that hold their own state (PlayDeal's `PlayDealGame` uses it with its lobby commands).
+- `checkCommand(definition, state, command)` is `check` for such harnesses: the refusal `runCommand` would give, or null, without running anything (guards only read the state).
 
 ## Cards: `Card`, `CardStore`
 
@@ -153,7 +188,7 @@ state.requests.awaiting(playerId); // the open requests waiting on this player
 3. Write the state: a class or a plain object built in `setup`. It holds `rng`, `cards` (a `CardStore`), `zones` (a `ZoneStore` filled by `addSharedZones` and `addPlayerZones`) and the players in the order given. If any player must answer anything, it also holds `requests` (a `RequestStore`).
 4. Write one file per action (`{ type, guards, apply }`) and list them with `defineActions`.
 5. Declare the phases with `definePhases`. Derive the phase from facts. Use transient phases with `onEnter` for automatic steps.
-6. Write `view` (`layout.viewFor(state, playerId)`, or `layout.viewZone` for each zone, plus your extras), `legalActions` and `outcome`, and set `redactEvents: layout.redactEvents`.
+6. Write `view` (`layout.viewFor(state, playerId)`, or `layout.viewZone` for each zone, plus your extras, and any open request in full for whoever must answer it), `legalMoves` (built with `makeMove`) and `outcome`, and set `redactEvents: layout.redactEvents`.
 7. Export the game from `src/index.js` as `export const myGame = defineGame({...})`.
-8. Test through `GameRuntime`. Cover each rule, a save → `JSON` → load round trip that compares every player's view and the save, and a scenario from a fixed seed. Put each test's setup on the state from `getStateForTests()`.
+8. Test through `GameRuntime`. Cover each rule, a save → `JSON` → load round trip that compares every player's view and the save, a scenario from a fixed seed, and `playRandomMoves` from `@play/core/testing` over a few seeds and table sizes. Put each test's setup on the state from `getStateForTests()`.
 9. Register it with the server's `GameRegistry` (Phase 2C), which is one line.
