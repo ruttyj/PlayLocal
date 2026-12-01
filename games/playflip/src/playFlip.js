@@ -2,10 +2,10 @@ import { defineGame, CardStore, ZoneStore, RequestStore, EventLog } from '@play/
 import { CARD_DEFINITIONS, DECK_LIST } from './cards.js';
 import { zoneLayout, DECK } from './table.js';
 import { startRound } from './round.js';
-import { openChoice } from './choices.js';
-import { Phase, phases } from './phases.js';
+import { phases } from './phases.js';
 import { actions } from './actions.js';
 import { view } from './view.js';
+import { legalMoves } from './legalMoves.js';
 
 // PlayFlip: a push-your-luck card game. Each round every player is dealt one face-up card,
 // then on your turn you hit (take another) or stay (bank what you have). A number you already
@@ -51,17 +51,6 @@ const setup = ({ players, options, rng }) => {
 
 // --- Definition -------------------------------------------------------
 
-const legalActions = (state, playerId) => {
-    const phase = phases.current(state);
-    if (phase === Phase.TURN && state.round.turnPlayerId === playerId) {
-        return phases.allowedActions(state);
-    }
-    if (phase === Phase.CHOOSING && openChoice(state).targetId === playerId) {
-        return phases.allowedActions(state);
-    }
-    return [];
-};
-
 const outcome = (state) => {
     if (state.winners === null) {
         return null;
@@ -92,7 +81,7 @@ const playFlip = defineGame({
     actions,
     phases,
     view,
-    legalActions,
+    legalMoves,
     outcome,
     redactEvents: zoneLayout.redactEvents,
 });

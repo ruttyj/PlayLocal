@@ -5,14 +5,15 @@ import { phases } from './phases.js';
 
 // What one player sees. Every card on the table is face up, so the zones show everything but
 // the deck, which shows only its count. A choice in progress is shown to everyone (who is
-// choosing, for which card), and its request id and options only to the chooser.
+// choosing, for which card), and its request id, options and the command types that answer
+// it (allowedResponses) only to the chooser.
 //
 //   {
 //     viewerId, phase,
 //     zones:   { deck: { count }, discard: { count, cards }, 'line:<id>': { count, cards } },
 //     round:   { number, dealerId, turnPlayerId, luckySevenBy },
 //     players: [{ playerId, status, total, roundScore, numberCount, hasLifeline }] in seat order,
-//     choice:  null | { kind, chooserId, cardId, requestId?, options? },
+//     choice:  null | { kind, chooserId, cardId, requestId?, options?, allowedResponses? },
 //     lastRound: null | { number, scores },
 //     winners: null | [playerId],
 //     options: { targetScore, luckySevenBonus },
@@ -40,6 +41,7 @@ const viewChoice = (state, viewerId) => {
     if (request.targetId === viewerId) {
         choice.requestId = request.id;
         choice.options = [...request.payload.options];
+        choice.allowedResponses = ['chooseTarget'];
     }
     return choice;
 };
