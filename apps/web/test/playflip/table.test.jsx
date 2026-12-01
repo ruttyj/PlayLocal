@@ -19,12 +19,12 @@ describe('PlayFlip table', () => {
         await act(async () => {
             fireEvent.click(screen.getByRole('button', { name: 'Hit' }));
         });
-        expect(sendCommand).toHaveBeenLastCalledWith({ type: 'hit', playerId: 1 });
+        expect(sendCommand).toHaveBeenLastCalledWith({ type: 'hit' });
 
         await act(async () => {
             fireEvent.click(screen.getByRole('button', { name: /Stay/ }));
         });
-        expect(sendCommand).toHaveBeenLastCalledWith({ type: 'stay', playerId: 1 });
+        expect(sendCommand).toHaveBeenLastCalledWith({ type: 'stay' });
         expect(screen.getByRole('button', { name: /Stay/ })).toHaveTextContent('bank 7');
     });
 
@@ -49,7 +49,7 @@ describe('PlayFlip table', () => {
 
         fireEvent.click(screen.getByRole('button', { name: /^Raf:.*Pick$/ }));
         fireEvent.click(screen.getByRole('button', { name: 'Lock In Raf' }));
-        expect(sendCommand).toHaveBeenCalledWith({ type: 'chooseTarget', playerId: 1, requestId: 7, targetPlayerId: 3 });
+        expect(sendCommand).toHaveBeenCalledWith({ type: 'chooseTarget', requestId: 7, targetPlayerId: 3 });
     });
 
     it('does not offer a player the moves leave out', () => {

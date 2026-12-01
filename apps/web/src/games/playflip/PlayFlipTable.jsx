@@ -4,7 +4,7 @@
 // a bust or Lucky Seven gets its moment; every control comes from legalMoves.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { Pile, SHELL_CUES, ZoneTransitionProvider, playCuesFor, useIsMotionReduced, useZoneTransitions } from '@play/ui-kit';
+import { Pile, ZoneTransitionProvider, useIsMotionReduced, useZoneTransitions } from '@play/ui-kit';
 import { errorMessage } from '@/api/http.js';
 import { faceForKey } from './faces.jsx';
 import {
@@ -16,6 +16,7 @@ import {
     opponentOrder,
     roundSummaryFrom,
     standingsFromView,
+    wireCommand,
 } from './model.js';
 import { describeStep } from './moments.js';
 import { usePlayback } from './usePlayback.js';
@@ -61,22 +62,22 @@ function aimAtCardSlots(flightEvents, view) {
     return aimed;
 }
 
-function useCommandSender(sendCommand, viewerId) {
+// The shell's sendCommand plays the refusal cue itself; the table shows the server's reason.
+function useCommandSender(sendCommand) {
     const [isSending, setIsSending] = useState(false);
 
     const send = useCallback(
         async (move) => {
             setIsSending(true);
             try {
-                await sendCommand(move.command);
+                await sendCommand(wireCommand(move.command));
             } catch (error) {
                 toast.error(errorMessage(error));
-                playCuesFor([{ type: 'commandRefused', playerId: viewerId }], viewerId, SHELL_CUES);
             } finally {
                 setIsSending(false);
             }
         },
-        [sendCommand, viewerId],
+        [sendCommand],
     );
 
     return { send, isSending };
@@ -188,7 +189,7 @@ function LiveTable({ match, players, sendCommand }) {
     const playback = usePlayback(match, { reduced, viewerId });
     const controls = useMemo(() => controlsFrom(match.legalMoves), [match.legalMoves]);
     const [picked, setPicked] = usePickedTarget(controls.choice);
-    const { send, isSending } = useCommandSender(sendCommand, viewerId);
+    const { send, isSending } = useCommandSender(sendCommand);
     useHitStayKeys(controls, send, isSending);
 
     const nameOf = useMemo(() => makeNameOf(players, viewerId), [players, viewerId]);
@@ -228,8 +229,9 @@ function LiveTable({ match, players, sendCommand }) {
     let risk = null;
     if (myViewPlayer) {
         myProps = lineProps(myViewPlayer);
+        // Shown once your line has caught up with the view, and only when a repeat is possible.
         const isMyLineSettled = myProps.record === myViewPlayer;
-        if (isMyLineSettled) {
+        if (isMyLineSettled && myViewPlayer.numberCount > 0) {
             risk = bustRisk(view, viewerId);
         }
     }
@@ -291,10 +293,8 @@ function FinalTable({ match, players }) {
     return (
         <div className="pf-table">
             <header>
-                <div className="display text-[26px] leading-none">Final table</div>
-                <p className="mt-1 text-xs text-tx-2">
-                    After round {summary.round} · first to {view.options.targetScore}
-                </p>
+                <div className="display text-[26px] leading-none">Round {summary.round}</div>
+                <p className="mt-1 text-xs text-tx-2">The last round · first to {view.options.targetScore}</p>
             </header>
             <RoundBoard summary={summary} players={players} me={match.seat} definitions={view.definitions} reduced={reduced} />
         </div>

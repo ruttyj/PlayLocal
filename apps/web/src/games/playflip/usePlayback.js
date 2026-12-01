@@ -27,11 +27,11 @@ function isPageHidden() {
  * update brings are hidden before they are ever drawn in place.
  */
 function useQueueUpdates(match, setState, cardKeys) {
-    const previousRef = useRef({ matchId: null, view: null });
+    const previousRef = useRef({ matchId: null, view: null, commandCount: -1 });
 
     useLayoutEffect(() => {
         const previous = previousRef.current;
-        previousRef.current = { matchId: match.matchId, view: match.view };
+        previousRef.current = { matchId: match.matchId, view: match.view, commandCount: match.commandCount };
         collectCardKeys(match.view, cardKeys);
 
         const isNewMatch = previous.matchId !== match.matchId;
@@ -41,8 +41,10 @@ function useQueueUpdates(match, setState, cardKeys) {
             setState(initialPlayback());
             return;
         }
-        // A snapshot (a reconnect, the first update) has no events to replay.
-        if (!previous.view || match.events.length === 0) {
+        // A snapshot (a reconnect, the first update) has no events to replay, and an update for
+        // a command already played (the same update delivered again) must not replay its events.
+        const isNewCommand = match.commandCount > previous.commandCount;
+        if (!previous.view || match.events.length === 0 || !isNewCommand) {
             return;
         }
 

@@ -3,7 +3,7 @@
 import { motion } from 'framer-motion';
 import { Avatar, Card, Sheet, transitions } from '@play/ui-kit';
 import { faceForKey } from './faces.jsx';
-import { orderLine } from './model.js';
+import { orderLine, repeatedNumberIds } from './model.js';
 
 const SUMMARY_STATUS = {
     busted: { label: 'Bust', tone: 'bad' },
@@ -18,6 +18,10 @@ function SummaryRow({ row, player, isMe, isLeader, isWinner, targetScore, defini
     const before = Math.min(1, row.previousTotal / targetScore);
     const after = Math.min(1, row.total / targetScore);
     const delay = reduced ? 0 : 0.25 + index * 0.08;
+    let repeats = new Set();
+    if (row.status === 'busted') {
+        repeats = repeatedNumberIds(row.cards, definitions);
+    }
 
     return (
         <li className={`relative rounded-md border bg-ink-2 px-3 pb-3.5 pt-2.5 ${isWinner || isLeader ? 'border-acc/50' : 'border-hair'}`}>
@@ -36,7 +40,9 @@ function SummaryRow({ row, player, isMe, isLeader, isWinner, targetScore, defini
                     </div>
                     <div className="mt-1.5 flex min-h-[42px] items-center gap-1">
                         {orderLine(row.cards, definitions).map((card) => (
-                            <Card key={card.id} face={faceForKey(card.key, definitions)} size="xs" />
+                            <span key={card.id} className="pf-slot" data-repeat={repeats.has(card.id) ? '' : undefined}>
+                                <Card face={faceForKey(card.key, definitions)} size="xs" />
+                            </span>
                         ))}
                         {row.cards.length === 0 && <span className="text-xs text-tx-2">No cards</span>}
                     </div>

@@ -270,6 +270,16 @@ function addChoiceTarget(controls, move) {
     controls.choice.targets.push({ playerId, move });
 }
 
+/**
+ * A legal move's command as the server takes it over the wire. legalMoves commands are complete,
+ * playerId included (core-contract.md), but the protocol refuses a command that carries one (the
+ * server sets it from the seat), so it is left out.
+ */
+export function wireCommand(command) {
+    const { playerId, ...fields } = command;
+    return fields;
+}
+
 // What each choice does to the player picked, for the prompt under the chooser's thumb.
 const CHOICE_EFFECTS = {
     lockIn: 'banks their points and stops for the round',
