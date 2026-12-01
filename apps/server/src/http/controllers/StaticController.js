@@ -26,8 +26,10 @@ export class StaticController extends Controller {
         }
 
         router.use(express.static(this.#staticDir, { index: 'index.html' }));
+        // `root` keeps the dot-file check to the file's own name, so a STATIC_DIR inside a
+        // dot-folder (e.g. a .claude worktree, or a user's dotted install path) still works.
         router.get('/{*path}', (req, res) => {
-            res.sendFile(indexFile);
+            res.sendFile('index.html', { root: this.#staticDir });
         });
     }
 }
