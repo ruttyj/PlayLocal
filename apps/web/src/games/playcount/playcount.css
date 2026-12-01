@@ -182,9 +182,8 @@
 }
 
 /* A card that can go onto a build pile, before anything is selected. */
-.pc-playable {
-    border-radius: calc(var(--w, 64px) * 0.1);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--acc) 65%, transparent), 0 0 14px color-mix(in srgb, var(--acc) 35%, transparent);
+.pk-card.pc-playable {
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--acc) 70%, transparent), 0 0 14px color-mix(in srgb, var(--acc) 40%, transparent), 0 3px 10px rgba(0, 0, 0, 0.45);
 }
 
 /* --- Turn bar ----------------------------------------------------------------------------- */

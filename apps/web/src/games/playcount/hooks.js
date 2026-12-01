@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { playCuesFor } from '@play/ui-kit';
 import { errorMessage } from '@/api/http.js';
+import { PLAYCOUNT_CUES } from './cues.js';
 import { clearedPiles, splitAtClears } from './events.js';
 import { buildableCardIds, movesBySource, nextSelection, targetsFor } from './targeting.js';
 
@@ -83,6 +84,18 @@ function withoutBursts(existing, piles, key) {
         }
     }
     return next;
+}
+
+/** Plays PlayCount's own cue rows (cues.js) for each segment, so a clear sounds as it bursts. */
+export function usePlayCountCues(segmentEvents, mySeat) {
+    useEffect(() => {
+        if (segmentEvents.length === 0) {
+            return;
+        }
+        playCuesFor(segmentEvents, mySeat, PLAYCOUNT_CUES);
+        // Once per segment; the seat doesn't change during a match.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [segmentEvents]);
 }
 
 // --- Cards --------------------------------------------------------------------
