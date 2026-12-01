@@ -399,3 +399,26 @@ export function roundSummaryFrom(events, previousView, cardKeys, targetScore) {
         rows,
     };
 }
+
+/**
+ * The same scoreboard from the view alone (totals and view.lastRound), for when the events that
+ * ended the round aren't at hand (the final table after a refresh). Lines are already cleared,
+ * so rows have no cards and no status.
+ */
+export function standingsFromView(view) {
+    const lastScores = view.lastRound?.scores ?? {};
+    const rows = [];
+    for (const player of view.players) {
+        const score = lastScores[player.playerId] ?? 0;
+        rows.push({ playerId: player.playerId, score, total: player.total, previousTotal: player.total - score, status: null, cards: [] });
+    }
+    rows.sort((a, b) => b.total - a.total || a.playerId - b.playerId);
+
+    return {
+        round: view.lastRound?.number ?? view.round?.number ?? 0,
+        targetScore: view.options?.targetScore,
+        isMatchOver: Boolean(view.winners),
+        winners: view.winners ?? [],
+        rows,
+    };
+}
