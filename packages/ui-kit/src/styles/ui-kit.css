@@ -188,7 +188,8 @@ button.pk-seat { cursor: pointer; }
     color: var(--tx-0);
     outline: none;
 }
-.pk-sheet__handle { flex: none; width: 40px; height: 5px; margin: 0 auto 14px; border-radius: 3px; background: var(--hair-2); touch-action: none; }
+/* The visible bar is 40x5; the padding makes a thumb-sized grab area around it. */
+.pk-sheet__handle { flex: none; box-sizing: content-box; width: 40px; height: 5px; margin: -10px auto 4px; padding: 10px 60px; border-radius: 3px; background: var(--hair-2); background-clip: content-box; touch-action: none; cursor: grab; }
 .pk-sheet__title { margin: 0; font-family: var(--font-display); font-size: 26px; font-weight: 600; line-height: 1.1; }
 .pk-sheet__description { margin: 2px 0 0; font-size: 13px; color: var(--tx-2); }
 .pk-sheet__body { flex: 1; min-height: 0; margin-top: 14px; overflow-y: auto; overscroll-behavior: contain; }

@@ -1,0 +1,136 @@
+// The lobby's decisions as pure functions, so they can be tested without rendering:
+// the big bottom button, the option fields for a game, and the invite link.
+import { MEMBER_ROLE, ROOM_ACTION } from '@play/protocol';
+
+// --- The big button (B2) --------------------------------------------------
+
+/**
+ * What the lobby's bottom button says and does for `me` (a playerId).
+ * `game` is the room's GameSummary (for the player range), or undefined while loading.
+ * Returns { label, action, body?, hint? }; action null means a disabled button.
+ * The host's Start is their ready (B2); everyone else must be ready first, as the server checks.
+ */
+export function lobbyAction(room, me, game) {
+    const members = room.members;
+    const mine = members.find((member) => member.playerId === me);
+    if (!mine) {
+        return { label: 'Joining…', action: null };
+    }
+    if (mine.role !== MEMBER_ROLE.HOST) {
+        return readyToggle(mine);
+    }
+
+    const missing = (game?.minPlayers ?? 1) - members.length;
+    if (missing > 0) {
+        return { label: `Need ${missing} more ${missing === 1 ? 'player' : 'players'}`, action: null, hint: 'Invite friends to fill the seats' };
+    }
+    if (game && members.length > game.maxPlayers) {
+        return { label: `Too many for ${game.name}`, action: null, hint: `${game.name} takes at most ${game.maxPlayers}` };
+    }
+
+    const waitingFor = members.filter((member) => member.role !== MEMBER_ROLE.HOST && !member.ready);
+    if (waitingFor.length > 0) {
+        const others = members.length - 1;
+        return {
+            label: `Waiting for ${waitingFor[0].displayName}`,
+            action: null,
+            hint: `${others - waitingFor.length} of ${others} ready`,
+        };
+    }
+    return { label: 'Start', action: ROOM_ACTION.START };
+}
+
+function readyToggle(mine) {
+    if (mine.ready) {
+        return { label: 'Not ready', action: ROOM_ACTION.READY, body: { ready: false }, hint: 'Waiting for the host to start' };
+    }
+    return { label: 'Ready', action: ROOM_ACTION.READY, body: { ready: true } };
+}
+
+// --- Options (generated from defaultOptions) --------------------------------
+
+/** 'cardsDrawnPerTurn' -> 'Cards drawn per turn' */
+export function humanise(key) {
+    const words = key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase();
+    return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+function kindOf(defaultValue, hint) {
+    if (hint.choices) {
+        return 'choice';
+    }
+    if (typeof defaultValue === 'boolean') {
+        return 'toggle';
+    }
+    if (typeof defaultValue === 'number' || defaultValue === null) {
+        return 'number';
+    }
+    return 'text';
+}
+
+/**
+ * The form fields for a game's options, one per key of its defaultOptions, in that order.
+ * `hints` are the plugin's per-option extras ({ label, min, max, step, choices, nullLabel }).
+ * A null default is a number the game works out itself ("Auto") unless the host sets one.
+ * Field: { key, label, kind: 'number'|'toggle'|'choice'|'text', value, min, max, step,
+ *          choices, nullable, nullLabel, isDefault }
+ */
+export function optionFields(defaultOptions, currentOptions, hints = {}) {
+    const fields = [];
+    for (const [key, defaultValue] of Object.entries(defaultOptions ?? {})) {
+        const hint = hints[key] ?? {};
+        const value = Object.hasOwn(currentOptions ?? {}, key) ? currentOptions[key] : defaultValue;
+        fields.push({
+            key,
+            label: hint.label ?? humanise(key),
+            kind: kindOf(defaultValue, hint),
+            value,
+            min: hint.min ?? 0,
+            max: hint.max ?? 999,
+            step: hint.step ?? 1,
+            choices: hint.choices ?? null,
+            nullable: defaultValue === null,
+            nullLabel: hint.nullLabel ?? 'Auto',
+            isDefault: value === defaultValue,
+        });
+    }
+    return fields;
+}
+
+/** A field's value as a short pill text: 'Auto', 'On', '7'. */
+export function formatOptionValue(field) {
+    if (field.value === null) {
+        return field.nullLabel;
+    }
+    if (field.kind === 'toggle') {
+        return field.value ? 'On' : 'Off';
+    }
+    return String(field.value);
+}
+
+/** The next value for a number stepper, kept inside the field's range. */
+export function stepValue(field, direction) {
+    const start = field.value ?? field.min;
+    const next = start + direction * field.step;
+    return Math.min(field.max, Math.max(field.min, next));
+}
+
+// --- Invite -------------------------------------------------------------------
+
+/**
+ * The link friends open: the server's public URL (the tunnel) when GET /api/config gives one,
+ * else this page's origin. '/r/<code>' is the room route.
+ */
+export function inviteUrl(code, { publicUrl, origin }) {
+    const base = (publicUrl || origin).replace(/\/+$/, '');
+    return `${base}/r/${code}`;
+}
+
+/** "Mia's room", from the host member. */
+export function roomTitle(room) {
+    const host = room.members.find((member) => member.playerId === room.hostPlayerId);
+    if (!host) {
+        return 'Room';
+    }
+    return `${host.displayName}'s room`;
+}

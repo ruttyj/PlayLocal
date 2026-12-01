@@ -2,7 +2,7 @@
 // Dialog for focus trapping, Escape and screen-reader semantics; framer-motion for the slide and
 // drag-down-to-close. Under reduced motion it fades instead of sliding.
 import * as Dialog from '@radix-ui/react-dialog';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useDragControls } from 'framer-motion';
 import { transitions, useIsMotionReduced } from '../motion/presets.js';
 
 // Dragged further than this (px) or flicked faster than this (px/s), the sheet closes.
@@ -37,6 +37,9 @@ function sheetMotion(reduced) {
  */
 export function Sheet({ open, onOpenChange, title, description, dismissible = true, footer, children }) {
     const reduced = useIsMotionReduced();
+    // Dragging starts only from the handle, so the body still scrolls by touch.
+    const dragControls = useDragControls();
+    const canDrag = dismissible && !reduced;
 
     const requestClose = () => {
         if (dismissible) {
@@ -82,12 +85,18 @@ export function Sheet({ open, onOpenChange, title, description, dismissible = tr
                             <motion.div
                                 className="pk-sheet"
                                 {...sheetMotion(reduced)}
-                                drag={dismissible && !reduced ? 'y' : false}
+                                drag={canDrag ? 'y' : false}
+                                dragControls={dragControls}
+                                dragListener={false}
                                 dragConstraints={{ top: 0, bottom: 0 }}
                                 dragElastic={{ top: 0, bottom: 0.6 }}
                                 onDragEnd={handleDragEnd}
                             >
-                                <div className="pk-sheet__handle" aria-hidden="true" />
+                                <div
+                                    className="pk-sheet__handle"
+                                    aria-hidden="true"
+                                    onPointerDown={(event) => canDrag && dragControls.start(event)}
+                                />
                                 <Dialog.Title className="pk-sheet__title">{title}</Dialog.Title>
                                 {description ? (
                                     <Dialog.Description className="pk-sheet__description">{description}</Dialog.Description>

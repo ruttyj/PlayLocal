@@ -1,0 +1,28 @@
+// A yes/no question in a sheet (kick a player, leave the room, end the match).
+import { Sheet } from '@play/ui-kit';
+
+export function ConfirmSheet({ open, onOpenChange, title, description, confirmLabel, onConfirm, isDanger = false, isBusy = false }) {
+    return (
+        <Sheet
+            open={open}
+            onOpenChange={onOpenChange}
+            title={title}
+            description={description}
+            footer={
+                <div className="flex gap-2.5">
+                    <button type="button" className="btn-ghost flex-1" onClick={() => onOpenChange(false)}>
+                        Cancel
+                    </button>
+                    <button
+                        type="button"
+                        className={isDanger ? 'btn flex-1 bg-bad text-[#1a0306]' : 'btn-primary flex-1'}
+                        disabled={isBusy}
+                        onClick={onConfirm}
+                    >
+                        {confirmLabel}
+                    </button>
+                </div>
+            }
+        />
+    );
+}

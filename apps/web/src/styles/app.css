@@ -1,0 +1,113 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* The shell's base: the ink page with its soft top light (A1), safe-area aware, no rubber-band
+   zoom on double tap. */
+@layer base {
+    html,
+    body,
+    #root {
+        min-height: 100%;
+        height: 100%;
+    }
+
+    body {
+        margin: 0;
+        background: radial-gradient(130% 55% at 50% 0%, #1a2440 0%, var(--ink-0) 62%) fixed, var(--ink-0);
+        color: var(--tx-0);
+        font-family: var(--font-ui);
+        line-height: 1.3;
+        -webkit-font-smoothing: antialiased;
+        -webkit-tap-highlight-color: transparent;
+        touch-action: manipulation;
+        overscroll-behavior-y: none;
+    }
+
+    button,
+    input,
+    select,
+    textarea {
+        font: inherit;
+        color: inherit;
+    }
+
+    :focus-visible {
+        outline: 2px solid var(--acc);
+        outline-offset: 2px;
+    }
+}
+
+/* Shell components lifted from the B1–B3 mockups. */
+@layer components {
+    .screen {
+        @apply relative mx-auto flex min-h-[100dvh] w-full max-w-[560px] flex-col gap-3;
+        padding: calc(env(safe-area-inset-top) + 6px) calc(env(safe-area-inset-right) + 14px)
+            calc(env(safe-area-inset-bottom) + 14px) calc(env(safe-area-inset-left) + 14px);
+    }
+
+    .glass {
+        @apply rounded-lg border border-hair;
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.025));
+        backdrop-filter: blur(8px);
+    }
+
+    .btn {
+        @apply inline-flex h-14 flex-none select-none items-center justify-center gap-2 rounded-lg px-5 text-[17px] font-extrabold transition-[transform,opacity,filter] duration-100 active:scale-[0.98] disabled:cursor-default disabled:active:scale-100;
+    }
+
+    .btn-primary {
+        @apply btn bg-acc text-[#0b0d14] shadow-glow disabled:opacity-60 disabled:shadow-none;
+    }
+
+    .btn-ghost {
+        @apply btn border border-hair-2 bg-ink-3 text-base font-bold text-tx-0 disabled:text-tx-1;
+    }
+
+    .btn-sm {
+        @apply h-10 rounded-sm px-3.5 text-sm;
+    }
+
+    .icon-btn {
+        @apply grid h-[38px] w-[38px] flex-none place-items-center rounded-full border border-hair bg-ink-3 text-base text-tx-1 transition-transform active:scale-95;
+    }
+
+    .pill {
+        @apply inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-full border border-hair bg-ink-3 px-2.5 text-xs font-semibold text-tx-1;
+    }
+
+    .pill-acc {
+        @apply pill border-acc/45 bg-acc/[0.18] text-acc;
+    }
+
+    .pill-ok {
+        @apply pill border-ok/40 bg-ok/[0.14] text-ok;
+    }
+
+    button.pill,
+    button.pill-acc {
+        @apply transition-transform active:scale-95;
+    }
+
+    .tiny {
+        @apply text-[10.5px] font-semibold uppercase tracking-[0.08em] text-tx-2;
+    }
+
+    .display {
+        @apply font-display font-semibold tracking-[0.01em];
+    }
+
+    .field {
+        @apply h-[54px] w-full rounded-md border-[1.5px] border-hair-2 bg-ink-1 px-4 text-lg font-semibold text-tx-0 outline-none transition-colors placeholder:text-tx-2 focus:border-acc;
+    }
+
+    .skeleton {
+        @apply animate-pulse rounded-md bg-ink-3/70;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .skeleton {
+            animation: none;
+        }
+    }
+}
