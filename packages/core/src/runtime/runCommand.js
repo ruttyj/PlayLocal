@@ -32,7 +32,13 @@ const findRefusal = (definition, state, command) => {
     return runGuards(action.guards, state, command);
 };
 
-// --- Run --------------------------------------------------------------
+// --- Check and run ----------------------------------------------------
+
+// Whether runCommand would accept the command, without running it: null when it would, else
+// the error it would refuse with. Guards only read the state, so this changes nothing.
+const checkCommand = (definition, state, command) => {
+    return findRefusal(definition, state, command);
+};
 
 // definition: from defineGame. state: the game's live state, changed in place when the
 // command is accepted and left untouched when it is refused.
@@ -52,4 +58,4 @@ const runCommand = (definition, state, command) => {
     return succeed(events.flush());
 };
 
-export { runCommand };
+export { runCommand, checkCommand };

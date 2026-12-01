@@ -4,7 +4,8 @@
 export { defineGame } from './runtime/defineGame.js';
 export { defineActions } from './runtime/defineActions.js';
 export { definePhases } from './runtime/definePhases.js';
-export { runCommand } from './runtime/runCommand.js';
+export { runCommand, checkCommand } from './runtime/runCommand.js';
+export { makeMove } from './runtime/makeMove.js';
 export { default as GameRuntime } from './runtime/GameRuntime.js';
 
 // --- Rules building blocks ----------------------------------------------

@@ -1,5 +1,5 @@
 import { assert } from 'chai';
-import { GameRuntime, CoreErrors, CoreEvent } from '../../src/index.js';
+import { GameRuntime, CoreErrors, CoreEvent, defineGame } from '../../src/index.js';
 import { raceGame } from './raceGame.js';
 
 const startRace = (overrides = {}) => {
@@ -49,6 +49,21 @@ describe('GameRuntime', () => {
 
         it('refuses a seed that isn\'t a string or a number', () => {
             assert.throws(() => startRace({ seed: true }), /seed must be a string/);
+        });
+
+        it('tells validateOptions how many will play', () => {
+            const seen = [];
+            const countingGame = defineGame({
+                ...raceGame,
+                validateOptions: (options, context) => {
+                    seen.push(context);
+                    return null;
+                },
+            });
+
+            GameRuntime.create(countingGame, { players: [1, 2, 3], seed: 'x' });
+
+            assert.deepEqual(seen, [{ playerCount: 3 }]);
         });
 
         it('takes a number seed and saves it as a number', () => {
@@ -105,6 +120,26 @@ describe('GameRuntime', () => {
             assert.deepEqual(runtime.outcome().winners, [1]);
             assert.equal(runtime.dispatch({ type: 'roll', playerId: 2 }).error.code, CoreErrors.GAME_OVER);
             assert.equal(runtime.dispatch({ type: 'fly' }).error.code, CoreErrors.GAME_OVER);
+        });
+    });
+
+    describe('legal moves and check', () => {
+        it('offers the definition\'s moves, and derives legalActions from them by default', () => {
+            const runtime = startRace();
+
+            assert.deepEqual(runtime.legalMoves(1), [{ command: { type: 'roll', playerId: 1 }, targets: [], label: 'Roll' }]);
+            assert.deepEqual(runtime.legalMoves(2), []);
+            assert.deepEqual(runtime.legalActions(1), ['roll']);
+        });
+
+        it('checks a command the way dispatch would, without running it', () => {
+            const runtime = startRace();
+
+            assert.isNull(runtime.check({ type: 'roll', playerId: 1 }));
+            assert.equal(runtime.check({ type: 'roll', playerId: 2 }).code, CoreErrors.NOT_YOUR_TURN);
+            assert.equal(runtime.check(null).code, CoreErrors.BAD_COMMAND);
+            assert.deepEqual(runtime.save().commands, []);
+            assert.equal(runtime.view(1).turn.playerId, 1);
         });
     });
 

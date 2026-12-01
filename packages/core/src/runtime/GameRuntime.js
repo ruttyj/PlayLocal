@@ -1,6 +1,6 @@
 import EventLog from '../rules/EventLog.js';
 import RandomNumberGen from '../utils/RandomNumberGen.js';
-import { runCommand } from './runCommand.js';
+import { runCommand, checkCommand } from './runCommand.js';
 
 // One match of one game (A1, E3): the only way into a game's state. Every player move is a
 // command sent to dispatch. The runtime knows nothing about the game's rules; it drives the
@@ -45,8 +45,8 @@ const checkSeed = (seed) => {
 };
 
 // The default options with the given ones on top. Every option must be one the game declares
-// in defaultOptions; the game then checks the values.
-const resolveOptions = (definition, options) => {
+// in defaultOptions; the game then checks the values, knowing how many will play.
+const resolveOptions = (definition, options, playerCount) => {
     for (const key of Object.keys(options)) {
         if (!Object.hasOwn(definition.defaultOptions, key)) {
             throw new Error(`${definition.name} has no option "${key}"`);
@@ -54,7 +54,7 @@ const resolveOptions = (definition, options) => {
     }
 
     const resolved = { ...structuredClone(definition.defaultOptions), ...structuredClone(options) };
-    const problem = definition.validateOptions(resolved);
+    const problem = definition.validateOptions(resolved, { playerCount });
     if (problem) {
         throw new Error(`Bad options for ${definition.name}: ${problem}`);
     }
@@ -80,7 +80,7 @@ class GameRuntime {
     static create(definition, { players, options = {}, seed } = {}) {
         checkPlayers(definition, players);
         checkSeed(seed);
-        const resolvedOptions = resolveOptions(definition, options);
+        const resolvedOptions = resolveOptions(definition, options, players.length);
 
         const rng = new RandomNumberGen(seed);
         const state = definition.setup({
@@ -135,9 +135,20 @@ class GameRuntime {
         return result;
     }
 
+    // Whether dispatch would accept the command now, without running it: null when it would,
+    // else the error it would refuse with.
+    check(command) {
+        return checkCommand(this._definition, this._state, command);
+    }
+
     // What playerId may see, as plain data safe to send.
     view(playerId) {
         return this._definition.view(this._state, playerId);
+    }
+
+    // Every move playerId may make now (Move in defineGame.js), as plain data safe to send.
+    legalMoves(playerId) {
+        return this._definition.legalMoves(this._state, playerId);
     }
 
     // The command types playerId may send now.
