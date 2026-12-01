@@ -4,12 +4,13 @@ import { RequestKind } from '../state/Request.js';
 import { error } from '@play/core';
 import { openRequest } from '../rules/requests.js';
 import {
+    collectionZoneId,
     collectionSet,
     buildingIdsIn,
     propertyCount,
     namedCollectionIsYours,
 } from '../rules/collections.js';
-import { targetsFitAbility, pickTargets } from './targets.js';
+import { targetsFitAbility, pickTargets, aimOptions } from './targets.js';
 
 // Rent cards: each target owes the rent of one of the author's collections.
 // Extra command fields: collectionId (the collection rent is charged for), targetPlayerId when
@@ -83,6 +84,31 @@ export default {
                 contestable: card.hasTag('contestable'),
             }, events);
         }
+    },
+
+    // Each of the player's collections the card charges for (tapped first), and for a card
+    // aimed at one player, each opponent (tapped next). Rent Hikes are offered as a pick by
+    // legalMoves, through augmentTag.
+    moveOptions(state, playerId, card) {
+        const { sets, target } = card.definition.ability;
+        const options = [];
+        for (const collectionId of state.collections.idsOf(playerId)) {
+            if (!sets.includes(collectionSet(state, collectionId))) {
+                continue;
+            }
+
+            const collectionSpot = { zoneId: collectionZoneId(collectionId) };
+            for (const aim of aimOptions(state, playerId, target)) {
+                // Rent is played on the collection, so a card aimed at everyone needs no
+                // centre area as well.
+                const aimTargets = aim.targets.filter(spot => spot.area !== 'play');
+                options.push({
+                    fields: { collectionId, ...aim.fields },
+                    targets: [collectionSpot, ...aimTargets],
+                });
+            }
+        }
+        return options;
     },
 
     collectionRent,

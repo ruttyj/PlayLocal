@@ -46,10 +46,11 @@ const isBuildPileFull = (state, pileNumber) => {
 
 // --- Playable cards ---------------------------------------------------
 
-// Every zone the player may play from: their hand, their stock pile and their discard piles.
-// Only the top card of the stock and discard piles is playable; every card in the hand is.
-const playableCardIds = (state, playerId) => {
-    const cardIds = [...state.zones.cardsIn(handZoneId(playerId))];
+// Every card the player may play, with the zone it is in: [{ zoneId, cardId }, ...]. That is
+// every card in their hand, then the top card of their stock pile and of each discard pile.
+const playableCards = (state, playerId) => {
+    const handId = handZoneId(playerId);
+    const cards = state.zones.cardsIn(handId).map(cardId => ({ zoneId: handId, cardId }));
 
     const pileZoneIds = [stockZoneId(playerId)];
     for (let pileNumber = 1; pileNumber <= DISCARD_PILE_COUNT; pileNumber += 1) {
@@ -58,24 +59,24 @@ const playableCardIds = (state, playerId) => {
     for (const zoneId of pileZoneIds) {
         const topCardId = state.zones.topCard(zoneId);
         if (topCardId !== null) {
-            cardIds.push(topCardId);
+            cards.push({ zoneId, cardId: topCardId });
         }
     }
-    return cardIds;
+    return cards;
 };
 
 const isPlayableBy = (state, playerId, cardId) => {
-    return playableCardIds(state, playerId).includes(cardId);
+    return playableCards(state, playerId).some(card => card.cardId === cardId);
 };
 
 // Every card the player could play right now, with each build pile it fits:
-// [{ cardId, pileNumber }, ...].
+// [{ zoneId, cardId, pileNumber }, ...], where zoneId is where the card is now.
 const possiblePlays = (state, playerId) => {
     const plays = [];
-    for (const cardId of playableCardIds(state, playerId)) {
+    for (const { zoneId, cardId } of playableCards(state, playerId)) {
         for (let pileNumber = 1; pileNumber <= BUILD_PILE_COUNT; pileNumber += 1) {
             if (cardFits(state, cardId, pileNumber)) {
-                plays.push({ cardId, pileNumber });
+                plays.push({ zoneId, cardId, pileNumber });
             }
         }
     }

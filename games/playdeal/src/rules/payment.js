@@ -75,6 +75,47 @@ const valuesOf = (state, cardIds) => {
     return cardIds.map(cardId => state.cards.get(cardId).value());
 };
 
+// --- Suggesting a payment ---------------------------------------------
+
+// The card ids sorted by value, smallest first. Equal values keep their order.
+const byValueAscending = (state, cardIds) => {
+    return [...cardIds].sort((a, b) => state.cards.get(a).value() - state.cards.get(b).value());
+};
+
+// A payment checkPayment accepts, for the client to pre-select: bank cards before property
+// (property is harder to win back), smallest first until the amount is covered, then any card
+// the rest already cover is dropped, smallest first. Everything when it all falls short.
+// Owing 5 with a bank of [1, 1, 1, 10]: takes 1, 1, 1, 10, then drops the 1s -> [10].
+const suggestPayment = (state, playerId, amount) => {
+    const payable = payableCardIds(state, playerId);
+    const bankIds = payable.filter(cardId => state.zones.whereIs(cardId) === `bank:${playerId}`);
+    const propertyIds = payable.filter(cardId => !bankIds.includes(cardId));
+    const inOrder = [...byValueAscending(state, bankIds), ...byValueAscending(state, propertyIds)];
+
+    const chosen = [];
+    let total = 0;
+    for (const cardId of inOrder) {
+        if (total >= amount) {
+            break;
+        }
+        chosen.push(cardId);
+        total += state.cards.get(cardId).value();
+    }
+
+    return dropSpareCards(state, chosen, amount);
+};
+
+// Drops the smallest card while the others still cover the amount, so no card is spare.
+const dropSpareCards = (state, cardIds, amount) => {
+    const kept = byValueAscending(state, cardIds);
+    let total = sum(valuesOf(state, kept));
+    while (kept.length > 0 && total - state.cards.get(kept[0]).value() >= amount) {
+        total -= state.cards.get(kept[0]).value();
+        kept.shift();
+    }
+    return kept;
+};
+
 // --- Guards -----------------------------------------------------------
 
 // For pay: { cardIds }, a list that may be empty (a player with nothing pays nothing).
@@ -134,6 +175,8 @@ const transferPayment = (state, request, cardIds, events) => {
 
 export {
     checkPayment,
+    payableCardIds,
+    suggestPayment,
     hasPaymentList,
     cardsArePayable,
     paymentCoversDebt,

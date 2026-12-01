@@ -1,8 +1,8 @@
 import { RequestKind } from '../state/Request.js';
 import { openRequest, moveToPending } from '../rules/requests.js';
 import { collectionOfCard, tidyCollection, putInCollection } from '../rules/collections.js';
-import { targetsFitAbility } from './targets.js';
-import { targetCardCanBeTaken, offeredCardCanBeGiven } from './takingGuards.js';
+import { targetsFitAbility, opponentIds } from './targets.js';
+import { targetCardCanBeTaken, offeredCardCanBeGiven, takeableCardSpots } from './takingGuards.js';
 
 // Swap Property (SWAP_PROPERTY): offers one of the author's property cards for one of the
 // target's. Neither card may be part of a complete set. Contestable with "No".
@@ -47,5 +47,27 @@ export default {
 
     agreedEffects: {
         [RequestKind.SWAP_PROPERTY]: swapCards,
+    },
+
+    // Every pairing of an opponent's card that could be taken (tapped first) with one of the
+    // player's own that could be given (tapped next).
+    moveOptions(state, playerId) {
+        const ownSpots = takeableCardSpots(state, playerId);
+        const options = [];
+        for (const opponentId of opponentIds(state, playerId)) {
+            for (const theirSpot of takeableCardSpots(state, opponentId)) {
+                for (const ownSpot of ownSpots) {
+                    options.push({
+                        fields: {
+                            targetPlayerId: opponentId,
+                            targetCardId: theirSpot.cardId,
+                            offeredCardId: ownSpot.cardId,
+                        },
+                        targets: [theirSpot, ownSpot],
+                    });
+                }
+            }
+        }
+        return options;
     },
 };

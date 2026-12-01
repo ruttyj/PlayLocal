@@ -20,7 +20,7 @@ const validDefinition = (overrides = {}) => {
         actions: defineActions([rollAction]),
         phases: definePhases({ phaseOf: () => null, phases: [{ name: 'roll', allowedActions: ['roll'] }] }),
         view: () => ({}),
-        legalActions: () => [],
+        legalMoves: () => [],
         outcome: () => null,
         ...overrides,
     };
@@ -60,6 +60,24 @@ describe('defineGame', () => {
         assert.isNull(game.validateOptions({}));
         const events = [{ type: 'rolled' }];
         assert.equal(game.redactEvents(events, 1), events);
+        assert.deepEqual(game.legalActions({}, 1), []);
+    });
+
+    it('derives legalActions from legalMoves when not given: each type once, in order', () => {
+        const moves = [
+            { command: { type: 'play', playerId: 1, cardId: 4 }, targets: [] },
+            { command: { type: 'end', playerId: 1 }, targets: [] },
+            { command: { type: 'play', playerId: 1, cardId: 5 }, targets: [] },
+        ];
+        const game = defineGame(validDefinition({ legalMoves: () => moves }));
+
+        assert.deepEqual(game.legalActions({}, 1), ['play', 'end']);
+    });
+
+    it('keeps a legalActions the game gives', () => {
+        const game = defineGame(validDefinition({ legalActions: () => ['roll'] }));
+
+        assert.deepEqual(game.legalActions({}, 1), ['roll']);
     });
 
     it('refuses unknown fields, so a misspelt one fails loudly', () => {
@@ -80,6 +98,8 @@ describe('defineGame', () => {
 
     it('refuses missing or malformed functions and options', () => {
         assert.throws(() => defineGame(validDefinition({ outcome: undefined })), /needs a outcome function/);
+        assert.throws(() => defineGame(validDefinition({ legalMoves: undefined })), /needs a legalMoves function/);
+        assert.throws(() => defineGame(validDefinition({ legalActions: [] })), /legalActions must be a function/);
         assert.throws(() => defineGame(validDefinition({ redactEvents: 'all' })), /redactEvents must be a function/);
         assert.throws(() => defineGame(validDefinition({ defaultOptions: [] })), /defaultOptions object/);
     });

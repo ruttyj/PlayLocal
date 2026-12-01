@@ -1,4 +1,4 @@
-import { defineGame, defineActions, definePhases, error, CoreErrors } from '../../src/index.js';
+import { defineGame, defineActions, definePhases, makeMove, error, CoreErrors } from '../../src/index.js';
 
 // A tiny dice race used to test the runtime: on your turn you roll (1-6, from the seeded RNG)
 // and add it to your total; the first to reach the target wins. A turn is roll -> done, and
@@ -84,11 +84,12 @@ const raceGame = defineGame({
     view: (state, playerId) => {
         return { viewerId: playerId, totals: { ...state.totals }, turn: { ...state.turn } };
     },
-    legalActions: (state, playerId) => {
+    // Only a roll, on your own turn. legalActions is left to its default (the moves' types).
+    legalMoves: (state, playerId) => {
         if (state.winnerId !== null || state.turn.playerId !== playerId) {
             return [];
         }
-        return phases.allowedActions(state);
+        return [makeMove({ command: { type: 'roll', playerId }, label: 'Roll' })];
     },
     outcome: (state) => {
         if (state.winnerId === null) {

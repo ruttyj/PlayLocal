@@ -14,6 +14,9 @@ import stealCollectionAbility from './stealCollection.js';
 //   augmentTag      optional: the tag of cards that may be played with it in augmentCardIds
 //   agreedEffects   optional: { [requestKind]: (state, request, events) }, run when the target
 //                   gives in to a request of that kind (not payments: pay settles those)
+//   moveOptions     (state, playerId, card) -> [{ fields, targets }]: every way the card can be
+//                   played now, as the ability's extra command fields and the spots the player
+//                   taps for them, in order (rules/legalMoves.js builds the moves from these)
 const ABILITIES = [
     drawCardsAbility,
     collectValueAbility,

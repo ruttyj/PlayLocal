@@ -126,6 +126,7 @@ describe('PlayFlip views', () => {
                 cardId,
                 requestId: chooserView.choice.requestId,
                 options: [1, 2, 3],
+                allowedResponses: ['chooseTarget'],
             });
             assert.isNumber(chooserView.choice.requestId);
             assert.deepEqual(otherView.choice, { kind: ChoiceKind.TRIPLE_DRAW, chooserId: 1, cardId });

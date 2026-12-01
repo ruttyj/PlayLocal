@@ -99,4 +99,4 @@ const legalActions = (state, playerId) => {
     return turnActionsFor(state, playerId);
 };
 
-export { legalActions };
+export { legalActions, answersTo };

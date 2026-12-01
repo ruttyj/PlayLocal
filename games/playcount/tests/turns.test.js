@@ -1,11 +1,13 @@
 import { assert } from 'chai';
 import { CoreEvent } from '@play/core';
+import { playRandomMoves } from '@play/core/testing';
 import { playCount, PlayCountErrors } from '../src/index.js';
 import {
     startPlayCount,
     moveCardForTests,
     emptyZoneForTests,
     setHandForTests,
+    buildPileForTests,
     playCard,
     discard,
     endTurn,
@@ -128,6 +130,61 @@ describe('PlayCount: turns', () => {
             expectOk(endTurn(runtime, 1));
 
             assert.deepEqual(runtime.view(1).turn, { playerId: 2, phase: 'play' });
+        });
+    });
+
+    describe('legal moves', () => {
+        it('offers each playable card onto each build pile it fits, from wherever it is', () => {
+            const runtime = startPlayCount();
+            moveCardForTests(runtime, 'NUMBER_9', 'deck', 'stock:1');
+            setHandForTests(runtime, 1, ['NUMBER_5']);
+            buildPileForTests(runtime, 3, 4);
+            const one = moveCardForTests(runtime, 'NUMBER_1', 'deck', 'discard:1:2');
+            const five = runtime.view(1).zones['hand:1'].cards[0].id;
+
+            const plays = runtime.legalMoves(1).filter(move => move.command.type === 'playCard');
+
+            assert.deepEqual(plays.map(move => [move.source, move.targets]), [
+                [{ zoneId: 'hand:1', cardId: five }, [{ zoneId: 'build:3' }]],
+                [{ zoneId: 'discard:1:2', cardId: one }, [{ zoneId: 'build:1' }]],
+                [{ zoneId: 'discard:1:2', cardId: one }, [{ zoneId: 'build:2' }]],
+                [{ zoneId: 'discard:1:2', cardId: one }, [{ zoneId: 'build:4' }]],
+            ]);
+            assert.deepEqual(plays[0].command, { type: 'playCard', playerId: 1, cardId: five, buildPile: 3 });
+        });
+
+        it('offers each hand card onto each of the player\'s discard piles', () => {
+            const runtime = startPlayCount();
+            moveCardForTests(runtime, 'NUMBER_9', 'deck', 'stock:1');
+            const [five] = setHandForTests(runtime, 1, ['NUMBER_5']);
+
+            const discards = runtime.legalMoves(1).filter(move => move.command.type === 'discard');
+
+            assert.lengthOf(discards, 4);
+            assert.deepEqual(discards[1], {
+                command: { type: 'discard', playerId: 1, cardId: five, discardPile: 2 },
+                label: 'Discard',
+                source: { zoneId: 'hand:1', cardId: five },
+                targets: [{ zoneId: 'discard:1:2' }],
+            });
+        });
+
+        it('offers endTurn instead of discards with an empty hand, and nothing to the others', () => {
+            const runtime = startPlayCount();
+            moveCardForTests(runtime, 'NUMBER_9', 'deck', 'stock:1');
+            emptyZoneForTests(runtime, 'hand:1', 'deck');
+
+            assert.deepEqual(runtime.legalMoves(1), [
+                { command: { type: 'endTurn', playerId: 1 }, label: 'End turn', targets: [] },
+            ]);
+            assert.deepEqual(runtime.legalMoves(2), []);
+        });
+
+        it('every move offered in seeded matches dispatches', () => {
+            for (const seed of ['a', 'b', 'c']) {
+                const match = { players: [1, 2, 3], seed, options: { stockSize: 5 } };
+                playRandomMoves(playCount, match, { maxCommands: 250, replayEvery: 50 });
+            }
         });
     });
 

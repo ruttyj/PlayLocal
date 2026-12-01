@@ -7,6 +7,7 @@ import {
     CardStore,
     ZoneStore,
     EventLog,
+    makeMove,
 } from '@play/core';
 import { TOP_NUMBER, CARD_DEFINITIONS, DECK_LIST, createCard, zoneLayout } from './table.js';
 
@@ -219,11 +220,48 @@ const view = (state, viewerId) => {
     };
 };
 
-const legalActions = (state, playerId) => {
-    if (state.turn.playerId !== playerId) {
+// --- Legal moves ------------------------------------------------------
+
+// The cards the player may play from, each with the zone it is in: their hand, and the top of
+// their stock pile.
+const playableCards = (state, playerId) => {
+    const handZoneId = `hand:${playerId}`;
+    const cards = state.zones.cardsIn(handZoneId).map(cardId => ({ zoneId: handZoneId, cardId }));
+
+    const stockZoneId = `stock:${playerId}`;
+    const stockTop = state.zones.topCard(stockZoneId);
+    if (stockTop !== null) {
+        cards.push({ zoneId: stockZoneId, cardId: stockTop });
+    }
+    return cards;
+};
+
+const fitsBuild = (state, cardId) => {
+    const card = state.cards.get(cardId);
+    return card.hasTag('wild') || card.definition.number === neededNumber(state);
+};
+
+// Each card that fits the build pile (select it, then tap the pile), then ending the turn.
+// legalActions is left to its default: the types of these moves.
+const legalMoves = (state, playerId) => {
+    const isPlayersTurn = state.winnerId === null && state.turn.playerId === playerId;
+    if (!isPlayersTurn) {
         return [];
     }
-    return phases.allowedActions(state);
+
+    const moves = [];
+    for (const source of playableCards(state, playerId)) {
+        if (fitsBuild(state, source.cardId)) {
+            moves.push(makeMove({
+                command: { type: 'play', playerId, cardId: source.cardId },
+                label: 'Play',
+                source,
+                targets: [{ zoneId: 'build' }],
+            }));
+        }
+    }
+    moves.push(makeMove({ command: { type: 'endTurn', playerId }, label: 'End turn' }));
+    return moves;
 };
 
 const outcome = (state) => {
@@ -254,7 +292,7 @@ const climb = defineGame({
     actions: defineActions([playAction, endTurnAction]),
     phases,
     view,
-    legalActions,
+    legalMoves,
     outcome,
     redactEvents: zoneLayout.redactEvents,
 });

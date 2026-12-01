@@ -23,19 +23,42 @@ import { PhaseMachine } from './definePhases.js';
 // @property {number} minPlayers
 // @property {number} maxPlayers
 // @property {Object} defaultOptions      every option the game takes, with its default value
-// @property {function(Object): (string|null)} validateOptions   a problem with the merged options, or null
+// @property {function(Object, {playerCount?: number}): (string|null)} validateOptions
+//           a problem with the merged options, or null. playerCount is missing when the host
+//           checks options before the players are known (in a lobby), so check it only when given.
 // @property {function({players: PlayerId[], options: Object, rng: RandomNumberGen}): Object} setup
 //           builds the starting state; all randomness must come from rng (keep it in the state)
 // @property {ActionRegistry} actions     from defineActions
 // @property {PhaseMachine} phases        from definePhases
 // @property {function(Object, PlayerId): Object} view           what one player may see, as plain data
-// @property {function(Object, PlayerId): string[]} legalActions command types the player may send now
+// @property {function(Object, PlayerId): Move[]} legalMoves     every move the player may make now
+// @property {function(Object, PlayerId): string[]} legalActions command types the player may send
+//           now; defaults to the types of legalMoves, in order, each once
 // @property {function(Object): (Outcome|null)} outcome          null until the game is over
 // @property {function(GameEvent[], PlayerId): GameEvent[]} redactEvents
 //           the events of one dispatch as one player may see them; defaults to all of them
+//
+// A Move is one thing a player may do now: a command dispatch accepts as it stands, plus the
+// hints a client needs for "select a card, then tap where it goes" (UI decision G1).
+// docs/plans/platform/core-contract.md, "Legal moves", explains each field.
+//
+// @typedef {Object} Move
+// @property {Command} command        complete, with playerId: dispatch accepts it as it stands
+// @property {string} [label]         a short verb for a button or chip, e.g. 'Bank'
+// @property {MoveSpot} [source]      what the player selects first, usually a card
+// @property {MoveSpot[]} targets     what they tap after it, in order; [] when nothing
+// @property {number} [requestId]     the open request (response window) the move answers
+// @property {Pick[]} [picks]         fields of command the player may fill in differently
+//
+// @typedef {Object} MoveSpot  a place on the table, with whichever of these apply: zoneId,
+//                             cardId, playerId, area (a client-drawn place that is no zone,
+//                             such as 'play' or 'newCollection')
+//
+// @typedef {Object} Pick      { field, kind: 'cards', options: cardId[], min, max, ...rules }:
+//                             command[field] may be any min..max of options that meets the rules
 
-const REQUIRED_FUNCTIONS = ['setup', 'view', 'legalActions', 'outcome'];
-const OPTIONAL_FUNCTIONS = ['validateOptions', 'redactEvents'];
+const REQUIRED_FUNCTIONS = ['setup', 'view', 'legalMoves', 'outcome'];
+const OPTIONAL_FUNCTIONS = ['validateOptions', 'legalActions', 'redactEvents'];
 const KNOWN_FIELDS = [
     'id', 'name', 'version', 'minPlayers', 'maxPlayers', 'defaultOptions', 'actions', 'phases',
     ...REQUIRED_FUNCTIONS,
@@ -50,6 +73,20 @@ const acceptAnyOptions = () => {
 
 const showEveryEvent = (events) => {
     return events;
+};
+
+// The default legalActions, for a game whose legalMoves says it all: the command types of the
+// moves, in the order they first appear.
+const typesOfLegalMoves = (legalMoves) => {
+    return (state, playerId) => {
+        const types = [];
+        for (const move of legalMoves(state, playerId)) {
+            if (!types.includes(move.command.type)) {
+                types.push(move.command.type);
+            }
+        }
+        return types;
+    };
 };
 
 // --- Checks -----------------------------------------------------------
@@ -145,6 +182,7 @@ const defineGame = (definition) => {
         ...definition,
         defaultOptions: Object.freeze(structuredClone(definition.defaultOptions)),
         validateOptions: definition.validateOptions || acceptAnyOptions,
+        legalActions: definition.legalActions || typesOfLegalMoves(definition.legalMoves),
         redactEvents: definition.redactEvents || showEveryEvent,
     });
 };
