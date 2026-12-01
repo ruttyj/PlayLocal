@@ -169,12 +169,16 @@ describe('legal moves in the view', () => {
         return fixture.repositories.matches.findActiveForRoom(room.id).id;
     };
 
-    it('is left out when the game has no legalMoves', () => {
+    it('lists the moves the game offers that seat', () => {
         const matchId = startClimb([climb]);
-        assert.equal('legalMoves' in viewOf(matchId, 1), false);
+        const moves = viewOf(matchId, 1).legalMoves;
+        assert.ok(Array.isArray(moves));
+        for (const move of moves) {
+            assert.equal(typeof move.command.type, 'string');
+        }
     });
 
-    it('is the definition\'s legalMoves for the seat when the game has one', () => {
+    it('is the definition\'s legalMoves for the seat', () => {
         const matchId = startClimb([climbWithMoves]);
         assert.deepEqual(viewOf(matchId, 2).legalMoves, [{ command: { type: 'example' }, seenBy: 2 }]);
     });

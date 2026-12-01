@@ -5,9 +5,11 @@ import { isPlainObject } from '@play/protocol';
 
 /**
  * The game's defaultOptions with `overrides` on top, or a problem as a sentence.
+ * `context.playerCount` is passed on to the game when known (at match start), so it can check
+ * options that depend on how many play, such as a stock size the deck can't deal to everyone.
  * Returns { ok: true, options } or { ok: false, message }.
  */
-export function resolveGameOptions(definition, overrides = {}) {
+export function resolveGameOptions(definition, overrides = {}, context = {}) {
     if (!isPlainObject(overrides)) {
         return { ok: false, message: 'Options are an object' };
     }
@@ -18,7 +20,7 @@ export function resolveGameOptions(definition, overrides = {}) {
     }
 
     const options = { ...structuredClone(definition.defaultOptions), ...structuredClone(overrides) };
-    const problem = definition.validateOptions(options);
+    const problem = definition.validateOptions(options, context);
     if (problem) {
         return { ok: false, message: problem };
     }

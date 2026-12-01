@@ -119,10 +119,13 @@ Server -> client (`SERVER_MESSAGE`):
 - `RoomView { id, code, status, gameId, options, hostPlayerId, version, members, match }`;
   `MemberView { playerId, displayName, seat, role, ready, online }`;
   `MatchSummary { id, gameId, status, seats, outcome }`.
-- `MatchUpdate { matchId, gameId, seat, events, view, legalActions, legalMoves?, outcome,
+- `MatchUpdate { matchId, gameId, seat, events, view, legalActions, legalMoves, outcome,
   commandCount }`. `view` is the game's own per-seat view; `legalActions` lists command types
-  you may send now. `legalMoves` (one entry per possible move) appears once the game's definition
-  provides it; treat it as optional.
+  you may send now. `legalMoves` lists every complete move this seat may send now:
+  `{ command, label?, source?, targets: [], requestId?, picks? }`, where `source`/`targets` name
+  places by `zoneId`, `cardId`, `playerId` or `area`, and `picks` (`{ field, kind: 'cards',
+  options, min, max, minValue? }`) describes cards the player still chooses; `command` already
+  holds a suggested choice. See core-contract.md for details.
 - `GameSummary { id, name, version, minPlayers, maxPlayers, defaultOptions }`.
 
 ## Launcher-only (not for the web client)

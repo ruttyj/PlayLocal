@@ -17,19 +17,9 @@ import { newId, newSeed as randomSeed } from '../lib/random.js';
 // the commands after it, then replays from the seed. That is still a full replay: true state
 // snapshots need core to grow serialise/restore.
 
-/**
- * The seat's legal moves, or undefined when the game doesn't provide legalMoves (an optional
- * part of GameDefinition, being added to core and the games). Prefers the runtime's own method
- * once core has one; until then it calls the definition with the runtime's state.
- */
+/** The complete commands this seat may send now, annotated for the client (core's legalMoves). */
 function legalMovesFor(live, seat) {
-    if (typeof live.runtime.legalMoves === 'function') {
-        return live.runtime.legalMoves(seat);
-    }
-    if (typeof live.definition.legalMoves === 'function') {
-        return live.definition.legalMoves(live.runtime._state, seat);
-    }
-    return undefined;
+    return live.runtime.legalMoves(seat);
 }
 
 export class MatchService {
@@ -61,7 +51,8 @@ export class MatchService {
      */
     start(work) {
         const definition = this.#definitionFor(work.room.gameId);
-        const resolved = resolveGameOptions(definition, work.room.options);
+        const playerCount = work.listMembers().length;
+        const resolved = resolveGameOptions(definition, work.room.options, { playerCount });
         if (!resolved.ok) {
             throw new ActionError(409, ERROR_CODE.BAD_OPTIONS, resolved.message);
         }
@@ -222,10 +213,7 @@ export class MatchService {
             commandCount: live.commandCount,
         };
 
-        const legalMoves = legalMovesFor(live, seat);
-        if (legalMoves !== undefined) {
-            update.legalMoves = legalMoves;
-        }
+        update.legalMoves = legalMovesFor(live, seat);
         return update;
     }
 
