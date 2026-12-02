@@ -31,7 +31,7 @@ const checkPlayers = (definition, players) => {
     }
 };
 
-// The seed must be a string or a finite number: the RNG hashes its text.
+// The seed must be a string or a finite number: the RNG is keyed by its text.
 const checkSeed = (seed) => {
     if (seed === undefined) {
         return;
