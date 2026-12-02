@@ -1,7 +1,7 @@
 // A stand-in table for any game until its real one is built (Phase 3C–3E): the players with the
 // turn marked, the moves this seat may make as buttons, a JSON composer for commands that need
 // fields, the last events and the raw view. Crude, but a whole match can be played with it.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Seat, Sheet, ZoneTransitionProvider, useZoneTransitions } from '@play/ui-kit';
 import { errorMessage } from '@/api/http.js';
@@ -196,8 +196,18 @@ function TableBody({ match, players, sendCommand, readOnly }) {
     );
 }
 
-/** The plugin Table contract: { match, room, players, me, sendCommand, readOnly }. */
+/**
+ * The plugin Table contract: { match, room, players, me, sendCommand, readOnly, onPlayedThrough }.
+ * Nothing is played back over time here, so every update counts as played at once.
+ */
 export function PlaceholderTable(props) {
+    const { match, onPlayedThrough } = props;
+    useEffect(() => {
+        if (match) {
+            onPlayedThrough?.(match.commandCount);
+        }
+    }, [match, onPlayedThrough]);
+
     return (
         <ZoneTransitionProvider>
             <TableBody {...props} />

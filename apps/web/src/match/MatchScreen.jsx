@@ -64,8 +64,11 @@ export function GameTable({ plugin, ...tableProps }) {
     );
 }
 
-/** props: room, match (this seat's MatchUpdate, or null while it arrives), me, onLeave() */
-export function MatchScreen({ room, match, me, onLeave }) {
+/**
+ * props: room, match (this seat's MatchUpdate, or null while it arrives), me, onLeave(),
+ * onPlayedThrough(commandCount) for the table to say how far it has played (useFinalMoment)
+ */
+export function MatchScreen({ room, match, me, onLeave, onPlayedThrough }) {
     const [sheet, setSheet] = useState(null);
     const plugin = useGamePlugin(room.gameId);
     const { run, sendCommand } = useRoomActions(room.id);
@@ -96,7 +99,7 @@ export function MatchScreen({ room, match, me, onLeave }) {
                         <MenuIcon />
                     </button>
                 </TopBar>
-                <GameTable plugin={plugin} match={match} room={room} players={players} me={me} sendCommand={sendCommand} readOnly={false} />
+                <GameTable plugin={plugin} match={match} room={room} players={players} me={me} sendCommand={sendCommand} readOnly={false} onPlayedThrough={onPlayedThrough} />
             </main>
 
             <MatchMenu
