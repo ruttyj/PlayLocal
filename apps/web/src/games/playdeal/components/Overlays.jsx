@@ -1,11 +1,9 @@
 // Banners and the big-moment overlay.
 //   RequestBanner   open requests as one line each for everyone, with "Answer" for the viewer
 //                   when their request sheet is closed
-//   MomentOverlay   F1 option C for big moments (a win, a Hostile Takeover, a completed set) and
+//   PlayDealMoment  F1 option C for big moments (a win, a Hostile Takeover, a completed set) and
 //                   a quick physical stamp for a Nope; it never takes taps
-import { useEffect } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
-import { transitions, useIsMotionReduced } from '@play/ui-kit';
+import { FullScreenMoment } from '@play/ui-kit';
 import { openRequests, requestsToPlace } from '../model/table.js';
 import { placingBannerLine, requestBannerLine } from '../model/words.js';
 import { useTable } from './TableContext.js';
@@ -46,60 +44,21 @@ export function RequestBanner({ onAnswer, isSheetOpen }) {
     );
 }
 
-// How long each kind of moment stays up, in ms.
-const MOMENT_MS = { win: 2600, takeover: 2000, set: 1700, nope: 1000 };
+// The Nope's stamp red.
+const NOPE_TONE = '#e0424f';
 
-function momentMotion(kind, reduced) {
-    if (reduced) {
-        return { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 }, transition: transitions.fade };
-    }
-    if (kind === 'nope') {
-        return {
-            initial: { opacity: 0, scale: 2.2, rotate: -14 },
-            animate: { opacity: 1, scale: 1, rotate: -8 },
-            exit: { opacity: 0, scale: 0.9 },
-            transition: transitions.physical,
-        };
-    }
-    return {
-        initial: { opacity: 0, scale: 0.6, y: 30 },
-        animate: { opacity: 1, scale: 1, y: 0 },
-        exit: { opacity: 0, scale: 1.08 },
-        transition: transitions.cinematic,
-    };
-}
-
-/** props: moment ({ id, kind, title, detail, tone } or null), onDone() */
-export function MomentOverlay({ moment, onDone }) {
-    const reduced = useIsMotionReduced();
-
-    useEffect(() => {
-        if (!moment) {
-            return undefined;
+/**
+ * A big moment (useTableStory) as ui-kit's FullScreenMoment: a framed panel for a win (with a
+ * burst), a Hostile Takeover or a completed set, and a quick stamp for a Nope. Never takes taps.
+ * props: moment ({ key, kind, title, detail, tone }) or null
+ */
+export function PlayDealMoment({ moment }) {
+    let look = null;
+    if (moment) {
+        look = { key: moment.key, title: moment.title, detail: moment.detail, tone: moment.tone, look: 'panel', celebrate: moment.kind === 'win' };
+        if (moment.kind === 'nope') {
+            look = { ...look, look: 'stamp', tone: NOPE_TONE };
         }
-        const timer = setTimeout(onDone, MOMENT_MS[moment.kind] ?? 1500);
-        return () => clearTimeout(timer);
-    }, [moment, onDone]);
-
-    return (
-        <AnimatePresence>
-            {moment && (
-                <motion.div
-                    key={moment.id}
-                    className="pd-moment"
-                    data-kind={moment.kind}
-                    aria-live="assertive"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    transition={transitions.fade}
-                >
-                    <motion.div className="pd-moment__card" style={{ '--moment': moment.tone ?? 'var(--acc)' }} {...momentMotion(moment.kind, reduced)}>
-                        <div className="pd-moment__title">{moment.title}</div>
-                        {moment.detail && <div className="pd-moment__detail">{moment.detail}</div>}
-                    </motion.div>
-                </motion.div>
-            )}
-        </AnimatePresence>
-    );
+    }
+    return <FullScreenMoment moment={look} />;
 }

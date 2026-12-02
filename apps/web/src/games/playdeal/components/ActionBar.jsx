@@ -4,7 +4,7 @@
 //              (flip a wild, say Nope) or for several moves ending on the same place
 //   turn       whose turn it is, plays left, and the turn's buttons (Draw, Discard, End turn)
 import { motion } from 'framer-motion';
-import { Avatar, TurnTimerRing, useMotionPreset } from '@play/ui-kit';
+import { Avatar, useMotionPreset } from '@play/ui-kit';
 import { cardName } from '../model/cards.js';
 import { confirmVerb, describeMove, hintFor } from '../model/words.js';
 import { useTable } from './TableContext.js';
@@ -108,11 +108,7 @@ function TurnBar({ turn, turnPlayer, buttons }) {
     const isMine = turn?.playerId === ctx.viewerId;
     return (
         <div className="pd-bar pd-bar--turn" data-mine={isMine ? '' : undefined}>
-            {turnPlayer && (
-                <TurnTimerRing progress={1}>
-                    <Avatar name={turnPlayer.name} color={turnPlayer.color} size="sm" />
-                </TurnTimerRing>
-            )}
+            {turnPlayer && <Avatar name={turnPlayer.name} color={turnPlayer.color} size="sm" />}
             <p className="pd-bar__text pd-bar__turn" aria-live="polite">
                 {turnText(ctx, turn)}
             </p>

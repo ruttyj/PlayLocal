@@ -80,7 +80,7 @@ export function buildMatch(layout = {}) {
 }
 
 /** The MatchUpdate this seat would get now, with the events of the last command. */
-export function matchUpdate(runtime, seat, events = []) {
+export function matchUpdate(runtime, seat, events = [], commandCount = 0) {
     return {
         matchId: 'm1',
         gameId: 'playdeal',
@@ -90,7 +90,7 @@ export function matchUpdate(runtime, seat, events = []) {
         legalActions: runtime.legalActions(seat),
         legalMoves: runtime.legalMoves(seat),
         outcome: runtime.outcome(),
-        commandCount: 0,
+        commandCount,
     };
 }
 

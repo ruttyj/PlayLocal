@@ -7,17 +7,6 @@
 
 /* --- Card touches on the A3 frame ---------------------------------------------------------- */
 
-/* A tappable card is a <button>, and browsers centre a button's content vertically, which
-   pushes the band down from the top edge (so a cascade showed blank card tops). Lay the face
-   out from the top as the non-button card does. (A ui-kit fix to promote.) */
-.pd-table button.pk-card,
-.pd-choice button.pk-card {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    justify-content: flex-start;
-}
-
 /* Two-district cards (wilds, rent): the band is split between both district colours. */
 .pd-card--split .pk-card__band {
     background: linear-gradient(105deg, var(--set) 0 52%, var(--set2, var(--set)) 52% 100%);
@@ -499,11 +488,8 @@
     color: var(--acc);
 }
 .pd-play__cards {
-    display: flex;
-    align-items: center;
-}
-.pd-play__more {
-    margin-right: 6px;
+    max-width: 100%;
+    padding: 0 6px;
 }
 
 .pd-lastline {
@@ -688,48 +674,6 @@
     align-self: center;
     color: var(--tx-2);
     font-size: 13px;
-}
-
-/* --- Big moments ---------------------------------------------------------------------------- */
-
-.pd-moment {
-    position: fixed;
-    inset: 0;
-    z-index: 60;
-    display: grid;
-    place-items: center;
-    pointer-events: none;
-    background: radial-gradient(60% 40% at 50% 50%, rgba(7, 10, 18, 0.7), transparent 75%);
-}
-.pd-moment[data-kind='nope'] {
-    background: none;
-}
-.pd-moment__card {
-    padding: 18px 28px;
-    border: 2px solid var(--moment);
-    border-radius: 20px;
-    background: linear-gradient(160deg, color-mix(in srgb, var(--moment) 45%, #0c1222), #0c1222 70%);
-    box-shadow: 0 0 60px color-mix(in srgb, var(--moment) 55%, transparent), 0 20px 50px rgba(0, 0, 0, 0.6);
-    text-align: center;
-}
-.pd-moment[data-kind='nope'] .pd-moment__card {
-    --moment: #e0424f;
-    padding: 8px 22px;
-    border-width: 4px;
-    background: rgba(179, 38, 58, 0.9);
-}
-.pd-moment__title {
-    font-family: var(--font-display);
-    font-size: 40px;
-    font-weight: 700;
-    letter-spacing: 0.02em;
-    text-transform: uppercase;
-}
-.pd-moment__detail {
-    margin-top: 4px;
-    color: var(--tx-1);
-    font-size: 14px;
-    font-weight: 600;
 }
 
 /* --- Motion -------------------------------------------------------------------------------- */

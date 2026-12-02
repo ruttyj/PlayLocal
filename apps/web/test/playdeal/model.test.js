@@ -35,6 +35,16 @@ describe('cards', () => {
         expect(districtSize(view, 'black')).toBe(4);
         expect(cardLook(view, null).face).toBeNull();
     });
+
+    it('names the district a super wild sits in, and "Any district" on its own', () => {
+        const { runtime } = buildMatch({ hands: { 1: ['SUPER_WILD_PROPERTY'] } });
+        const view = runtime.view(1);
+        const [superWild] = view.hand;
+
+        expect(cardLook(view, superWild).face.title).toBe('Any district');
+        expect(cardLook(view, superWild, { collectionSet: 'red' }).face).toMatchObject({ title: 'Old Town', tone: view.propertySets.red.colorCode });
+        expect(cardLook(view, superWild, { collectionSet: 'ambiguous' }).face.title).toBe('Any district');
+    });
 });
 
 describe('targeting', () => {
