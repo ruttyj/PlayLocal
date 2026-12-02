@@ -1,0 +1,56 @@
+// Reading a MatchUpdate's events for PlayCount's motion and cues. Pure, so it is tested
+// without React.
+//
+// The events PlayCount sends: cardMoved { cardId, from, to } (cardId null when this viewer may
+// not see the card), turnStarted { playerId }, buildPileCleared { pileNumber }, gameBlocked {}
+// and core's phaseChanged.
+
+/** A card leaving a build pile for the deck: one of the twelve moves of a pile clearing. */
+export function isClearMove(event) {
+    return event.type === 'cardMoved'
+        && typeof event.from === 'string'
+        && event.from.startsWith('build:')
+        && event.to === 'deck';
+}
+
+/**
+ * The events split so a pile clearing waits for the card that completed it: [before, clear...].
+ * A batch with no clearing comes back as one segment. Each clearing starts a new segment, which
+ * runs on to the next clearing (so the hand refill after it travels with it).
+ *   [play 12 -> build:2, 12x build:2 -> deck, buildPileCleared, draw x2]
+ *   -> [[play], [12x clear, buildPileCleared, draw x2]]
+ */
+export function splitAtClears(events) {
+    const segments = [[]];
+    let previousWasClear = false;
+    for (const event of events ?? []) {
+        const isClear = isClearMove(event);
+        const startsClearing = isClear && !previousWasClear;
+        const current = segments[segments.length - 1];
+        if (startsClearing && current.length > 0) {
+            segments.push([event]);
+        } else {
+            current.push(event);
+        }
+        if (event.type === 'cardMoved') {
+            previousWasClear = isClear;
+        }
+    }
+    return segments;
+}
+
+/** The build pile numbers cleared in these events. */
+export function clearedPiles(events) {
+    const piles = [];
+    for (const event of events ?? []) {
+        if (event.type === 'buildPileCleared') {
+            piles.push(event.pileNumber);
+        }
+    }
+    return piles;
+}
+
+/** Big moments get the cinematic timing (F1): a pile completing 12 and clearing. */
+export function isBigMoment(events) {
+    return clearedPiles(events).length > 0;
+}
