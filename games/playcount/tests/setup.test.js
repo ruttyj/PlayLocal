@@ -76,7 +76,7 @@ describe('PlayCount setup', () => {
         });
 
         it('refuses a stock size that isn\'t a whole number from 1 to 30', () => {
-            for (const stockSize of [0, 31, 2.5, '10', -1]) {
+            for (const stockSize of [0, 31, 2.5, '10', -1, 1e300]) {
                 assert.throws(() => startPlayCount({ options: { stockSize } }), /stockSize/, String(stockSize));
             }
         });

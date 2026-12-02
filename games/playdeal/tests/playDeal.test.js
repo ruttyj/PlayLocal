@@ -52,8 +52,37 @@ describe('playDeal (GameDefinition)', () => {
         it('refuses unknown decks, bad settings and player counts outside 2 to 5', () => {
             assert.throws(() => startMatch({ options: { deck: 'tarot' } }), /deck must be one of/);
             assert.throws(() => startMatch({ options: { actionsPerTurn: 0 } }), /actionsPerTurn/);
+            assert.throws(() => startMatch({ options: { setsToWin: 1.5 } }), /setsToWin/);
             assert.throws(() => startMatch({ players: [1] }), /2 to 5 players/);
             assert.throws(() => startMatch({ players: [1, 2, 3, 4, 5, 6] }), /2 to 5 players/);
+        });
+
+        // A huge number would make the opening deal loop for hours, blocking the whole server.
+        it('refuses every number setting outside its range', () => {
+            const ranges = {
+                startingHandSize: [1, 20],
+                cardsDrawnPerTurn: [1, 10],
+                cardsDrawnWithEmptyHand: [1, 10],
+                actionsPerTurn: [1, 10],
+                maxHandSize: [1, 30],
+                setsToWin: [1, 10],
+            };
+            for (const [key, [min, max]] of Object.entries(ranges)) {
+                assert.isNull(playDeal.validateOptions({ ...playDeal.defaultOptions, [key]: min }), `${key} ${min}`);
+                assert.isNull(playDeal.validateOptions({ ...playDeal.defaultOptions, [key]: max }), `${key} ${max}`);
+                for (const value of [min - 1, max + 1, 1e300, '5', null]) {
+                    const problem = playDeal.validateOptions({ ...playDeal.defaultOptions, [key]: value });
+                    assert.match(problem, new RegExp(`${key} must be a whole number from ${min} to ${max}`), `${key} ${value}`);
+                }
+            }
+        });
+
+        it('stops dealing when the cards run out', () => {
+            const runtime = startMatch({ players: [1, 2, 3, 4, 5], options: { deck: 'cashOnly', startingHandSize: 20 } });
+            const view = runtime.view(1);
+
+            assert.equal(view.deckCount, 0);
+            assert.deepEqual(view.players.map(player => player.handCount), [4, 4, 4, 4, 4]);
         });
 
         it('has no lobby commands: the players are seated by setup', () => {

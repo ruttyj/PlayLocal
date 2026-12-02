@@ -153,6 +153,18 @@ describe('lobby settings', () => {
         assertError(fixture.run(host, 'setOptions', roomId, { options: { stockSize: 0 } }), 400, ERROR_CODE.BAD_OPTIONS);
     });
 
+    // A huge startingHandSize used to make start loop for hours, freezing every room.
+    it('setOptions refuses huge or fractional numbers before the game sees them, and the game refuses big ones', () => {
+        const { roomId, host } = useLobby({ gameId: 'playdeal' });
+
+        for (const startingHandSize of [1e300, 2.5]) {
+            const response = fixture.run(host, 'setOptions', roomId, { options: { startingHandSize } });
+            assert.equal(response.status, 400, JSON.stringify(response.body));
+        }
+        assertError(fixture.run(host, 'setOptions', roomId, { options: { startingHandSize: 21 } }), 400, ERROR_CODE.BAD_OPTIONS);
+        assert.equal(fixture.run(host, 'setOptions', roomId, { options: { startingHandSize: 20 } }).status, 200);
+    });
+
     it('bumps the version only when something changed', () => {
         const { roomId, guests } = useLobby();
         const first = fixture.run(guests[0], 'ready', roomId, { ready: false });

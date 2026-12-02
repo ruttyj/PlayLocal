@@ -58,13 +58,20 @@ const outcome = (state) => {
     return { winners: [...state.winners], scores: { ...state.totals } };
 };
 
+// Each option is a whole number in its range. The upper ends keep a host from making a match
+// that never ends (a target score of 1e300).
+const NUMBER_OPTIONS = {
+    targetScore: { min: 1, max: 1000 },
+    luckySevenBonus: { min: 0, max: 100 },
+};
+
 const validateOptions = (options) => {
-    const { targetScore, luckySevenBonus } = options;
-    if (!Number.isInteger(targetScore) || targetScore < 1) {
-        return 'targetScore must be a whole number of at least 1';
-    }
-    if (!Number.isInteger(luckySevenBonus) || luckySevenBonus < 0) {
-        return 'luckySevenBonus must be a whole number of at least 0';
+    for (const [key, { min, max }] of Object.entries(NUMBER_OPTIONS)) {
+        const value = options[key];
+        const isInRange = Number.isInteger(value) && value >= min && value <= max;
+        if (!isInRange) {
+            return `${key} must be a whole number from ${min} to ${max}`;
+        }
     }
     return null;
 };

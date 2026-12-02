@@ -32,6 +32,9 @@ describe('PlayFlip matches', () => {
             assert.throws(() => startMatch({ options: { targetScore: 0 } }), /targetScore/);
             assert.throws(() => startMatch({ options: { targetScore: 2.5 } }), /targetScore/);
             assert.throws(() => startMatch({ options: { luckySevenBonus: -1 } }), /luckySevenBonus/);
+            assert.throws(() => startMatch({ options: { targetScore: 1e300 } }), /targetScore/);
+            assert.throws(() => startMatch({ options: { targetScore: 1001 } }), /targetScore/);
+            assert.throws(() => startMatch({ options: { luckySevenBonus: 101 } }), /luckySevenBonus/);
             assert.throws(() => startMatch({ options: { winAt: 100 } }), /no option "winAt"/);
         });
     });

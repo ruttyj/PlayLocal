@@ -15,19 +15,20 @@ import { zoneLayout } from './state/zones.js';
 
 // --- Options ----------------------------------------------------------
 
-// The rule settings a host may change, each a whole number of at least 1. minPlayers isn't
-// one of them: a hosted match checks the player count against the definition instead.
-const NUMBER_OPTIONS = [
-    'startingHandSize',
-    'cardsDrawnPerTurn',
-    'cardsDrawnWithEmptyHand',
-    'actionsPerTurn',
-    'maxHandSize',
-    'setsToWin',
-];
+// The rule settings a host may change, each a whole number in its range. The upper ends keep a
+// host from making a match that never ends or a deal that loops for ages (a hand of 1e300).
+// minPlayers isn't one of them: a hosted match checks the player count against the definition.
+const NUMBER_OPTIONS = {
+    startingHandSize: { min: 1, max: 20 },
+    cardsDrawnPerTurn: { min: 1, max: 10 },
+    cardsDrawnWithEmptyHand: { min: 1, max: 10 },
+    actionsPerTurn: { min: 1, max: 10 },
+    maxHandSize: { min: 1, max: 30 },
+    setsToWin: { min: 1, max: 10 },
+};
 
 const defaultOptions = { deck: 'standard' };
-for (const key of NUMBER_OPTIONS) {
+for (const key of Object.keys(NUMBER_OPTIONS)) {
     defaultOptions[key] = DEFAULT_SETTINGS[key];
 }
 
@@ -36,10 +37,11 @@ const validateOptions = (options) => {
     if (!Object.hasOwn(DECKS, options.deck)) {
         return `deck must be one of ${Object.keys(DECKS).join(', ')}`;
     }
-    for (const key of NUMBER_OPTIONS) {
+    for (const [key, { min, max }] of Object.entries(NUMBER_OPTIONS)) {
         const value = options[key];
-        if (!Number.isInteger(value) || value < 1) {
-            return `${key} must be a whole number of at least 1`;
+        const isInRange = Number.isInteger(value) && value >= min && value <= max;
+        if (!isInRange) {
+            return `${key} must be a whole number from ${min} to ${max}`;
         }
     }
     return null;
