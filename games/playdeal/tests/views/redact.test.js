@@ -67,6 +67,30 @@ describe('redactEvents', () => {
         }
     });
 
+    // A card id gives its card away, and even the bare event would say a two-set wild is there.
+    it('keeps a wild flipped in a hand from everyone but its owner', () => {
+        const game = buildTestGame({ hands: { 1: ['WILD_PROPERTY_GREEN_BLUE'] }, drawn: true });
+        const wild = game.findCardForTests('hand:1', 'WILD_PROPERTY_GREEN_BLUE');
+
+        const result = expectOk(game.dispatch({ type: Command.FLIP_WILD, playerId: 1, cardId: wild }));
+
+        const flipped = { type: Event.WILD_FLIPPED, cardId: wild, activeSet: 'green', zoneId: 'hand:1' };
+        assert.deepEqual(redactEvents(result.events, 1), [flipped]);
+        assert.deepEqual(redactEvents(result.events, 2), []);
+        assert.notInclude(JSON.stringify(redactEvents(result.events, 3)), String(wild));
+    });
+
+    it('shows every player a wild flipped in a collection', () => {
+        const game = buildTestGame({ collections: { 1: [['WILD_PROPERTY_GREEN_BLUE']] }, drawn: true });
+        const wild = game.findCardForTests('collection:1', 'WILD_PROPERTY_GREEN_BLUE');
+
+        const result = expectOk(game.dispatch({ type: Command.FLIP_WILD, playerId: 1, cardId: wild }));
+
+        assert.deepEqual(redactEvents(result.events, 2), [
+            { type: Event.WILD_FLIPPED, cardId: wild, activeSet: 'green', zoneId: 'collection:1' },
+        ]);
+    });
+
     it('leaves other events and the original list alone', () => {
         const game = buildTestGame({ deck: { CASH_1: 2 } });
 

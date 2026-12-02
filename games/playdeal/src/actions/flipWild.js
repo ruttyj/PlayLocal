@@ -75,6 +75,11 @@ export default {
     apply(state, command, events) {
         const card = state.cards.get(command.cardId);
         card.activeSet = nextSet(card);
-        events.emit(Event.WILD_FLIPPED, { cardId: card.id, activeSet: card.activeSet });
+        // zoneId lets redaction drop the event for players who can't see a hand being flipped in.
+        events.emit(Event.WILD_FLIPPED, {
+            cardId: card.id,
+            activeSet: card.activeSet,
+            zoneId: state.zones.whereIs(card.id),
+        });
     },
 };

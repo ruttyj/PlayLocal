@@ -209,15 +209,23 @@ class ZoneLayout {
         return { ...event, cardId: null };
     }
 
-    // The events of one dispatch as the viewer may see them: cardMoved events are redacted, the
-    // rest pass through. Returns a new list and leaves the given one alone, so the same events
-    // can be redacted for every player.
+    // Whether an event that happens inside one zone, such as a card in a hand changing, names
+    // that zone (as zoneId) and the viewer can't see it. Such an event isn't sent to them at
+    // all: even a redacted copy would say what kind of card is hidden there.
+    _isInZoneHiddenFrom(event, viewerId) {
+        const namesItsZone = typeof event.zoneId === 'string';
+        return namesItsZone && this.isHiddenFrom(event.zoneId, viewerId);
+    }
+
+    // The events of one dispatch as the viewer may see them: cardMoved events are redacted,
+    // events inside a zone the viewer can't see are dropped, the rest pass through. Returns a new
+    // list and leaves the given one alone, so the same events can be redacted for every player.
     _redactEvents(events, viewerId) {
         const redacted = [];
         for (const event of events) {
             if (event.type === CoreEvent.CARD_MOVED) {
                 redacted.push(this._redactCardMoved(event, viewerId));
-            } else {
+            } else if (!this._isInZoneHiddenFrom(event, viewerId)) {
                 redacted.push(event);
             }
         }
