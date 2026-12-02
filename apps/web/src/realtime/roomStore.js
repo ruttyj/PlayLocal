@@ -7,6 +7,8 @@
 //   wasConnected true once the socket has opened; the reconnect banner only shows after that
 //   rooms        { [roomId]: RoomEntry }
 // RoomEntry: { room, match, epoch, seq, removed, error }
+//   match    null, or this seat's latest MatchUpdate of the room's latest match (room.match.id):
+//            never an update left over from an earlier match
 //   removed  null, or why the socket stopped hearing the room ('removed' message)
 //   error    null, or the ErrorBody of a refused subscribe
 import { createStore } from 'zustand/vanilla';
@@ -26,6 +28,20 @@ function withEntry(state, roomId, changes) {
 
 // --- Message handling (pure: state + message -> changes) --------------------
 
+// Starting a match (or a rematch) sends the room, then the new match's first update, as two
+// messages, and the screen renders in between. So the room drops the previous match's update:
+// otherwise the new match's table would first be drawn from the old one (another game's view,
+// or the old match's final cues played again). The server always sends a match's room before
+// its updates, so an update that arrives is always of the room's latest match.
+function roomChanges(entry, room) {
+    const changes = { room };
+    const isOfAnotherMatch = entry.match !== null && entry.match.matchId !== room.match?.id;
+    if (isOfAnotherMatch) {
+        changes.match = null;
+    }
+    return changes;
+}
+
 /** The state changes for one server message, or null when it changes nothing. */
 export function reduceMessage(state, message) {
     const { roomId } = message;
@@ -36,7 +52,11 @@ export function reduceMessage(state, message) {
             // The snapshot that follows is the truth; the old match must not linger meanwhile.
             return withEntry(state, roomId, { match: null });
         case SERVER_MESSAGE.ROOM:
-            return withEntry(state, roomId, { room: message.room, epoch: message.epoch, seq: message.seq });
+            return withEntry(state, roomId, {
+                ...roomChanges(entryOf(state, roomId), message.room),
+                epoch: message.epoch,
+                seq: message.seq,
+            });
         case SERVER_MESSAGE.MATCH:
             return withEntry(state, roomId, { match: message.match, epoch: message.epoch, seq: message.seq });
         case SERVER_MESSAGE.REMOVED:
@@ -106,7 +126,7 @@ export function createRoomStore({ createClient = (handlers) => new RealtimeClien
             /** Starts hearing a room (opening the socket if needed). `room` seeds the view at once. */
             subscribe(roomId, room) {
                 if (room) {
-                    set((state) => withEntry(state, roomId, { room, removed: null, error: null }));
+                    set((state) => withEntry(state, roomId, { ...roomChanges(entryOf(state, roomId), room), removed: null, error: null }));
                 }
                 subscriptions.add(roomId);
                 ensureClient();

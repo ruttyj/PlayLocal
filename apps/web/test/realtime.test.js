@@ -216,6 +216,19 @@ describe('room store', () => {
         expect(FakeSocket.instances[1].sent[0]).toEqual({ type: 'subscribe', roomId: 'r1', epoch: 'e1', lastSeq: 9 });
     });
 
+    it('drops the last match\'s update when the room moves on to a new match', () => {
+        const entry = { room: { id: 'r1', match: { id: 'm1' } }, match: { matchId: 'm1' }, epoch: 'e1', seq: 3, removed: null, error: null };
+        let state = { rooms: { r1: entry } };
+
+        const sameMatch = reduceMessage(state, { type: 'room', roomId: 'r1', epoch: 'e1', seq: 4, room: { id: 'r1', status: 'finished', match: { id: 'm1' } } });
+        expect(sameMatch.rooms.r1.match).toEqual({ matchId: 'm1' });
+
+        state = { ...state, ...reduceMessage(state, { type: 'room', roomId: 'r1', epoch: 'e1', seq: 5, room: { id: 'r1', status: 'playing', match: { id: 'm2' } } }) };
+        expect(state.rooms.r1.match).toBeNull();
+        state = { ...state, ...reduceMessage(state, { type: 'match', roomId: 'r1', epoch: 'e1', seq: 6, match: { matchId: 'm2' } }) };
+        expect(state.rooms.r1.match).toEqual({ matchId: 'm2' });
+    });
+
     it('clears the match on resync and marks removal', () => {
         let state = { rooms: { r1: { room: { id: 'r1' }, match: { matchId: 'm1' }, epoch: 'e1', seq: 3, removed: null, error: null } } };
         state = { ...state, ...reduceMessage(state, { type: 'resync', roomId: 'r1' }) };

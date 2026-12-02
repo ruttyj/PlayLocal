@@ -5,25 +5,32 @@ import { ROOM_ACTION } from '@play/protocol';
 import { GameTheme, Sheet, playCuesFor } from '@play/ui-kit';
 import { TopBar } from '@/components/TopBar.jsx';
 import { SoundButton } from '@/components/SoundButton.jsx';
+import { ErrorBoundary } from '@/components/ErrorBoundary.jsx';
 import { TableSkeleton } from '@/components/Skeletons.jsx';
 import { MenuIcon } from '@/components/icons.jsx';
 import { useGamePlugin } from '@/games/useGamePlugin.jsx';
 import { useRoomActions } from '@/realtime/useRoomActions.js';
 import { matchPlayers } from './matchPlayers.js';
 
-/** Plays event cues for every new update, and the turn cue when moves become available. */
+/**
+ * Plays event cues for every new update, and the turn cue when moves become available. Whether
+ * the seat had moves is remembered per match, so a new match's first turn always chimes.
+ */
 function useMatchCues(match) {
-    const hadMovesRef = useRef(false);
+    const lastSeenRef = useRef({ matchId: null, hadMoves: false });
     useEffect(() => {
         if (!match) {
             return;
         }
-        const events = [...match.events];
+        const lastSeen = lastSeenRef.current;
+        const hadMoves = lastSeen.matchId === match.matchId && lastSeen.hadMoves;
         const hasMoves = match.legalActions.length > 0;
-        if (hasMoves && !hadMovesRef.current) {
+
+        const events = [...match.events];
+        if (hasMoves && !hadMoves) {
             events.push({ type: 'turnStarted', playerId: match.seat });
         }
-        hadMovesRef.current = hasMoves;
+        lastSeenRef.current = { matchId: match.matchId, hadMoves: hasMoves };
         playCuesFor(events, match.seat);
     }, [match]);
 }
@@ -56,11 +63,15 @@ export function GameTable({ plugin, ...tableProps }) {
     if (!tableProps.match) {
         return <TableSkeleton />;
     }
+    // Keyed by match: a new match gets a fresh table, so nothing a table keeps between updates
+    // (its log, its playback queue, the cards it has seen) carries over from the last one.
     const { Table } = plugin;
     return (
-        <Suspense fallback={<TableSkeleton />}>
-            <Table {...tableProps} />
-        </Suspense>
+        <ErrorBoundary key={tableProps.match.matchId}>
+            <Suspense fallback={<TableSkeleton />}>
+                <Table {...tableProps} />
+            </Suspense>
+        </ErrorBoundary>
     );
 }
 
