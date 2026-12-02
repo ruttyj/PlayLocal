@@ -13,7 +13,7 @@ const PlayFlipEvent = Object.freeze({
     LUCKY_SEVEN: 'luckySeven',                 // { playerId }: seven different numbers
     DISCARD_RESHUFFLED: 'discardReshuffled',   // { count }
     DECK_EXHAUSTED: 'deckExhausted',           // {}: no card left to draw anywhere
-    ROUND_SCORED: 'roundScored',               // { round, scores, totals }
+    ROUND_SCORED: 'roundScored',               // { round, scores, totals, statuses, luckySevenBy }
     MATCH_OVER: 'matchOver',                   // { winners, totals }
 });
 

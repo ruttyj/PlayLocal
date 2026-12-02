@@ -66,7 +66,30 @@ describe('PlayFlip rounds', () => {
                 3: 0,
                 4: 9,
             });
-            assert.deepEqual(runtime.view(1).lastRound, { number: 1, scores: scored.scores });
+            assert.deepEqual(runtime.view(1).lastRound, {
+                number: 1,
+                scores: scored.scores,
+                statuses: scored.statuses,
+                luckySevenBy: 1,
+            });
+        });
+
+        it('records how everyone finished and who made the Lucky Seven, past the next deal', () => {
+            const runtime = startMatch({ players: [1, 2, 3, 4] });
+
+            const result = playToLuckySeven(runtime);
+
+            const [scored] = eventsOfType(result.events, PlayFlipEvent.ROUND_SCORED);
+            assert.deepEqual(scored.statuses, {
+                1: PlayerStatus.ACTIVE,
+                2: PlayerStatus.ACTIVE,
+                3: PlayerStatus.BUSTED,
+                4: PlayerStatus.STAYED,
+            });
+            assert.equal(scored.luckySevenBy, 1);
+            assert.isNull(runtime.view(1).round.luckySevenBy, 'the next round has started');
+            assert.equal(runtime.view(1).lastRound.luckySevenBy, 1);
+            assert.equal(runtime.view(1).lastRound.statuses[3], PlayerStatus.BUSTED);
         });
 
         it('uses the luckySevenBonus option', () => {

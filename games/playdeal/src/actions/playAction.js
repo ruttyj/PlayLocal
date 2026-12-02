@@ -93,10 +93,19 @@ const abilityGuards = (state, command) => {
 
 // --- Action -----------------------------------------------------------
 
+// The active pile holds only the latest play, so the play before this one goes to the discard
+// pile first (its requests are settled: a turn can't play an action while one waits).
+const clearActivePile = (state, events) => {
+    for (const cardId of state.zones.cardsIn('active')) {
+        state.zones.move(cardId, 'discard', events);
+    }
+};
+
 // command: { type: 'playAction', playerId, cardId, augmentCardIds?, ...the ability's fields }
-// Plays an action card from the hand for its ability (C2). The card and any augments go to the
-// active pile and each uses an action; then the ability does its effect, which may open
-// requests (the turn then waits in the responses phase).
+// Plays an action card from the hand for its ability (C2). The previous play leaves the active
+// pile for the discard pile, then the card and any augments go to the active pile and each uses
+// an action; then the ability does its effect, which may open requests (the turn then waits in
+// the responses phase).
 export default {
     type: Command.PLAY_ACTION,
 
@@ -116,6 +125,7 @@ export default {
     apply(state, command, events) {
         const card = state.cards.get(command.cardId);
         const playedCardIds = [card.id, ...augmentCardIdsOf(command)];
+        clearActivePile(state, events);
         for (const cardId of playedCardIds) {
             state.zones.move(cardId, 'active', events);
             useAction(state, events);
