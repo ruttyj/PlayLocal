@@ -116,6 +116,7 @@ test('the server env carries the launcher config on top of the base env', () => 
 
     assert.deepEqual(env, {
         PATH: '/bin',
+        HOST: '127.0.0.1',
         PORT: '7010',
         DATA_DIR: '/data',
         STATIC_DIR: '/dist',
@@ -130,6 +131,7 @@ test('server config in the launcher env is dropped so only the launcher settings
             PATH: '/bin',
             SystemRoot: 'C:\\Windows',
             TEMP: '/tmp',
+            HOST: '0.0.0.0',
             PORT: '1234',
             DATA_DIR: '/elsewhere',
             STATIC_DIR: '/other-dist',
@@ -151,6 +153,7 @@ test('server config in the launcher env is dropped so only the launcher settings
         PATH: '/bin',
         SystemRoot: 'C:\\Windows',
         TEMP: '/tmp',
+        HOST: '127.0.0.1',
         PORT: '7007',
         DATA_DIR: '/data',
         STATIC_DIR: '/dist',

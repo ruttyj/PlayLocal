@@ -19,6 +19,7 @@ export const TEST_SEED = 'test-seed-4';
 /** A config like loadConfig's, without touching the environment. */
 export function testConfig(overrides = {}) {
     return {
+        host: '127.0.0.1',
         port: 0,
         dataDir: path.join(os.tmpdir(), 'play-tests-unused'),
         staticDir: path.join(os.tmpdir(), 'play-tests-no-web-client'),

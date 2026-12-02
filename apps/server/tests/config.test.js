@@ -18,7 +18,9 @@ describe('loadConfig', () => {
         dataDir = makeDataDir();
         const config = loadConfig({ DATA_DIR: dataDir });
 
+        assert.equal(config.host, '127.0.0.1');
         assert.equal(config.port, 7100);
+        assert.equal(config.trustProxy, 'loopback');
         assert.equal(config.allowGuestRooms, false);
         assert.equal(config.snapshotEvery, 50);
         assert.equal(config.staleRoomMaxIdleMs, 24 * 60 * 60 * 1000);
@@ -51,6 +53,9 @@ describe('loadConfig', () => {
         assert.equal(config.staleRoomMaxIdleMs, null);
         assert.equal(config.snapshotEvery, 10);
 
+        assert.equal(loadConfig({ ...base, HOST: '0.0.0.0' }).host, '0.0.0.0');
+        assert.equal(loadConfig({ ...base, HOST: '::1' }).host, '::1');
+        assert.throws(() => loadConfig({ ...base, HOST: 'my-pc' }), /Invalid HOST/);
         assert.throws(() => loadConfig({ ...base, PORT: 'eighty' }), /Invalid PORT/);
         assert.throws(() => loadConfig({ ...base, ALLOW_GUEST_ROOMS: 'maybe' }), /Invalid ALLOW_GUEST_ROOMS/);
         assert.throws(() => loadConfig({ ...base, HOST_TOKEN: 'short' }), /at least 16/);

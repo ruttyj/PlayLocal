@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { toPublicOrigin } from '../lib/publicUrl.js';
@@ -7,13 +8,16 @@ import { toPublicOrigin } from '../lib/publicUrl.js';
 // The server's settings, read once from environment variables at boot. A bad value throws, so the
 // process fails at boot instead of on the first request.
 //
+//   HOST               address to listen on (default 127.0.0.1: only this PC and the tunnel,
+//                      which dials loopback, can reach it; 0.0.0.0 also opens it to the LAN)
 //   PORT               port to listen on (default 7100; 0 picks a free one)
 //   DATA_DIR           where play.db, its backups and the session secret live (default apps/server/data)
 //   STATIC_DIR         the built web client to serve (default apps/web/dist; skipped if missing)
 //   SESSION_SECRET     signs the identity cookies; generated and saved in DATA_DIR when unset
 //   HOST_TOKEN         proves the launcher's user is the server host; random per boot when unset
 //   ALLOW_GUEST_ROOMS  true lets any guest create rooms; by default only the server host can
-//   TRUST_PROXY        Express "trust proxy" (default loopback, so cloudflared's https is seen)
+//   TRUST_PROXY        Express "trust proxy" (default loopback: cloudflared, on this PC, is the
+//                      only proxy, so its X-Forwarded-* are believed and nobody else's are)
 //   STALE_ROOM_HOURS   idle hours before the sweep closes a room with nobody online (0 = never)
 //   SNAPSHOT_EVERY     write a match snapshot every this many commands (default 50)
 //   PUBLIC_URL         the URL players reach the server on, for invite links; the launcher sets
@@ -29,8 +33,9 @@ const SERVER_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 
 export const DATABASE_FILE = 'play.db';
 
+const DEFAULT_HOST = '127.0.0.1';
 const DEFAULT_PORT = 7100;
-const DEFAULT_TRUST_PROXY = 'loopback, linklocal, uniquelocal';
+const DEFAULT_TRUST_PROXY = 'loopback';
 const DEFAULT_STALE_ROOM_HOURS = 24;
 const DEFAULT_SNAPSHOT_EVERY = 50;
 const DEFAULT_REALTIME_RATE_LIMIT = 40;
@@ -52,6 +57,18 @@ const parsePort = (value) => {
         throw new Error(`Invalid PORT: ${value}`);
     }
     return port;
+};
+
+// An IP address to listen on; unset gives loopback.
+const parseHost = (value) => {
+    const trimmed = (value || '').trim();
+    if (trimmed === '') {
+        return DEFAULT_HOST;
+    }
+    if (net.isIP(trimmed) === 0) {
+        throw new Error(`Invalid HOST: "${value}" (expected an IP address such as 127.0.0.1 or 0.0.0.0)`);
+    }
+    return trimmed;
 };
 
 const TRUE_FLAG_VALUES = ['true', '1', 'yes', 'on'];
@@ -190,6 +207,7 @@ export function loadConfig(env = process.env) {
     }
 
     return {
+        host: parseHost(env.HOST),
         port: parsePort(env.PORT),
         dataDir,
         staticDir: path.resolve(SERVER_ROOT, env.STATIC_DIR || '../web/dist'),
