@@ -283,7 +283,7 @@ const validateOptions = (options) => {
 const climb = defineGame({
     id: 'climb',
     name: 'Climb',
-    version: 1,
+    version: 2,
     minPlayers: 2,
     maxPlayers: 4,
     defaultOptions: { stockSize: 5 },

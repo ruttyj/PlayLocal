@@ -72,7 +72,7 @@ const validateOptions = (options) => {
 const playFlip = defineGame({
     id: 'playflip',
     name: 'PlayFlip',
-    version: 1,
+    version: 2,
     minPlayers: 2,
     maxPlayers: 8,
     defaultOptions: { targetScore: 200, luckySevenBonus: 15 },

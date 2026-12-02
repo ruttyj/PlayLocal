@@ -20,6 +20,20 @@ const moveCardForTests = (runtime, key, fromZoneId, toZoneId) => {
     throw new Error(`No ${key} in ${fromZoneId}`);
 };
 
+// Swaps every card in fromZoneId that fits an empty build pile (a ONE or a WILD) for a SIX from
+// the deck, so nothing there can be played. Test setup only.
+const swapOutFittingCards = (runtime, fromZoneId) => {
+    const state = runtime.getStateForTests();
+    for (const cardId of state.zones.cardsIn(fromZoneId)) {
+        const { key } = state.cards.get(cardId);
+        const fits = key === 'ONE' || key === 'WILD';
+        if (fits) {
+            state.zones.move(cardId, 'deck', { emit() {} });
+            moveCardForTests(runtime, 'SIX', 'deck', fromZoneId);
+        }
+    }
+};
+
 const play = (runtime, playerId, cardId) => {
     return runtime.dispatch({ type: 'play', playerId, cardId });
 };
@@ -177,8 +191,9 @@ describe('Climb (the example game)', () => {
         });
 
         it('offers only endTurn when nothing fits', () => {
-            // Seed 'climb' deals player 1 no 1 and no wild.
             const runtime = startClimb();
+            swapOutFittingCards(runtime, 'hand:1');
+            swapOutFittingCards(runtime, 'stock:1');
 
             assert.deepEqual(runtime.legalMoves(1), [
                 { command: { type: 'endTurn', playerId: 1 }, label: 'End turn', targets: [] },

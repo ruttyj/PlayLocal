@@ -14,7 +14,7 @@ export const TEST_HOST_TOKEN = 'test-host-token-0123456789';
 // Every match in the tests uses this seed, so they play out the same every run. With two players
 // and stockSize 2, the Climb bot (climbBot.js) wins in 9 moves. Some seeds deal Climb hands that
 // can never be played, since Climb has no discard; this one doesn't.
-export const TEST_SEED = 'test-seed-2';
+export const TEST_SEED = 'test-seed-4';
 
 /** A config like loadConfig's, without touching the environment. */
 export function testConfig(overrides = {}) {

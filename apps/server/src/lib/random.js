@@ -14,7 +14,7 @@ export function newToken() {
     return crypto.randomBytes(32).toString('base64url');
 }
 
-/** A seed for a new match (the game's RNG hashes it). */
+/** A seed for a new match: 128 random bits, the key of the game's RNG. Never sent to a client. */
 export function newSeed() {
     return crypto.randomBytes(16).toString('hex');
 }

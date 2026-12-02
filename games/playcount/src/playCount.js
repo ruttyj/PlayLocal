@@ -122,7 +122,7 @@ const setup = ({ players, options, rng }) => {
 const playCount = defineGame({
     id: 'playcount',
     name: 'PlayCount',
-    version: 1,
+    version: 2,
     minPlayers: 2,
     maxPlayers: 6,
     defaultOptions: DEFAULT_OPTIONS,

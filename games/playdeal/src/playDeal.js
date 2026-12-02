@@ -81,7 +81,7 @@ const playDeal = defineGame({
     name: 'PlayDeal',
     // Saves are replayed (E3), so a change to the rules can make an old save play out
     // differently. Bump this when that happens; loading refuses saves of another version.
-    version: 1,
+    version: 2,
     minPlayers: 2,
     maxPlayers: 5,
     defaultOptions,

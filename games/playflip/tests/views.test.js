@@ -163,15 +163,15 @@ describe('PlayFlip views', () => {
 });
 
 describe('PlayFlip seeded scenario', () => {
-    // Seed 'scenario', three players, player 3 dealing. Pinned so a change to the deck, the
+    // Seed 'scenario-5', three players, player 3 dealing. Pinned so a change to the deck, the
     // shuffle or the deal shows up here.
-    it('plays the first round of seed "scenario" the same way every time', () => {
-        const runtime = startMatch({ players: [1, 2, 3], seed: 'scenario' });
+    it('plays the first round of seed "scenario-5" the same way every time', () => {
+        const runtime = startMatch({ players: [1, 2, 3], seed: 'scenario-5' });
         const opening = runtime.view(1);
         assert.deepEqual([1, 2, 3].map(playerId => lineKeysInView(opening, playerId)), [
             ['NUMBER_10'],
-            ['NUMBER_9'],
-            ['NUMBER_10'],
+            ['NUMBER_7'],
+            ['NUMBER_7'],
         ]);
         assert.equal(opening.round.turnPlayerId, 1);
 
@@ -181,22 +181,22 @@ describe('PlayFlip seeded scenario', () => {
         expectOk(hit(runtime, 2));
         expectOk(hit(runtime, 3));
         const middle = runtime.view(2);
-        assert.deepEqual(lineKeysInView(middle, 2), ['NUMBER_9', 'PLUS_10']);
-        assert.deepEqual(lineKeysInView(middle, 3), ['NUMBER_10', 'NUMBER_12']);
+        assert.deepEqual(lineKeysInView(middle, 2), ['NUMBER_7', 'NUMBER_9']);
+        assert.deepEqual(lineKeysInView(middle, 3), ['NUMBER_7', 'TIMES_2']);
         assert.equal(middle.round.turnPlayerId, 2, 'the turn skips busted player 1');
 
         expectOk(stay(runtime, 2));
         const end = expectOk(stay(runtime, 3));
 
         assert.deepEqual(eventsOfType(end.events, PlayFlipEvent.ROUND_SCORED), [
-            { type: PlayFlipEvent.ROUND_SCORED, round: 1, scores: { 1: 0, 2: 19, 3: 22 }, totals: { 1: 0, 2: 19, 3: 22 } },
+            { type: PlayFlipEvent.ROUND_SCORED, round: 1, scores: { 1: 0, 2: 16, 3: 14 }, totals: { 1: 0, 2: 16, 3: 14 } },
         ]);
         const next = runtime.view(1);
         assert.include(next.round, { number: 2, dealerId: 1, turnPlayerId: 2 });
         assert.deepEqual([1, 2, 3].map(playerId => lineKeysInView(next, playerId)), [
-            ['NUMBER_4'],
-            ['NUMBER_7'],
-            ['PLUS_8'],
+            ['NUMBER_12'],
+            ['NUMBER_9'],
+            ['NUMBER_10'],
         ]);
     });
 });

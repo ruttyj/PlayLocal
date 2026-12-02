@@ -25,7 +25,7 @@ describe('a PlayFlip match between three clients', () => {
             maxMoves: 2000,
         });
 
-        assert.equal(moves, 94);
+        assert.equal(moves, 90);
         const { outcome } = latest[0].match;
         assert.equal(outcome.winners.length, 1);
         for (const update of latest) {
