@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { ERROR_CODE, MATCH_STATUS, ROOM_STATUS } from '@play/protocol';
 import { climb } from '@play/game-example';
 import { nextClimbCommand } from '../support/climbBot.js';
-import { createLobby, createServiceFixture, startMatch } from '../support/serviceFixture.js';
+import { TEST_SEED, createLobby, createServiceFixture, startMatch } from '../support/serviceFixture.js';
 
 // Matches through room actions: commands, the command log, snapshots, finishing and rebuilding.
 
@@ -149,6 +149,32 @@ describe('MatchService', () => {
         const room = fixture.get('roomService').viewOf(match.roomId);
         assert.equal(room.status, ROOM_STATUS.LOBBY);
         assert.equal(room.match.outcome.reason, 'replay_failed');
+    });
+
+    it('refuses to rebuild a match saved under an older rules version', () => {
+        const match = useMatch();
+        playOneMove(match);
+        // The RNG changed in version 2, so a version 1 match would replay to a different deal.
+        fixture.repositories.matches.update({ id: match.matchId }, { gameVersion: 1 });
+        fixture.get('matchService').forgetLiveMatches();
+
+        assert.equal(viewOf(match.matchId, 1), null);
+        const abandoned = [];
+        const counts = fixture.get('matchService').rebuildActive({ abandonRoom: (roomId) => abandoned.push(roomId) });
+        assert.deepEqual(counts, { rebuilt: 0, abandoned: 1 });
+        assert.deepEqual(abandoned, [match.roomId]);
+    });
+
+    // Anyone holding the seed can replay the shuffle and see every hidden card.
+    it('never puts the match seed in what a player is sent', () => {
+        const match = useMatch();
+        const started = fixture.get('roomService').viewOf(match.roomId);
+        const response = playOneMove(match);
+
+        const sent = [started, response.body, viewOf(match.matchId, 1), viewOf(match.matchId, 2)];
+        for (const payload of sent) {
+            assert.equal(JSON.stringify(payload).includes(TEST_SEED), false);
+        }
     });
 });
 

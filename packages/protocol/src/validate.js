@@ -164,10 +164,33 @@ const checkSetGameBody = (body) => {
     return accept({ gameId: body.gameId });
 };
 
-// The values are the game's to check (definition.validateOptions); here only the shape.
+// Whether every number anywhere in `value` (JSON data) is a whole number no bigger than
+// LIMITS.MAX_OPTION_NUMBER either way. No game option needs more, and a game that forgets an
+// upper bound then can't be handed 1e300 to loop over.
+const hasOnlySmallWholeNumbers = (value) => {
+    if (typeof value === 'number') {
+        return Number.isInteger(value) && Math.abs(value) <= LIMITS.MAX_OPTION_NUMBER;
+    }
+    if (value === null || typeof value !== 'object') {
+        return true;
+    }
+
+    for (const child of Object.values(value)) {
+        if (!hasOnlySmallWholeNumbers(child)) {
+            return false;
+        }
+    }
+    return true;
+};
+
+// The values are the game's to check (definition.validateOptions); here only the shape, and
+// that the numbers are sensible.
 const checkSetOptionsBody = (body) => {
     if (!isPlainObject(body.options) || !isJsonData(body.options, 3)) {
         return refuse('setOptions needs options: an object of plain values');
+    }
+    if (!hasOnlySmallWholeNumbers(body.options)) {
+        return refuse(`Option numbers are whole numbers up to ${LIMITS.MAX_OPTION_NUMBER}`);
     }
     return accept({ options: structuredClone(body.options) });
 };

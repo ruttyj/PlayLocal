@@ -20,6 +20,7 @@ const MAX_PENDING_CHARS = 64 * 1024;
 // inherited from the launcher's own environment, such as a PORT or HOST_TOKEN a developer set
 // for `npm start`, would otherwise override what the launcher chose.
 const SERVER_CONFIG_KEYS = [
+    'HOST',
     'PORT',
     'DATA_DIR',
     'STATIC_DIR',
@@ -33,8 +34,13 @@ const SERVER_CONFIG_KEYS = [
     'SHOW_EXAMPLE_GAMES',
     'REALTIME_RATE_LIMIT',
     'REALTIME_RATE_WINDOW_SECONDS',
+    'REALTIME_MAX_SOCKETS_PER_PLAYER',
+    'REALTIME_MAX_SOCKETS_PER_ADDRESS',
     'NODE_ENV',
 ];
+
+// The address the server listens on.
+export const SERVER_HOST = '127.0.0.1';
 
 // --- Log lines -----------------------------------------------------------------------------
 
@@ -172,7 +178,9 @@ function killByPid(child) {
 /**
  * The server's env: the launcher's base env (PATH, SystemRoot, TEMP and the like) without any
  * server settings of its own, plus everything the server needs. No .env file is read, so this
- * is the whole config. The server keeps its own session secret in DATA_DIR.
+ * is the whole config. The server keeps its own session secret in DATA_DIR. It listens on
+ * loopback only: the host's own seat, the launcher and cloudflared all reach it there, and
+ * other devices on the LAN can't reach it at all.
  * @param {{ baseEnv: Record<string, string | undefined>, port: number, dataDir: string,
  *   staticDir: string, hostToken: string }} input
  * @returns {Record<string, string | undefined>}
@@ -185,6 +193,7 @@ export function buildServerEnv({ baseEnv, port, dataDir, staticDir, hostToken })
 
     return {
         ...systemEnv,
+        HOST: SERVER_HOST,
         PORT: String(port),
         DATA_DIR: dataDir,
         STATIC_DIR: staticDir,

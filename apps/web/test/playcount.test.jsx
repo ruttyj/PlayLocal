@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { act, fireEvent, render, renderHook } from '@testing-library/react';
+import { MotionGlobalConfig } from 'framer-motion';
 import { GameRuntime } from '@play/core';
 import { playCount } from '@play/game-playcount';
 import { buildPileFace, faceOf, wildFace } from '../src/games/playcount/faces.js';
@@ -203,8 +204,23 @@ function matchUpdateFor(runtime, seat, events, commandCount) {
     };
 }
 
+// A card is left out of its pile while it flies there, and jsdom never finishes an animation on
+// its own. With animations skipped, waiting a moment lets each move's flights land, so a card
+// discarded earlier can be picked up again later.
+async function letFlightsLand() {
+    await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+}
+
 describe('PlayCount table', () => {
     it('plays a whole match by tapping cards and the places they go', async () => {
+        const wasSkippingAnimations = MotionGlobalConfig.skipAnimations;
+        MotionGlobalConfig.skipAnimations = true;
+        onTestFinished(() => {
+            MotionGlobalConfig.skipAnimations = wasSkippingAnimations;
+        });
+
         const runtime = GameRuntime.create(playCount, { players: [1, 2], options: { stockSize: 3 }, seed: 'ui-test' });
         const sent = [];
         const sendCommand = async (command) => {
@@ -237,6 +253,7 @@ describe('PlayCount table', () => {
             typesPlayed.add(move.command.type);
             seat = runtime.view(1).turn.playerId;
             rerender(tableFor(seat, result.events, commands));
+            await letFlightsLand();
         }
 
         expect(runtime.outcome()).not.toBeNull();

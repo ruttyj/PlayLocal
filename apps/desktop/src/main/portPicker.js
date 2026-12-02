@@ -4,10 +4,12 @@ import net from 'node:net';
 
 export const PREFERRED_PORT = 7100;
 
-// The server listens on all interfaces, but the launcher's health check and tunnel dial
-// 127.0.0.1. On Windows another process (Docker's published ports, for one) can hold
-// 127.0.0.1:<port> while a wildcard bind of the same port still succeeds, so with no host a
-// port only counts as free when the wildcard address and the loopbacks can all be bound.
+// The server listens on 127.0.0.1 (serverProcess.js SERVER_HOST), where the launcher's health
+// check and tunnel dial it, but the host's seat opens http://localhost, which may resolve to
+// ::1 first. On Windows another process (Docker's published ports, for one) can hold a
+// loopback port while a wildcard bind of the same port still succeeds, so with no host a
+// port only counts as free when the wildcard address and both loopbacks can be bound:
+// then nothing else can answer on any address the host's seat might try.
 const IPV4_LOOPBACK = '127.0.0.1';
 const IPV6_LOOPBACK = '::1';
 

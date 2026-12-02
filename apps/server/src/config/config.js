@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { toPublicOrigin } from '../lib/publicUrl.js';
@@ -7,13 +8,16 @@ import { toPublicOrigin } from '../lib/publicUrl.js';
 // The server's settings, read once from environment variables at boot. A bad value throws, so the
 // process fails at boot instead of on the first request.
 //
+//   HOST               address to listen on (default 127.0.0.1: only this PC and the tunnel,
+//                      which dials loopback, can reach it; 0.0.0.0 also opens it to the LAN)
 //   PORT               port to listen on (default 7100; 0 picks a free one)
 //   DATA_DIR           where play.db, its backups and the session secret live (default apps/server/data)
 //   STATIC_DIR         the built web client to serve (default apps/web/dist; skipped if missing)
 //   SESSION_SECRET     signs the identity cookies; generated and saved in DATA_DIR when unset
 //   HOST_TOKEN         proves the launcher's user is the server host; random per boot when unset
 //   ALLOW_GUEST_ROOMS  true lets any guest create rooms; by default only the server host can
-//   TRUST_PROXY        Express "trust proxy" (default loopback, so cloudflared's https is seen)
+//   TRUST_PROXY        Express "trust proxy" (default loopback: cloudflared, on this PC, is the
+//                      only proxy, so its X-Forwarded-* are believed and nobody else's are)
 //   STALE_ROOM_HOURS   idle hours before the sweep closes a room with nobody online (0 = never)
 //   SNAPSHOT_EVERY     write a match snapshot every this many commands (default 50)
 //   PUBLIC_URL         the URL players reach the server on, for invite links; the launcher sets
@@ -21,18 +25,24 @@ import { toPublicOrigin } from '../lib/publicUrl.js';
 //   SHOW_EXAMPLE_GAMES true also hosts the core's example game (Climb); off by default
 //   REALTIME_RATE_LIMIT           WebSocket messages one socket may send per window (default 40)
 //   REALTIME_RATE_WINDOW_SECONDS  that window, in seconds (default 10)
+//   REALTIME_MAX_SOCKETS_PER_PLAYER   WebSockets one player may have open at once (default 5)
+//   REALTIME_MAX_SOCKETS_PER_ADDRESS  WebSockets one address may have open at once (default 40)
 
 // apps/server/, so relative defaults don't depend on the working directory.
 const SERVER_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 export const DATABASE_FILE = 'play.db';
 
+const DEFAULT_HOST = '127.0.0.1';
 const DEFAULT_PORT = 7100;
-const DEFAULT_TRUST_PROXY = 'loopback, linklocal, uniquelocal';
+const DEFAULT_TRUST_PROXY = 'loopback';
 const DEFAULT_STALE_ROOM_HOURS = 24;
 const DEFAULT_SNAPSHOT_EVERY = 50;
 const DEFAULT_REALTIME_RATE_LIMIT = 40;
 const DEFAULT_REALTIME_RATE_WINDOW_SECONDS = 10;
+// A player rarely has more than a tab or two open; a table of friends may share one address.
+const DEFAULT_MAX_SOCKETS_PER_PLAYER = 5;
+const DEFAULT_MAX_SOCKETS_PER_ADDRESS = 40;
 const HOUR_MS = 60 * 60 * 1000;
 
 // --- Parsing helpers ----------------------------------------------------
@@ -47,6 +57,18 @@ const parsePort = (value) => {
         throw new Error(`Invalid PORT: ${value}`);
     }
     return port;
+};
+
+// An IP address to listen on; unset gives loopback.
+const parseHost = (value) => {
+    const trimmed = (value || '').trim();
+    if (trimmed === '') {
+        return DEFAULT_HOST;
+    }
+    if (net.isIP(trimmed) === 0) {
+        throw new Error(`Invalid HOST: "${value}" (expected an IP address such as 127.0.0.1 or 0.0.0.0)`);
+    }
+    return trimmed;
 };
 
 const TRUE_FLAG_VALUES = ['true', '1', 'yes', 'on'];
@@ -123,6 +145,21 @@ const parseRealtimeRateLimit = (env) => {
     return { limit, windowMs: windowSeconds * 1000 };
 };
 
+const parseRealtimeConnectionLimits = (env) => {
+    return {
+        perPlayer: parsePositiveInteger(
+            'REALTIME_MAX_SOCKETS_PER_PLAYER',
+            env.REALTIME_MAX_SOCKETS_PER_PLAYER,
+            DEFAULT_MAX_SOCKETS_PER_PLAYER,
+        ),
+        perAddress: parsePositiveInteger(
+            'REALTIME_MAX_SOCKETS_PER_ADDRESS',
+            env.REALTIME_MAX_SOCKETS_PER_ADDRESS,
+            DEFAULT_MAX_SOCKETS_PER_ADDRESS,
+        ),
+    };
+};
+
 // Reads the session secret saved in DATA_DIR, creating it on first boot. Keeping it on disk means
 // a restart doesn't sign everyone out.
 const readOrCreateSessionSecret = (dataDir) => {
@@ -170,6 +207,7 @@ export function loadConfig(env = process.env) {
     }
 
     return {
+        host: parseHost(env.HOST),
         port: parsePort(env.PORT),
         dataDir,
         staticDir: path.resolve(SERVER_ROOT, env.STATIC_DIR || '../web/dist'),
@@ -183,5 +221,6 @@ export function loadConfig(env = process.env) {
         publicUrl: parsePublicUrl(env.PUBLIC_URL),
         showExampleGames: parseFlag('SHOW_EXAMPLE_GAMES', env.SHOW_EXAMPLE_GAMES, false),
         realtimeRateLimit: parseRealtimeRateLimit(env),
+        realtimeConnectionLimits: parseRealtimeConnectionLimits(env),
     };
 }

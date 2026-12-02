@@ -24,7 +24,7 @@ describe('flipWild', () => {
 
         const result = expectOk(flip(game, 1, wild));
 
-        assert.deepEqual(result.events, [{ type: Event.WILD_FLIPPED, cardId: wild, activeSet: 'green' }]);
+        assert.deepEqual(result.events, [{ type: Event.WILD_FLIPPED, cardId: wild, activeSet: 'green', zoneId: 'hand:1' }]);
         assert.equal(activeSetOf(game, wild), 'green');
 
         expectOk(flip(game, 1, wild));

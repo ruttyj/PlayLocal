@@ -14,11 +14,12 @@ export const TEST_HOST_TOKEN = 'test-host-token-0123456789';
 // Every match in the tests uses this seed, so they play out the same every run. With two players
 // and stockSize 2, the Climb bot (climbBot.js) wins in 9 moves. Some seeds deal Climb hands that
 // can never be played, since Climb has no discard; this one doesn't.
-export const TEST_SEED = 'test-seed-2';
+export const TEST_SEED = 'test-seed-4';
 
 /** A config like loadConfig's, without touching the environment. */
 export function testConfig(overrides = {}) {
     return {
+        host: '127.0.0.1',
         port: 0,
         dataDir: path.join(os.tmpdir(), 'play-tests-unused'),
         staticDir: path.join(os.tmpdir(), 'play-tests-no-web-client'),
@@ -34,6 +35,7 @@ export function testConfig(overrides = {}) {
         // The tests play Climb, the example game, because its matches are short.
         showExampleGames: true,
         realtimeRateLimit: { limit: 40, windowMs: 10 * 1000 },
+        realtimeConnectionLimits: { perPlayer: 5, perAddress: 40 },
         ...overrides,
     };
 }

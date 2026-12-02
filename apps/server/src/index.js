@@ -2,10 +2,11 @@ import { createServer } from './app.js';
 import { loadConfig } from './config/config.js';
 
 // The server's entry point: `npm start` in apps/server, or the desktop launcher forking this file
-// with PORT, DATA_DIR, STATIC_DIR and HOST_TOKEN set.
+// with HOST, PORT, DATA_DIR, STATIC_DIR and HOST_TOKEN set.
 
-function logStartup(config, port) {
-    console.log(`Play server listening on port ${port}`);
+/** address: the bound server.address(), { address, port }. */
+function logStartup(config, { address, port }) {
+    console.log(`Play server listening on ${address} port ${port}`);
     console.log(`Data: ${config.dataDir}`);
     if (config.sessionSecretGenerated) {
         console.log(`SESSION_SECRET is not set; using the one saved in ${config.dataDir}`);
@@ -38,8 +39,8 @@ function main() {
     const config = loadConfig();
     const instance = createServer(config);
 
-    instance.server.listen(config.port, () => {
-        logStartup(config, instance.server.address().port);
+    instance.server.listen(config.port, config.host, () => {
+        logStartup(config, instance.server.address());
     });
     installShutdownHandlers(instance);
 }

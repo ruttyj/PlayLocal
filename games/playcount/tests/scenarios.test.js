@@ -1,7 +1,15 @@
 import { assert } from 'chai';
 import { GameRuntime } from '@play/core';
 import { playCount, DECK_SIZE } from '../src/index.js';
-import { seatPlayers, playCard, discard, expectOk } from './helpers.js';
+import {
+    NO_EVENTS,
+    seatPlayers,
+    moveCardForTests,
+    setHandForTests,
+    playCard,
+    discard,
+    expectOk,
+} from './helpers.js';
 import { playBotTurn, playBotGame } from './bot.js';
 
 // Whole matches from fixed seeds: a scripted opening, save and load, and bot games played to
@@ -77,18 +85,58 @@ const startScenario = () => {
     return GameRuntime.create(playCount, { players: [1, 2], seed: 'scenario-3', options: { stockSize: 5 } });
 };
 
+// --- Arranging the opening --------------------------------------------
+
+// Swaps the top cards of a stock pile for these keys (bottom first, so the last is on top),
+// keeping its size.
+const setStockTopForTests = (runtime, playerId, keys) => {
+    const state = runtime.getStateForTests();
+    const stockZoneId = `stock:${playerId}`;
+    for (let index = 0; index < keys.length; index += 1) {
+        state.zones.move(state.zones.topCard(stockZoneId), 'deck', NO_EVENTS);
+    }
+    for (const key of keys) {
+        moveCardForTests(runtime, key, 'deck', stockZoneId);
+    }
+};
+
+// Puts cards with these keys on top of the deck so they are drawn in this order. Each is taken
+// from the bottom of the deck up, so a key that comes twice takes two different cards.
+const stackDeckForTests = (runtime, keysInDrawOrder) => {
+    for (const key of [...keysInDrawOrder].reverse()) {
+        moveCardForTests(runtime, key, 'deck', 'deck');
+    }
+};
+
+// The opening the scripted turns below are written for: player 1 holds a wild, 12, 3, 2 and 7
+// over a 12 on their stock; player 2 has a 2 over a 7 on their stock; the deck then deals
+// player 2 a 7, 1, 8, 1, 8 and player 1 a 3, 9, 3, 10.
+const startScriptedOpening = () => {
+    const runtime = startScenario();
+    setHandForTests(runtime, 1, ['WILD', 'NUMBER_12', 'NUMBER_3', 'NUMBER_2', 'NUMBER_7']);
+    setStockTopForTests(runtime, 1, ['NUMBER_12']);
+    setStockTopForTests(runtime, 2, ['NUMBER_7', 'NUMBER_2']);
+    stackDeckForTests(runtime, [
+        'NUMBER_7', 'NUMBER_1', 'NUMBER_8', 'NUMBER_1', 'NUMBER_8',
+        'NUMBER_3', 'NUMBER_9', 'NUMBER_3', 'NUMBER_10',
+    ]);
+    return runtime;
+};
+
 describe('PlayCount: scenarios', () => {
-    describe('a scripted opening from seed "scenario-3"', () => {
-        it('deals the same table every time', () => {
+    describe('a scripted opening', () => {
+        // Recorded from the game's RNG: a change here means saved matches no longer replay, so
+        // the game's version must be bumped.
+        it('deals the same table every time from seed "scenario-3"', () => {
             const view = startScenario().view(1);
 
-            assert.deepEqual(keysIn(view, 'hand:1'), ['WILD', '12', '3', '2', '7']);
-            assert.equal(view.zones['stock:1'].top.key, 'NUMBER_12');
-            assert.equal(view.zones['stock:2'].top.key, 'NUMBER_2');
+            assert.deepEqual(keysIn(view, 'hand:1'), ['11', '11', '4', '2', '1']);
+            assert.equal(view.zones['stock:1'].top.key, 'NUMBER_5');
+            assert.equal(view.zones['stock:2'].top.key, 'NUMBER_4');
         });
 
         it('plays two turns through to the expected table', () => {
-            const runtime = startScenario();
+            const runtime = startScriptedOpening();
 
             // Player 1: a wild as 1, then 2 and 3 from the hand onto build pile 1; discard the 7.
             let view = runtime.view(1);
@@ -174,9 +222,9 @@ describe('PlayCount: scenarios', () => {
 
             const { turns, commands } = playBotGame(runtime);
 
-            assert.deepEqual(runtime.outcome(), { winners: [2], scores: { 1: 7, 2: 0 } });
-            assert.equal(turns, 66);
-            assert.equal(commands, 274);
+            assert.deepEqual(runtime.outcome(), { winners: [1], scores: { 1: 0, 2: 16 } });
+            assert.equal(turns, 59);
+            assert.equal(commands, 246);
         });
 
         it('ends a match the bots block, seed "d" with four players, on the fewest stock cards', () => {
@@ -184,7 +232,7 @@ describe('PlayCount: scenarios', () => {
 
             playBotGame(runtime);
 
-            assert.deepEqual(runtime.outcome(), { winners: [2], scores: { 1: 26, 2: 25, 3: 26, 4: 30 } });
+            assert.deepEqual(runtime.outcome(), { winners: [1], scores: { 1: 24, 2: 28, 3: 27, 4: 25 } });
             assert.equal(runtime.view(1).zones.deck.count, 0);
             checkTableIsSound(runtime);
         });

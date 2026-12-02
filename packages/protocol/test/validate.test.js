@@ -91,6 +91,17 @@ describe('validateActionBody', () => {
         assert.deepEqual(result.value, { gameId: 'climb', options: { stockSize: 2 } });
     });
 
+    // Games bound their own options; this catches one that forgets to.
+    it('refuses option numbers that are not whole or are huge, however deep', () => {
+        for (const options of [{ size: 1e300 }, { size: 2.5 }, { size: -1e7 }, { nested: { list: [3, 1e9] } }]) {
+            assertRefused(validateActionBody(ROOM_ACTION.SET_OPTIONS, { options }));
+            assertRefused(validateActionBody(ROOM_ACTION.CREATE, { options }));
+        }
+
+        const fine = { size: 1_000_000, low: -1_000_000, name: 'x', flag: true, none: null, list: [1, 2] };
+        assert.deepEqual(validateActionBody(ROOM_ACTION.SET_OPTIONS, { options: fine }).value, { options: fine });
+    });
+
     it('refuses an unknown action with UNKNOWN_ACTION', () => {
         const result = validateActionBody('toString', {});
         assert.equal(result.error.code, ERROR_CODE.UNKNOWN_ACTION);

@@ -18,7 +18,9 @@ describe('loadConfig', () => {
         dataDir = makeDataDir();
         const config = loadConfig({ DATA_DIR: dataDir });
 
+        assert.equal(config.host, '127.0.0.1');
         assert.equal(config.port, 7100);
+        assert.equal(config.trustProxy, 'loopback');
         assert.equal(config.allowGuestRooms, false);
         assert.equal(config.snapshotEvery, 50);
         assert.equal(config.staleRoomMaxIdleMs, 24 * 60 * 60 * 1000);
@@ -51,6 +53,9 @@ describe('loadConfig', () => {
         assert.equal(config.staleRoomMaxIdleMs, null);
         assert.equal(config.snapshotEvery, 10);
 
+        assert.equal(loadConfig({ ...base, HOST: '0.0.0.0' }).host, '0.0.0.0');
+        assert.equal(loadConfig({ ...base, HOST: '::1' }).host, '::1');
+        assert.throws(() => loadConfig({ ...base, HOST: 'my-pc' }), /Invalid HOST/);
         assert.throws(() => loadConfig({ ...base, PORT: 'eighty' }), /Invalid PORT/);
         assert.throws(() => loadConfig({ ...base, ALLOW_GUEST_ROOMS: 'maybe' }), /Invalid ALLOW_GUEST_ROOMS/);
         assert.throws(() => loadConfig({ ...base, HOST_TOKEN: 'short' }), /at least 16/);
@@ -75,5 +80,17 @@ describe('loadConfig', () => {
         assert.throws(() => loadConfig({ ...base, PUBLIC_URL: 'ftp://x' }), /Invalid PUBLIC_URL/);
         assert.throws(() => loadConfig({ ...base, REALTIME_RATE_LIMIT: '0' }), /Invalid REALTIME_RATE_LIMIT/);
         assert.throws(() => loadConfig({ ...base, REALTIME_RATE_WINDOW_SECONDS: '1.5' }), /Invalid REALTIME_RATE_WINDOW_SECONDS/);
+    });
+
+    it('caps open sockets per player and per address, 5 and 40 unless set', () => {
+        dataDir = makeDataDir();
+        const base = { DATA_DIR: dataDir, SESSION_SECRET: 's' };
+
+        assert.deepEqual(loadConfig(base).realtimeConnectionLimits, { perPlayer: 5, perAddress: 40 });
+        const config = loadConfig({ ...base, REALTIME_MAX_SOCKETS_PER_PLAYER: '2', REALTIME_MAX_SOCKETS_PER_ADDRESS: '9' });
+        assert.deepEqual(config.realtimeConnectionLimits, { perPlayer: 2, perAddress: 9 });
+
+        assert.throws(() => loadConfig({ ...base, REALTIME_MAX_SOCKETS_PER_PLAYER: '0' }), /Invalid REALTIME_MAX_SOCKETS_PER_PLAYER/);
+        assert.throws(() => loadConfig({ ...base, REALTIME_MAX_SOCKETS_PER_ADDRESS: 'lots' }), /Invalid REALTIME_MAX_SOCKETS_PER_ADDRESS/);
     });
 });

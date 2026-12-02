@@ -44,9 +44,23 @@ const drawFromDeck = (state, playerId, count, events) => {
     }
 };
 
-// One card at a time around the table, in turn order, as a dealer would.
+// Whether there is nothing left to draw: the deck and every played pile are empty.
+const isOutOfCards = (state) => {
+    for (const zoneId of ['deck', ...PLAYED_PILE_IDS]) {
+        if (state.zones.count(zoneId) > 0) {
+            return false;
+        }
+    }
+    return true;
+};
+
+// One card at a time around the table, in turn order, as a dealer would. Stops early once
+// the cards run out, so a huge startingHandSize can't keep it looping for nothing.
 const dealStartingHands = (state, events) => {
     for (let round = 0; round < state.settings.startingHandSize; round += 1) {
+        if (isOutOfCards(state)) {
+            return;
+        }
         for (const playerId of state.players.ids()) {
             drawFromDeck(state, playerId, 1, events);
         }

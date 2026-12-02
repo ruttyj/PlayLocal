@@ -144,5 +144,19 @@ describe('defineZones', () => {
             assert.deepEqual(events, before);
             assert.strictEqual(redacted[0], events[0]);
         });
+
+        it('drops an event inside a zone the viewer can\'t see, and only for them', () => {
+            const flipped = { type: 'cardFlipped', cardId: 1, zoneId: 'hand:2', side: 'red' };
+            const events = [flipped, { type: 'turnStarted', playerId: 2 }];
+
+            assert.deepEqual(layout.redactEvents(events, 1), [{ type: 'turnStarted', playerId: 2 }]);
+            assert.deepEqual(layout.redactEvents(events, 2), events);
+        });
+
+        it('passes an event inside a zone everyone sees', () => {
+            const flipped = { type: 'cardFlipped', cardId: 1, zoneId: 'build:1', side: 'red' };
+
+            assert.deepEqual(layout.redactEvents([flipped], 1), [flipped]);
+        });
     });
 });

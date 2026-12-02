@@ -40,6 +40,8 @@ export const LIMITS = Object.freeze({
     MAX_TYPE_LENGTH: 64,
     // A requestId the client attaches so it can match the reply.
     MAX_REQUEST_ID_LENGTH: 64,
+    // The largest number (either sign) a room's game options may hold; each must be whole.
+    MAX_OPTION_NUMBER: 1_000_000,
 });
 
 // No 0/O or 1/I/L, so a code read aloud or off a phone is typed right.

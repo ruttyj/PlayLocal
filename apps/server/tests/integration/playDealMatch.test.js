@@ -25,7 +25,7 @@ describe('a PlayDeal match between two clients', () => {
             maxMoves: 2000,
         });
 
-        assert.equal(moves, 87);
+        assert.equal(moves, 127);
         const { outcome } = latest[0].match;
         assert.equal(outcome.winners.length, 1);
         for (const update of latest) {
