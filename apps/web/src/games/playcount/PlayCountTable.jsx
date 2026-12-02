@@ -203,7 +203,7 @@ function TableBody({ match, players, sendCommand, readOnly }) {
     const { send, isSending } = useCommandSender(sendCommand);
     const targeting = useTargeting(legalMoves, send, isSending);
     const seenCards = useSeenCards(view);
-    const segment = useEventSegments(match.events);
+    const segment = useEventSegments(match.events, match.commandCount);
     const bursts = useClearBursts(segment);
     usePlayCountCues(segment, mySeat);
     const { inFlight } = useZoneTransitions(segment, {

@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { act, fireEvent, render } from '@testing-library/react';
+import { act, fireEvent, render, renderHook } from '@testing-library/react';
 import { GameRuntime } from '@play/core';
 import { playCount } from '@play/game-playcount';
 import { buildPileFace, faceOf, wildFace } from '../src/games/playcount/faces.js';
 import { buildHint, landedCards, outcomeSummary, readBuildPiles, readOpponents, seatsAfter } from '../src/games/playcount/tableModel.js';
-import { buildableCardIds, commandToSend, movesBySource, nextSelection, sourcelessMove, targetsFor } from '../src/games/playcount/targeting.js';
+import { buildableCardIds, movesBySource, nextSelection, sourcelessMove, targetsFor } from '../src/games/playcount/targeting.js';
 import { clearedPiles, isBigMoment, splitAtClears } from '../src/games/playcount/events.js';
 import { PlayCountTable } from '../src/games/playcount/PlayCountTable.jsx';
+import { useEventSegments } from '../src/games/playcount/hooks.js';
 
 const DEFINITIONS = { NUMBER_5: { number: 5 }, NUMBER_12: { number: 12 }, WILD: { tags: ['wild'] } };
 
@@ -104,10 +105,6 @@ describe('PlayCount targeting', () => {
         expect(nextSelection(11, 99, bySource)).toBe(11);
     });
 
-    it('sends commands without the player id, which the server sets', () => {
-        expect(commandToSend({ type: 'endTurn', playerId: 1 })).toEqual({ type: 'endTurn' });
-    });
-
     it('finds the end turn move, which has no card to select', () => {
         expect(sourcelessMove(moves, 'endTurn')).toBeNull();
         const endTurn = { command: { type: 'endTurn', playerId: 1 }, targets: [] };
@@ -135,6 +132,23 @@ describe('PlayCount events', () => {
         const events = [moved(3, 'hand:1', 'discard:1:2'), { type: 'turnStarted', playerId: 2 }];
         expect(splitAtClears(events)).toEqual([events]);
     });
+
+    it('plays a new command once, and neither the mount batch nor a redelivered update', () => {
+        const mounted = [moved(3, 'hand:1', 'discard:1:2')];
+        const { result, rerender } = renderHook(({ events, count }) => useEventSegments(events, count), {
+            initialProps: { events: mounted, count: 4 },
+        });
+        expect(result.current).toEqual([]);
+
+        const update = [moved(5, 'hand:2', 'build:1')];
+        rerender({ events: update, count: 5 });
+        expect(result.current).toEqual(update);
+
+        // The same update arrives again as a fresh array: it is not played a second time.
+        const played = result.current;
+        rerender({ events: [...update], count: 5 });
+        expect(result.current).toBe(played);
+    });
 });
 
 // --- A whole match through the table ------------------------------------------------------
@@ -144,7 +158,15 @@ const PLAYERS = [
     { seat: 2, playerId: 'jo', name: 'Jo', color: '#2fb58a', online: true },
 ];
 
-function matchUpdateFor(runtime, seat, events) {
+// Legal moves as the server sends them: without the playerId it sets from the sender's seat.
+function wireMoves(runtime, seat) {
+    return runtime.legalMoves(seat).map((move) => {
+        const { playerId, ...command } = move.command;
+        return { ...move, command };
+    });
+}
+
+function matchUpdateFor(runtime, seat, events, commandCount) {
     return {
         matchId: 'm1',
         gameId: 'playcount',
@@ -152,9 +174,9 @@ function matchUpdateFor(runtime, seat, events) {
         events: playCount.redactEvents(events, seat),
         view: runtime.view(seat),
         legalActions: runtime.legalActions(seat),
-        legalMoves: runtime.legalMoves(seat),
+        legalMoves: wireMoves(runtime, seat),
         outcome: runtime.outcome(),
-        commandCount: 0,
+        commandCount,
     };
 }
 
@@ -165,16 +187,16 @@ describe('PlayCount table', () => {
         const sendCommand = async (command) => {
             sent.push(command);
         };
-        const tableFor = (seat, events) => (
-            <PlayCountTable match={matchUpdateFor(runtime, seat, events)} players={PLAYERS.map((player) => ({ ...player, isMe: player.seat === seat }))} me={PLAYERS[seat - 1].playerId} sendCommand={sendCommand} readOnly={false} />
+        const tableFor = (seat, events, commandCount) => (
+            <PlayCountTable match={matchUpdateFor(runtime, seat, events, commandCount)} players={PLAYERS.map((player) => ({ ...player, isMe: player.seat === seat }))} me={PLAYERS[seat - 1].playerId} sendCommand={sendCommand} readOnly={false} />
         );
 
         let seat = runtime.view(1).turn.playerId;
-        const { container, rerender } = render(tableFor(seat, []));
+        const { container, rerender } = render(tableFor(seat, [], 0));
         let commands = 0;
         const typesPlayed = new Set();
         while (!runtime.outcome() && commands < 400) {
-            const moves = runtime.legalMoves(seat);
+            const moves = wireMoves(runtime, seat);
             // Prefer building (the race moves on), then end the turn, then discard.
             const move = moves.find((candidate) => candidate.command.type === 'playCard')
                 ?? moves.find((candidate) => candidate.command.type === 'endTurn')
@@ -184,15 +206,14 @@ describe('PlayCount table', () => {
             // Each fireEvent is its own act, so the selection redraws between the two taps.
             selectAndTarget(container, move, runtime.view(seat));
             await act(async () => {});
-            const { playerId, ...withoutPlayer } = move.command;
-            expect(sent).toEqual([withoutPlayer]);
+            expect(sent).toEqual([move.command]);
 
-            const result = runtime.dispatch(move.command);
+            const result = runtime.dispatch({ ...move.command, playerId: seat });
             expect(result.ok).toBe(true);
             commands += 1;
             typesPlayed.add(move.command.type);
             seat = runtime.view(1).turn.playerId;
-            rerender(tableFor(seat, result.events));
+            rerender(tableFor(seat, result.events, commands));
         }
 
         expect(runtime.outcome()).not.toBeNull();

@@ -6,7 +6,7 @@ import { playCuesFor } from '@play/ui-kit';
 import { errorMessage } from '@/api/http.js';
 import { PLAYCOUNT_CUES } from './cues.js';
 import { clearedPiles, splitAtClears } from './events.js';
-import { buildableCardIds, commandToSend, movesBySource, nextSelection, targetsFor } from './targeting.js';
+import { buildableCardIds, movesBySource, nextSelection, targetsFor } from './targeting.js';
 
 // How long the card that completes a pile takes to land before the pile flies off (F1 physical
 // flight, about 320ms, plus its settle).
@@ -20,17 +20,20 @@ const NO_EVENTS = [];
 
 /**
  * The events to fly now. A new batch is passed on in segments (events.js splitAtClears): the
- * card that completes a pile lands first, then the pile clears. The batch the table mounted
- * with is not replayed (a refresh or "See final table" shouldn't re-run the last move).
+ * card that completes a pile lands first, then the pile clears. Only a batch for a command
+ * newer than any seen is played: the batch the table mounted with (a refresh or "See final
+ * table") and an update delivered again must not re-run their move.
  */
-export function useEventSegments(events) {
-    const mountEventsRef = useRef(events);
+export function useEventSegments(events, commandCount) {
+    const playedCountRef = useRef(commandCount);
     const [current, setCurrent] = useState(NO_EVENTS);
 
     useEffect(() => {
-        if (!events || events === mountEventsRef.current) {
+        const isNewCommand = commandCount > playedCountRef.current;
+        if (!isNewCommand || !events || events.length === 0) {
             return undefined;
         }
+        playedCountRef.current = commandCount;
 
         const segments = splitAtClears(events);
         setCurrent(segments[0]);
@@ -43,7 +46,7 @@ export function useEventSegments(events) {
                 clearTimeout(timer);
             }
         };
-    }, [events]);
+    }, [events, commandCount]);
 
     return current;
 }
@@ -131,7 +134,7 @@ export function useCommandSender(sendCommand) {
         async (command) => {
             setIsSending(true);
             try {
-                await sendCommand(commandToSend(command));
+                await sendCommand(command);
                 return true;
             } catch (error) {
                 toast.error(errorMessage(error));
