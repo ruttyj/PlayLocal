@@ -6,6 +6,16 @@
 // PlayCount sends playCard (source -> build:n), discard (hand card -> discard:<seat>:n) and,
 // with an empty hand, endTurn (no source, no target).
 
+/**
+ * The command as the server takes it. A move's command carries the player's id (core builds it
+ * for dispatch), but the server refuses commands that name a player: it sets the id from the
+ * seat that sent it.
+ */
+export function commandToSend(command) {
+    const { playerId, ...rest } = command;
+    return rest;
+}
+
 /** Map cardId -> the moves that start by selecting that card. */
 export function movesBySource(legalMoves) {
     const bySource = new Map();

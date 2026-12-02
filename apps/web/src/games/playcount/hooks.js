@@ -6,7 +6,7 @@ import { playCuesFor } from '@play/ui-kit';
 import { errorMessage } from '@/api/http.js';
 import { PLAYCOUNT_CUES } from './cues.js';
 import { clearedPiles, splitAtClears } from './events.js';
-import { buildableCardIds, movesBySource, nextSelection, targetsFor } from './targeting.js';
+import { buildableCardIds, commandToSend, movesBySource, nextSelection, targetsFor } from './targeting.js';
 
 // How long the card that completes a pile takes to land before the pile flies off (F1 physical
 // flight, about 320ms, plus its settle).
@@ -120,27 +120,27 @@ export function useSeenCards(view) {
 // --- Sending ------------------------------------------------------------------
 
 /**
- * send(command) -> Promise<boolean>. A refusal shows the server's reason as a toast and plays
- * the "command refused" cue (F2). isSending is true while a command is on its way.
+ * send(command) -> Promise<boolean>, for a legal move's command. A refusal shows the server's
+ * reason as a toast (the shell's sendCommand already plays the "refused" cue). isSending is
+ * true while a command is on its way.
  */
-export function useCommandSender(sendCommand, mySeat) {
+export function useCommandSender(sendCommand) {
     const [isSending, setIsSending] = useState(false);
 
     const send = useCallback(
         async (command) => {
             setIsSending(true);
             try {
-                await sendCommand(command);
+                await sendCommand(commandToSend(command));
                 return true;
             } catch (error) {
                 toast.error(errorMessage(error));
-                playCuesFor([{ type: 'commandRefused', playerId: mySeat }], mySeat);
                 return false;
             } finally {
                 setIsSending(false);
             }
         },
-        [sendCommand, mySeat],
+        [sendCommand],
     );
 
     return { send, isSending };

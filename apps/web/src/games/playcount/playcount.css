@@ -372,6 +372,7 @@ button.pc-discard {
     left: 0;
 }
 .pc-discard__empty {
+    display: block;
     width: var(--w);
     height: calc(var(--w) * 1.4);
     border: 1.5px dashed var(--hair-2);

@@ -200,7 +200,7 @@ function TableBody({ match, players, sendCommand, readOnly }) {
     const turnSeat = outcome ? null : view.turn?.playerId ?? null;
     const isMyTurn = legalMoves.length > 0;
 
-    const { send, isSending } = useCommandSender(sendCommand, mySeat);
+    const { send, isSending } = useCommandSender(sendCommand);
     const targeting = useTargeting(legalMoves, send, isSending);
     const seenCards = useSeenCards(view);
     const segment = useEventSegments(match.events);

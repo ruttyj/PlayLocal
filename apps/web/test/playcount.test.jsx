@@ -4,7 +4,7 @@ import { GameRuntime } from '@play/core';
 import { playCount } from '@play/game-playcount';
 import { buildPileFace, faceOf, wildFace } from '../src/games/playcount/faces.js';
 import { buildHint, landedCards, outcomeSummary, readBuildPiles, readOpponents, seatsAfter } from '../src/games/playcount/tableModel.js';
-import { buildableCardIds, movesBySource, nextSelection, sourcelessMove, targetsFor } from '../src/games/playcount/targeting.js';
+import { buildableCardIds, commandToSend, movesBySource, nextSelection, sourcelessMove, targetsFor } from '../src/games/playcount/targeting.js';
 import { clearedPiles, isBigMoment, splitAtClears } from '../src/games/playcount/events.js';
 import { PlayCountTable } from '../src/games/playcount/PlayCountTable.jsx';
 
@@ -104,6 +104,10 @@ describe('PlayCount targeting', () => {
         expect(nextSelection(11, 99, bySource)).toBe(11);
     });
 
+    it('sends commands without the player id, which the server sets', () => {
+        expect(commandToSend({ type: 'endTurn', playerId: 1 })).toEqual({ type: 'endTurn' });
+    });
+
     it('finds the end turn move, which has no card to select', () => {
         expect(sourcelessMove(moves, 'endTurn')).toBeNull();
         const endTurn = { command: { type: 'endTurn', playerId: 1 }, targets: [] };
@@ -180,7 +184,8 @@ describe('PlayCount table', () => {
             // Each fireEvent is its own act, so the selection redraws between the two taps.
             selectAndTarget(container, move, runtime.view(seat));
             await act(async () => {});
-            expect(sent).toEqual([move.command]);
+            const { playerId, ...withoutPlayer } = move.command;
+            expect(sent).toEqual([withoutPlayer]);
 
             const result = runtime.dispatch(move.command);
             expect(result.ok).toBe(true);
