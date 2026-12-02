@@ -17,9 +17,18 @@ import { newId, newSeed as randomSeed } from '../lib/random.js';
 // the commands after it, then replays from the seed. That is still a full replay: true state
 // snapshots need core to grow serialise/restore.
 
-/** The complete commands this seat may send now, annotated for the client (core's legalMoves). */
+/**
+ * The complete commands this seat may send now, annotated for the client (core's legalMoves).
+ * The server sets a command's playerId from the sender's seat and refuses one that carries its
+ * own, so it is left out here: the client can send any move's command exactly as given.
+ */
 function legalMovesFor(live, seat) {
-    return live.runtime.legalMoves(seat);
+    return live.runtime.legalMoves(seat).map(withoutPlayerId);
+}
+
+function withoutPlayerId(move) {
+    const { playerId, ...command } = move.command;
+    return { ...move, command };
 }
 
 export class MatchService {

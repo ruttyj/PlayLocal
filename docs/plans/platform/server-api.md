@@ -125,7 +125,8 @@ Server -> client (`SERVER_MESSAGE`):
   `{ command, label?, source?, targets: [], requestId?, picks? }`, where `source`/`targets` name
   places by `zoneId`, `cardId`, `playerId` or `area`, and `picks` (`{ field, kind: 'cards',
   options, min, max, minValue? }`) describes cards the player still chooses; `command` already
-  holds a suggested choice. See core-contract.md for details.
+  holds a suggested choice and never carries `playerId` (the server sets it), so it can be sent
+  as is. See core-contract.md for details.
 - `GameSummary { id, name, version, minPlayers, maxPlayers, defaultOptions }`.
 
 ## Launcher-only (not for the web client)

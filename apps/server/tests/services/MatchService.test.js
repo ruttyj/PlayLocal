@@ -175,6 +175,7 @@ describe('legal moves in the view', () => {
         assert.ok(Array.isArray(moves));
         for (const move of moves) {
             assert.equal(typeof move.command.type, 'string');
+            assert.equal('playerId' in move.command, false, 'the server sets playerId itself');
         }
     });
 
