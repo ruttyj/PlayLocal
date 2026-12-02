@@ -8,10 +8,11 @@ import { useZoneAnchor } from '../motion/ZoneTransitions.jsx';
  *   zoneId?      flight anchor id ('bank:2')
  *   label?       a small caps caption
  *   targetable   glows and becomes a button calling onTap
+ *   chosen       already tapped as one of a move's places, while the next one is picked
  *   plain        no dashed border (the zone is only an anchor and a tap target)
  *   className?   extra classes for layout
  */
-export function Zone({ zoneId, label, targetable = false, plain = false, onTap, className = '', children }) {
+export function Zone({ zoneId, label, targetable = false, chosen = false, plain = false, onTap, className = '', children }) {
     const anchorRef = useZoneAnchor(zoneId);
     const isButton = targetable && Boolean(onTap);
 
@@ -20,6 +21,7 @@ export function Zone({ zoneId, label, targetable = false, plain = false, onTap, 
         className: `pk-zone ${className}`.trim(),
         'data-zone-id': zoneId,
         'data-targetable': targetable ? '' : undefined,
+        'data-chosen': chosen ? '' : undefined,
         'data-plain': plain ? '' : undefined,
     };
 

@@ -3,12 +3,19 @@
 //
 // board: { anchors, perPlayerKinds }
 //   anchors        { zoneId: rect } for every zone drawn on this screen, plus 'seat:<playerId>'
-//                  rects; a rect is { left, top, width, height } in viewport pixels
+//                  rects and any 'card:<cardId>' slots; a rect is { left, top, width, height }
+//                  in viewport pixels
 //   perPlayerKinds a Set of zone kinds that belong to a player ('hand', 'bank', ...)
 // preset: { duration, stagger } in ms (MOTION_PRESETS)
 //
 // Returns one flight per cardMoved event that has a start and an end on this screen:
-//   { key, cardId, faceUp, from, to, delay, duration }
+//   { key, cardId, faceUp, from, to, fromZoneId, toZoneId, delay, duration }
+// where from / to are rects and fromZoneId / toZoneId the event's zone ids.
+
+/** The anchor id of one card's own slot on the table: a flight for that card lands there. */
+export function cardAnchorId(cardId) {
+    return `card:${cardId}`;
+}
 
 /**
  * The player a zone belongs to, or null for a shared zone.
@@ -46,9 +53,20 @@ function anchorFor(zoneId, board) {
     return board.anchors[`seat:${owner}`] ?? null;
 }
 
+// A card whose own slot is drawn (the table registered 'card:<id>') lands in that slot rather
+// than the middle of its zone.
+function destinationFor(event, board) {
+    const hasCard = event.cardId !== null && event.cardId !== undefined;
+    const slot = hasCard ? board.anchors[cardAnchorId(event.cardId)] : undefined;
+    if (slot) {
+        return slot;
+    }
+    return anchorFor(event.to, board);
+}
+
 function flightFor(event, board, preset, index) {
     const from = anchorFor(event.from, board);
-    const to = anchorFor(event.to, board);
+    const to = destinationFor(event, board);
     if (!from || !to) {
         return null;
     }
@@ -61,6 +79,8 @@ function flightFor(event, board, preset, index) {
         faceUp: hasCard,
         from,
         to,
+        fromZoneId: event.from,
+        toZoneId: event.to,
         delay: index * preset.stagger,
         duration: preset.duration,
     };

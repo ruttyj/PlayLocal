@@ -62,6 +62,17 @@ describe('planFlights', () => {
         expect(planFlights(events, board, MOTION_PRESETS.physical)).toEqual([]);
     });
 
+    it('lands a card in its own slot when the table draws one', () => {
+        const withSlot = { ...board, anchors: { ...board.anchors, 'card:5': rect(120, 310) } };
+        const events = [
+            { type: 'cardMoved', cardId: 5, from: 'deck', to: 'hand:1' },
+            { type: 'cardMoved', cardId: 6, from: 'deck', to: 'hand:1' },
+        ];
+        const [five, six] = planFlights(events, withSlot, MOTION_PRESETS.physical);
+        expect(five).toMatchObject({ to: withSlot.anchors['card:5'], fromZoneId: 'deck', toZoneId: 'hand:1' });
+        expect(six.to).toEqual(board.anchors['hand:1']);
+    });
+
     it('reads owners from per-player zone ids only', () => {
         const kinds = new Set(['hand', 'discard']);
         expect(ownerOf('hand:2', kinds)).toBe(2);

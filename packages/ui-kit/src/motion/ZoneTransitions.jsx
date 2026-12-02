@@ -3,17 +3,19 @@
 //   <ZoneTransitionProvider>            once around a table; draws the flight layer
 //   useZoneAnchor(zoneId)               a ref for any element a card can fly to or from
 //                                       (Pile, Zone and Seat take a `zoneId` prop and call it)
+//   useCardAnchor(cardId)               a ref for one card's own slot: its flights land there
 //   useZoneTransitions(events, opts)    plays the flights for each new batch of events
 //
-// This is the basic version: flights are drawn over the table while the view has already moved
-// the card, so a table that wants the card to "arrive" hides it while `inFlight` has its id.
-// The view-after-landing queue described in F1 is a later refinement.
+// Flights are drawn over the table while the view has already moved the card, so a table that
+// wants the card to "arrive" hides it while `inFlight` has its id (or plays its events through
+// usePlaybackQueue, which hides arriving cards until their step lands). A flight ends when its
+// animation completes or, when the browser never runs it (a background tab), on a timer.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import { Card } from '../components/Card.jsx';
 import { MOTION_PRESETS, transitions, useIsMotionReduced } from './presets.js';
-import { planFlights } from './planFlights.js';
+import { cardAnchorId, planFlights } from './planFlights.js';
 import { cardWidths } from '../tokens.js';
 
 const ZoneTransitionContext = createContext(null);
@@ -21,38 +23,67 @@ const ZoneTransitionContext = createContext(null);
 // The width a flying card is drawn at, between the sizes most hands and piles use.
 const FLIGHT_CARD_SIZE = 'sm';
 
+// How long past its planned end a flight may run before it is taken down anyway. Springs settle
+// a little after `duration`; past this the animation isn't running at all.
+const FLIGHT_GRACE_MS = 1200;
+
 // --- Anchors --------------------------------------------------------------
 
-/** { zoneId: rect } for every registered anchor that is on the page now. */
-function measureAnchors(elements) {
+/**
+ * { zoneId: rect } for every anchor on the page now. When several elements register the same
+ * zone (a collection drawn in a summary chip and in an open tableau), the newest one still on
+ * the page wins.
+ */
+function measureAnchors(elementsByZone) {
     const anchors = {};
-    for (const [zoneId, element] of elements) {
-        if (!element.isConnected) {
-            continue;
+    for (const [zoneId, elements] of elementsByZone) {
+        for (let index = elements.length - 1; index >= 0; index -= 1) {
+            const element = elements[index];
+            if (!element.isConnected) {
+                continue;
+            }
+            const rect = element.getBoundingClientRect();
+            anchors[zoneId] = { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+            break;
         }
-        const rect = element.getBoundingClientRect();
-        anchors[zoneId] = { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
     }
     return anchors;
 }
 
 /**
- * A ref callback that registers its element as the anchor for `zoneId` ('hand:2', 'build:1',
- * 'seat:<playerId>'). Returns undefined outside a provider or without an id, so it can be passed
- * straight to `ref` either way.
+ * A ref callback that registers its element as an anchor for `zoneId` ('hand:2', 'build:1',
+ * 'seat:<playerId>'). Several elements may register one zone; each unregisters only itself.
+ * Does nothing outside a provider or without an id, so it can be passed to `ref` either way.
  */
 export function useZoneAnchor(zoneId) {
     const context = useContext(ZoneTransitionContext);
     const registerAnchor = context?.registerAnchor;
+    const unregisterAnchor = context?.unregisterAnchor;
+    const elementRef = useRef(null);
+
     return useCallback(
         (element) => {
             if (!registerAnchor || zoneId === undefined || zoneId === null) {
                 return;
             }
-            registerAnchor(zoneId, element);
+            if (element) {
+                elementRef.current = element;
+                registerAnchor(zoneId, element);
+                return;
+            }
+            if (elementRef.current) {
+                unregisterAnchor(zoneId, elementRef.current);
+                elementRef.current = null;
+            }
         },
-        [registerAnchor, zoneId],
+        [registerAnchor, unregisterAnchor, zoneId],
     );
+}
+
+/** A ref for the element drawing one card on the table: flights for that card land on it. */
+export function useCardAnchor(cardId) {
+    const hasCard = cardId !== null && cardId !== undefined;
+    return useZoneAnchor(hasCard ? cardAnchorId(cardId) : undefined);
 }
 
 // --- Flight layer ---------------------------------------------------------
@@ -66,31 +97,37 @@ function centreOf(rect, width) {
     };
 }
 
-function Flight({ flight, renderCard, reduced, onDone }) {
+function flightAnimation(flight, reduced) {
     const width = cardWidths[FLIGHT_CARD_SIZE];
     const from = centreOf(flight.from, width);
     const to = centreOf(flight.to, width);
     const delay = flight.delay / 1000;
 
-    let animation;
     if (reduced) {
         // Reduced motion: no travel, a short fade at the destination.
-        animation = {
+        return {
             initial: { x: to.x, y: to.y, opacity: 0 },
             animate: { x: to.x, y: to.y, opacity: [0, 1, 0] },
             transition: { duration: 0.3, delay },
         };
-    } else {
-        animation = {
-            initial: { x: from.x, y: from.y, scale: 1, rotate: 0, opacity: 1 },
-            animate: { x: to.x, y: to.y, scale: [1, 1.12, 1], rotate: [0, -8, 0], opacity: 1 },
-            transition: { ...transitions.physical, delay, scale: { duration: flight.duration / 1000, delay } },
-        };
     }
+    return {
+        initial: { x: from.x, y: from.y, scale: 1, rotate: 0, opacity: 1 },
+        animate: { x: to.x, y: to.y, scale: [1, 1.12, 1], rotate: [0, -8, 0], opacity: 1 },
+        transition: { ...transitions.physical, delay, scale: { duration: flight.duration / 1000, delay } },
+    };
+}
+
+function Flight({ flight, reduced, onDone }) {
+    // The safety net: a flight the browser never animates still ends, so its card shows.
+    useEffect(() => {
+        const timer = setTimeout(() => onDone(flight.key), flight.delay + flight.duration + FLIGHT_GRACE_MS);
+        return () => clearTimeout(timer);
+    }, [flight, onDone]);
 
     return (
-        <motion.div className="pk-flight" {...animation} onAnimationComplete={() => onDone(flight.key)}>
-            {renderCard(flight, FLIGHT_CARD_SIZE)}
+        <motion.div className="pk-flight" {...flightAnimation(flight, reduced)} onAnimationComplete={() => onDone(flight.key)}>
+            {flight.renderCard(flight, FLIGHT_CARD_SIZE)}
         </motion.div>
     );
 }
@@ -106,7 +143,7 @@ function FlightLayer({ flights, reduced, onDone }) {
     return createPortal(
         <div className="pk-flight-layer" aria-hidden="true">
             {flights.map((flight) => (
-                <Flight key={flight.key} flight={flight} renderCard={flight.renderCard} reduced={reduced} onDone={onDone} />
+                <Flight key={flight.key} flight={flight} reduced={reduced} onDone={onDone} />
             ))}
         </div>,
         document.body,
@@ -115,18 +152,32 @@ function FlightLayer({ flights, reduced, onDone }) {
 
 // --- Provider -------------------------------------------------------------
 
-export function ZoneTransitionProvider({ children }) {
+function useAnchorRegistry() {
     const elementsRef = useRef(new Map());
-    const [flights, setFlights] = useState([]);
-    const reduced = useIsMotionReduced();
 
     const registerAnchor = useCallback((zoneId, element) => {
-        if (element) {
-            elementsRef.current.set(zoneId, element);
-        } else {
+        const elements = (elementsRef.current.get(zoneId) ?? []).filter((existing) => existing !== element);
+        elements.push(element);
+        elementsRef.current.set(zoneId, elements);
+    }, []);
+
+    const unregisterAnchor = useCallback((zoneId, element) => {
+        const elements = (elementsRef.current.get(zoneId) ?? []).filter((existing) => existing !== element);
+        if (elements.length === 0) {
             elementsRef.current.delete(zoneId);
+        } else {
+            elementsRef.current.set(zoneId, elements);
         }
     }, []);
+
+    const measure = useCallback(() => measureAnchors(elementsRef.current), []);
+    return { registerAnchor, unregisterAnchor, measure };
+}
+
+export function ZoneTransitionProvider({ children }) {
+    const { registerAnchor, unregisterAnchor, measure } = useAnchorRegistry();
+    const [flights, setFlights] = useState([]);
+    const reduced = useIsMotionReduced();
 
     const launch = useCallback((newFlights) => {
         setFlights((existing) => [...existing, ...newFlights]);
@@ -136,11 +187,9 @@ export function ZoneTransitionProvider({ children }) {
         setFlights((existing) => existing.filter((flight) => flight.key !== key));
     }, []);
 
-    const measure = useCallback(() => measureAnchors(elementsRef.current), []);
-
     const value = useMemo(
-        () => ({ registerAnchor, launch, measure, reduced, flights }),
-        [registerAnchor, launch, measure, reduced, flights],
+        () => ({ registerAnchor, unregisterAnchor, launch, measure, reduced, flights }),
+        [registerAnchor, unregisterAnchor, launch, measure, reduced, flights],
     );
 
     return (
@@ -156,13 +205,15 @@ export function ZoneTransitionProvider({ children }) {
 let batchCounter = 0;
 
 /**
- * Plays the flights for `events` (a MatchUpdate's events) each time a new array arrives.
+ * Plays the flights for `events` (a MatchUpdate's events, or a playback step's) each time a new
+ * array arrives.
  * options:
  *   perPlayerKinds  zone kinds owned by a player (['hand', 'bank']), so a move into a hidden
  *                   zone flies to that player's seat anchor
  *   isBigMoment?    (events) => boolean: use the cinematic timing for this batch
  *   renderCard?     (flight, size) => element; defaults to a face-down card. flight.cardId is
- *                   null for moves this viewer may not see.
+ *                   null for moves this viewer may not see; flight.fromZoneId / toZoneId say
+ *                   where it goes (a card off the deck can turn face up: TurningCard)
  * Returns { inFlight }: a Set of the card ids flying now.
  */
 export function useZoneTransitions(events, { perPlayerKinds = [], isBigMoment, renderCard = defaultRenderCard } = {}) {

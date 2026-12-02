@@ -1,6 +1,12 @@
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { CardRow } from '../src/components/CardRow.jsx';
+import { GameTheme } from '../src/components/GameTheme.jsx';
+import { FullScreenMoment, MomentBanner } from '../src/components/Moments.jsx';
+import { TurnTimerRing } from '../src/components/TurnTimerRing.jsx';
+import { ZoneTransitionProvider, useZoneAnchor, useZoneTransitions } from '../src/motion/ZoneTransitions.jsx';
+import { accentFor } from '../src/tokens.js';
 import { Card } from '../src/components/Card.jsx';
 import { Hand } from '../src/components/Hand.jsx';
 import { Pile } from '../src/components/Pile.jsx';
@@ -126,6 +132,133 @@ describe('Sheet', () => {
         );
         fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
         expect(onOpenChange).not.toHaveBeenCalled();
+    });
+});
+
+describe('Sheet in a game', () => {
+    it('takes the accent of the GameTheme it opens from, though it renders in a portal', () => {
+        render(
+            <GameTheme gameId="playflip">
+                <Sheet open title="Round 3" onOpenChange={() => {}}>
+                    <p>Scores</p>
+                </Sheet>
+            </GameTheme>,
+        );
+        expect(screen.getByRole('dialog')).toHaveStyle({ '--acc': accentFor('playflip') });
+    });
+});
+
+describe('chosen and timer states', () => {
+    it('marks a chosen card and zone', () => {
+        render(
+            <>
+                <Card face={{ tone: '#159c90', big: '7' }} chosen onTap={() => {}} />
+                <Zone label="Bank" chosen />
+            </>,
+        );
+        expect(screen.getByRole('button', { name: '7' })).toHaveAttribute('data-chosen');
+        expect(screen.getByText('Bank').parentElement).toHaveAttribute('data-chosen');
+    });
+
+    it('draws no ring when there is nothing to count down to', () => {
+        render(<TurnTimerRing><span>Mia</span></TurnTimerRing>);
+        expect(screen.queryByRole('timer')).toBeNull();
+        expect(screen.getByText('Mia')).toBeInTheDocument();
+    });
+});
+
+describe('CardRow and moments', () => {
+    it('puts each card in its own slot', () => {
+        const { container } = render(
+            <CardRow size="sm" emptyText="No cards">
+                <Card key="a" face={{ tone: '#000', big: '1' }} />
+                <Card key="b" face={{ tone: '#000', big: '2' }} />
+            </CardRow>,
+        );
+        expect(container.querySelectorAll('.pk-card-row__slot')).toHaveLength(2);
+        expect(screen.queryByText('No cards')).toBeNull();
+    });
+
+    it('says so when the row is empty', () => {
+        render(<CardRow size="sm" emptyText="No cards yet" />);
+        expect(screen.getByText('No cards yet')).toBeInTheDocument();
+    });
+
+    it('shows a full-screen moment and its banner while they are set', () => {
+        updateFeedbackSettings({ motion: 'reduced' });
+        render(
+            <>
+                <MomentBanner moment={{ key: 1, text: 'Jo busted on a 9', tone: 'bad' }} />
+                <FullScreenMoment moment={{ key: 1, title: 'Bust', detail: '0 this round', look: 'word', celebrate: true }} />
+            </>,
+        );
+        expect(screen.getByText('Jo busted on a 9')).toBeInTheDocument();
+        expect(screen.getByText('Bust').closest('.pk-moment')).toHaveAttribute('data-look', 'word');
+        // No rays under reduced motion.
+        expect(document.querySelector('.pk-rays')).toBeNull();
+    });
+});
+
+describe('flight anchors', () => {
+    const moveEvents = [{ type: 'cardMoved', cardId: 4, from: 'deck', to: 'collection:1' }];
+
+    // Two elements may anchor collection:1; the move is played on the second render.
+    function Anchors({ showFirst, showSecond, events = moveEvents }) {
+        return (
+            <>
+                {showFirst && <AnchorBox name="first" />}
+                {showSecond && <AnchorBox name="second" />}
+                <Pile zoneId="deck" top={null} count={3} />
+                <Mover events={events} />
+            </>
+        );
+    }
+
+    function AnchorBox({ name }) {
+        const ref = useZoneAnchor('collection:1');
+        return <div ref={ref} data-testid={name} />;
+    }
+
+    let launched = [];
+    // Records how many cards are in flight on each render.
+    function Mover({ events }) {
+        const { inFlight } = useZoneTransitions(events, {});
+        launched.push(inFlight.size);
+        return null;
+    }
+
+    it('keeps a zone anchored while another element for it is still on the page', () => {
+        launched = [];
+        const { rerender } = render(
+            <ZoneTransitionProvider>
+                <Anchors showFirst showSecond events={[]} />
+            </ZoneTransitionProvider>,
+        );
+        rerender(
+            <ZoneTransitionProvider>
+                <Anchors showFirst={false} showSecond />
+            </ZoneTransitionProvider>,
+        );
+        expect(launched[launched.length - 1]).toBe(1);
+    });
+
+    it('ends a flight that never animates on a timer', () => {
+        vi.useFakeTimers();
+        try {
+            launched = [];
+            render(
+                <ZoneTransitionProvider>
+                    <Anchors showFirst />
+                </ZoneTransitionProvider>,
+            );
+            expect(launched[launched.length - 1]).toBe(1);
+            act(() => {
+                vi.advanceTimersByTime(3000);
+            });
+            expect(launched[launched.length - 1]).toBe(0);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });
 
