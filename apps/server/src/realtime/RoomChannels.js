@@ -131,6 +131,23 @@ export class RoomChannels {
         }
     }
 
+    // --- Closing --------------------------------------------------------
+
+    /**
+     * Lets go of a closed room's sequence number. Closing is final and removes every member, so
+     * nobody can subscribe again and stale detection no longer needs it. An open room keeps its
+     * seq even with nobody subscribed: dropping it would restart the numbers, and a client coming
+     * back could then match a seq it last saw before the restart and miss its resync.
+     */
+    forgetRoom(roomId) {
+        this.#seqs.delete(roomId);
+    }
+
+    /** Whether a sequence number is still kept for the room (tests check closed rooms are let go). */
+    isNumbering(roomId) {
+        return this.#seqs.has(roomId);
+    }
+
     // --- Helpers --------------------------------------------------------
 
     #sendSnapshot(socket, roomId, seq) {

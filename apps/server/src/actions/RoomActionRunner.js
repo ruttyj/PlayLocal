@@ -1,4 +1,4 @@
-import { ERROR_CODE, validateActionBody } from '@play/protocol';
+import { ERROR_CODE, ROOM_STATUS, validateActionBody } from '@play/protocol';
 import { ActionError, fromCheckFailure } from '../domain/errors.js';
 import { RoomUnitOfWork } from './RoomUnitOfWork.js';
 
@@ -104,6 +104,9 @@ export class RoomActionRunner {
             publisher.publishRoom(work.room.id);
             for (const update of work.matchUpdates) {
                 publisher.publishMatch(work.room.id, update.matchId, update.events);
+            }
+            if (work.room.status === ROOM_STATUS.CLOSED) {
+                publisher.forgetRoom(work.room.id);
             }
         } catch (error) {
             this.logger.error(`Publishing room ${work.room.id} failed`, error);

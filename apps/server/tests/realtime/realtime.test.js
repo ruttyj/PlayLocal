@@ -1,6 +1,6 @@
 import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { ERROR_CODE, SERVER_MESSAGE } from '@play/protocol';
+import { ERROR_CODE, ROOM_STATUS, SERVER_MESSAGE } from '@play/protocol';
 import { isAllowedOrigin } from '../../src/realtime/RealtimeServer.js';
 import { FakeSocket } from '../support/fakeSockets.js';
 import { createLobby, startMatch } from '../support/serviceFixture.js';
@@ -219,5 +219,23 @@ describe('publishing', () => {
 
         assert.deepEqual(guestSocket.sent, [{ type: SERVER_MESSAGE.REMOVED, roomId: lobby.roomId }]);
         assert.equal(guestSocket.rooms.size, 0);
+    });
+});
+
+describe('sequence numbers', () => {
+    it('are kept while the room is open, even with nobody subscribed, and let go when it closes', () => {
+        const lobby = useLobby();
+        const channels = fixture.get('roomChannels');
+        const hostSocket = new FakeSocket(lobby.host);
+        subscribe(lobby, hostSocket);
+
+        lobby.server.disconnect(hostSocket);
+        assert.equal(channels.isNumbering(lobby.roomId), true);
+
+        subscribe(lobby, new FakeSocket(lobby.host));
+        fixture.run(lobby.guests[0], 'leave', lobby.roomId);
+        fixture.run(lobby.host, 'leave', lobby.roomId);
+        assert.equal(fixture.get('roomService').viewOf(lobby.roomId).status, ROOM_STATUS.CLOSED);
+        assert.equal(channels.isNumbering(lobby.roomId), false);
     });
 });
