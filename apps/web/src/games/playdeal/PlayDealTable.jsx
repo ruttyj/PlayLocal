@@ -6,7 +6,7 @@
 // be selected, then that move's places glow (G1). Moves with picks open a sheet (C2), and the
 // request waiting on the viewer opens the request sheet. Nothing here decides what is legal.
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ZoneTransitionProvider, useZoneTransitions } from '@play/ui-kit';
+import { ZoneTransitionProvider, useMediaQuery, useZoneTransitions } from '@play/ui-kit';
 import { indexCards } from './model/cards.js';
 import { isCinematicBatch } from './model/narrate.js';
 import { opponentsInTurnOrder, playerOf, requestsWaitingOn, turnInfo } from './model/table.js';
@@ -17,12 +17,11 @@ import { Centre } from './components/Centre.jsx';
 import { HandFan } from './components/HandFan.jsx';
 import { MyTable } from './components/MyTable.jsx';
 import { Opponents } from './components/Opponents.jsx';
-import { MomentOverlay, RequestBanner } from './components/Overlays.jsx';
+import { PlayDealMoment, RequestBanner } from './components/Overlays.jsx';
 import { PdCard } from './components/PdCard.jsx';
 import { TableContext } from './components/TableContext.js';
 import { useCommandSender, useTableInput } from './useTableInput.js';
 import { useTableStory } from './useTableStory.js';
-import { useFlightWatchdog } from './useFlightWatchdog.js';
 import './playdeal.css';
 
 const UNKNOWN_PLAYER = { name: 'Player', color: '#6d6a7c', online: false };
@@ -49,23 +48,6 @@ function usePlayerNames(players, viewerId) {
 }
 
 // --- Layout helpers --------------------------------------------------------------
-
-function useMediaQuery(query) {
-    const read = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(query).matches;
-    const [matches, setMatches] = useState(read);
-
-    useEffect(() => {
-        if (typeof window.matchMedia !== 'function') {
-            return undefined;
-        }
-        const list = window.matchMedia(query);
-        const update = () => setMatches(list.matches);
-        list.addEventListener('change', update);
-        return () => list.removeEventListener('change', update);
-    }, [query]);
-
-    return matches;
-}
 
 /** Opponents whose cards or sets are glowing targets open by themselves (C2 option C). */
 function opponentsWithTargets(step, viewerId) {
@@ -162,7 +144,7 @@ function turnButtons({ moves, turn, input, discardSheet }) {
 
 // --- Table ---------------------------------------------------------------------------
 
-function TableBody({ match, players, sendCommand, readOnly }) {
+function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
     const view = match.view;
     const viewerId = match.seat;
     const moves = useMemo(() => {
@@ -176,7 +158,7 @@ function TableBody({ match, players, sendCommand, readOnly }) {
     const ctx = useMemo(() => ({ view, cards: indexCards(view), nameOf, viewerId }), [view, nameOf, viewerId]);
     const { send, isSending } = useCommandSender(sendCommand);
     const input = useTableInput({ moves, ctx, send });
-    const story = useTableStory(match, ctx);
+    const story = useTableStory(match, ctx, onPlayedThrough);
     const [isLogOpen, setIsLogOpen] = useState(false);
     const isTall = useMediaQuery('(min-height: 760px)');
 
@@ -203,8 +185,8 @@ function TableBody({ match, players, sendCommand, readOnly }) {
     const opponents = useOpenOpponents(input.step, viewerId);
     const isMyActionPhase = turn?.playerId === viewerId && turn?.phase === 'action';
 
-    const hiddenIds = useFlightWatchdog(inFlight);
-    const table = { ctx, input, hiddenIds, moves, isSending };
+    // Cards still flying in are drawn once they land (a flight that never runs ends on a timer).
+    const table = { ctx, input, hiddenIds: inFlight, moves, isSending };
 
     function handCardState(card) {
         const state = input.stateOf(cardKey(card.id));
@@ -246,7 +228,7 @@ function TableBody({ match, players, sendCommand, readOnly }) {
                             zoneId={`hand:${viewerId}`}
                             stateOf={handCardState}
                             onTap={(card) => input.tap(cardKey(card.id), () => input.inspect(card))}
-                            hiddenIds={hiddenIds}
+                            hiddenIds={inFlight}
                         />
                     </div>
                 </div>
@@ -280,12 +262,15 @@ function TableBody({ match, players, sendCommand, readOnly }) {
             )}
             <CardInspector card={input.inspected} onClose={() => input.inspect(null)} />
             <LogSheet open={isLogOpen} onOpenChange={setIsLogOpen} lines={story.lines} />
-            <MomentOverlay moment={story.moment} onDone={story.endMoment} />
+            <PlayDealMoment moment={story.moment} />
         </TableContext.Provider>
     );
 }
 
-/** The plugin Table contract: { match, room, players, me, sendCommand, readOnly }. */
+/**
+ * The plugin Table contract: { match, room, players, me, sendCommand, readOnly, onPlayedThrough }.
+ * onPlayedThrough is called once each update's moments have played (the last one is the win).
+ */
 export function PlayDealTable(props) {
     return (
         <ZoneTransitionProvider>

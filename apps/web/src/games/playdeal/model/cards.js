@@ -236,8 +236,10 @@ function wildLook(view, card) {
     return look;
 }
 
-function superWildLook(view, card) {
-    const set = currentSet(view, card);
+// A super wild keeps its 'ambiguous' set in the view even inside a coloured district, so the
+// district it sits in (collectionSet) names it there.
+function superWildLook(view, card, collectionSet) {
+    const set = collectionSet ?? currentSet(view, card);
     let title = 'Any district';
     if (set !== AMBIGUOUS_SET) {
         title = districtName(view, set);
@@ -310,8 +312,11 @@ function actionLook(view, card) {
     };
 }
 
-/** { face, className?, style? } for a card in the view; a face-down look for null. */
-export function cardLook(view, card) {
+/**
+ * { face, className?, style? } for a card in the view; a face-down look for null.
+ * collectionSet: the set of the district the card is drawn in, if it is in one.
+ */
+export function cardLook(view, card, { collectionSet } = {}) {
     if (!card) {
         return { face: null };
     }
@@ -324,7 +329,7 @@ export function cardLook(view, card) {
         return cashLook(view, card);
     }
     if (isSuperWild(view, card)) {
-        return superWildLook(view, card);
+        return superWildLook(view, card, collectionSet);
     }
     if (isWild(view, card)) {
         return wildLook(view, card);

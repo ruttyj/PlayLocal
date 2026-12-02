@@ -31,10 +31,16 @@ function useNow(isRunning) {
  * props (either form):
  *   progress            0..1 left, when the caller computes it
  *   deadline, totalMs   epoch ms the turn ends and its full length; the ring ticks itself
+ * With neither (nothing to count down to) it draws no ring: a full ring would promise a timer
+ * that isn't there.
  */
 export function TurnTimerRing({ progress, deadline, totalMs, children }) {
     const isSelfTimed = progress === undefined && Boolean(deadline);
     const now = useNow(isSelfTimed);
+    const hasTimer = progress !== undefined || isSelfTimed;
+    if (!hasTimer) {
+        return children;
+    }
 
     let fraction = progress ?? 1;
     if (isSelfTimed) {

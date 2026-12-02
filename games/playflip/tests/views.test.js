@@ -1,6 +1,6 @@
 import { assert } from 'chai';
 import { CoreEvent } from '@play/core';
-import { PlayFlipEvent, PlayerStatus, Phase, ChoiceKind } from '../src/index.js';
+import { PlayFlipEvent, PlayerStatus, Phase, ChoiceKind, DECK_LIST } from '../src/index.js';
 import {
     playFlip,
     startMatch,
@@ -58,6 +58,25 @@ describe('PlayFlip views', () => {
             assert.deepEqual(view.zones.discard.cards.map(card => card.key), ['NUMBER_8', 'LIFELINE']);
             assert.deepEqual(lineKeysInView(view, 1), ['NUMBER_8']);
             assert.deepEqual(lineKeysInView(view, 2), ['PLUS_6']);
+        });
+
+        it('counts what the deck still holds by key: the whole deck minus every card in sight', () => {
+            const runtime = startMatch({ players: [1, 2, 3] });
+            rigRoundWithoutDeal(runtime, {
+                lines: { 1: ['NUMBER_8', 'NUMBER_12'], 2: ['NUMBER_8', 'LIFELINE'], 3: ['NUMBER_0'] },
+            });
+
+            const remaining = runtime.view(2).deckRemaining;
+
+            assert.equal(remaining.NUMBER_8, DECK_LIST.NUMBER_8 - 2);
+            assert.equal(remaining.NUMBER_12, DECK_LIST.NUMBER_12 - 1);
+            assert.equal(remaining.LIFELINE, DECK_LIST.LIFELINE - 1);
+            assert.notProperty(remaining, 'NUMBER_0', 'the only 0 is in a line');
+            let total = 0;
+            for (const count of Object.values(remaining)) {
+                total += count;
+            }
+            assert.equal(total, runtime.view(2).zones.deck.count);
         });
 
         it('shows every player the same table', () => {
@@ -189,7 +208,14 @@ describe('PlayFlip seeded scenario', () => {
         const end = expectOk(stay(runtime, 3));
 
         assert.deepEqual(eventsOfType(end.events, PlayFlipEvent.ROUND_SCORED), [
-            { type: PlayFlipEvent.ROUND_SCORED, round: 1, scores: { 1: 0, 2: 19, 3: 22 }, totals: { 1: 0, 2: 19, 3: 22 } },
+            {
+                type: PlayFlipEvent.ROUND_SCORED,
+                round: 1,
+                scores: { 1: 0, 2: 19, 3: 22 },
+                totals: { 1: 0, 2: 19, 3: 22 },
+                statuses: { 1: PlayerStatus.BUSTED, 2: PlayerStatus.STAYED, 3: PlayerStatus.STAYED },
+                luckySevenBy: null,
+            },
         ]);
         const next = runtime.view(1);
         assert.include(next.round, { number: 2, dealerId: 1, turnPlayerId: 2 });

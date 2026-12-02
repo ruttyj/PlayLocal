@@ -3,18 +3,17 @@
 // when a move starts with it, and the places those moves go glow. Card flights come from the
 // cardMoved events (F1), with the cinematic timing when a pile reaches 12 and clears.
 //
-// Plugin Table contract: { match, room, players, me, sendCommand, readOnly }, where match is this
-// seat's MatchUpdate { seat, events, view, legalMoves, outcome, ... } and players are
-// [{ seat, playerId, name, color, online, isMe }].
+// Plugin Table contract: { match, room, players, me, sendCommand, readOnly, onPlayedThrough },
+// where match is this seat's MatchUpdate { seat, events, view, legalMoves, outcome, ... } and
+// players are [{ seat, playerId, name, color, online, isMe }].
 import { motion } from 'framer-motion';
-import { Avatar, Card, Hand, TurnTimerRing, ZoneTransitionProvider, useMotionPreset, useZoneAnchor, useZoneTransitions } from '@play/ui-kit';
+import { Avatar, Card, Hand, ZoneTransitionProvider, useMediaQuery, useMotionPreset, useZoneAnchor, useZoneTransitions } from '@play/ui-kit';
 import { faceOf, isWildCard } from './faces.js';
 import { isBigMoment } from './events.js';
 import {
     useClearBursts,
     useCommandSender,
     useEventSegments,
-    useMediaQuery,
     usePlayCountCues,
     useSeenCards,
     useTargeting,
@@ -55,9 +54,7 @@ function TurnWho({ turnSeat, mySeat, players }) {
     const player = players.find((candidate) => candidate.seat === turnSeat);
     return (
         <>
-            <TurnTimerRing progress={1}>
-                <Avatar name={player?.name ?? '?'} color={player?.color} size="sm" />
-            </TurnTimerRing>
+            <Avatar name={player?.name ?? '?'} color={player?.color} size="sm" />
             <span>{nameOf(players, turnSeat, mySeat)}&apos;s turn</span>
         </>
     );
@@ -191,7 +188,7 @@ function clearOnBackgroundTap(event, targeting) {
     }
 }
 
-function TableBody({ match, players, sendCommand, readOnly }) {
+function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
     const view = match.view;
     const definitions = view.definitions;
     const mySeat = match.seat ?? players.find((player) => player.isMe)?.seat;
@@ -203,7 +200,7 @@ function TableBody({ match, players, sendCommand, readOnly }) {
     const { send, isSending } = useCommandSender(sendCommand);
     const targeting = useTargeting(legalMoves, send, isSending);
     const seenCards = useSeenCards(view);
-    const segment = useEventSegments(match.events, match.commandCount);
+    const segment = useEventSegments(match, onPlayedThrough);
     const bursts = useClearBursts(segment);
     usePlayCountCues(segment, mySeat);
     const { inFlight } = useZoneTransitions(segment, {

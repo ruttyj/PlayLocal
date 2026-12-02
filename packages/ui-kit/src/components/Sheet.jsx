@@ -1,9 +1,11 @@
 // The bottom sheet every flow uses (name entry, game picker, invite, rules, payment): Radix
 // Dialog for focus trapping, Escape and screen-reader semantics; framer-motion for the slide and
-// drag-down-to-close. Under reduced motion it fades instead of sliding.
+// drag-down-to-close. Under reduced motion it fades instead of sliding. It renders in a portal,
+// so it takes the accent of the GameTheme it is opened from (useGameAccent) explicitly.
 import * as Dialog from '@radix-ui/react-dialog';
 import { AnimatePresence, motion, useDragControls } from 'framer-motion';
 import { transitions, useIsMotionReduced } from '../motion/presets.js';
+import { useGameAccent } from './GameTheme.jsx';
 
 // Dragged further than this (px) or flicked faster than this (px/s), the sheet closes.
 const CLOSE_DISTANCE_PX = 110;
@@ -37,6 +39,7 @@ function sheetMotion(reduced) {
  */
 export function Sheet({ open, onOpenChange, title, description, dismissible = true, footer, children }) {
     const reduced = useIsMotionReduced();
+    const accent = useGameAccent();
     // Dragging starts only from the handle, so the body still scrolls by touch.
     const dragControls = useDragControls();
     const canDrag = dismissible && !reduced;
@@ -84,6 +87,7 @@ export function Sheet({ open, onOpenChange, title, description, dismissible = tr
                         >
                             <motion.div
                                 className="pk-sheet"
+                                style={accent ?? undefined}
                                 {...sheetMotion(reduced)}
                                 drag={canDrag ? 'y' : false}
                                 dragControls={dragControls}

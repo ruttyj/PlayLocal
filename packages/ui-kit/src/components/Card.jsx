@@ -39,10 +39,13 @@ export function describeFace(face) {
 }
 
 /** The data-* attributes that turn the card's states on in ui-kit.css. */
-function stateAttributes({ size, selected, targetable, disabled }) {
+function stateAttributes({ size, selected, chosen, targetable, disabled }) {
     const attributes = { 'data-size': size };
     if (selected) {
         attributes['data-selected'] = '';
+    }
+    if (chosen) {
+        attributes['data-chosen'] = '';
     }
     if (targetable) {
         attributes['data-targetable'] = '';
@@ -97,10 +100,11 @@ function CardFaceContent({ face }) {
 
 /**
  * One card. With `onTap` it is a button (tap-to-select / tap-to-target, G1); without, a plain
- * element. `backTone` colours the back's ring (defaults to the accent).
+ * element. `backTone` colours the back's ring (defaults to the accent). `chosen` marks a card
+ * already tapped as one of a move's places (the card a swap gives away) while the next is picked.
  */
 export const Card = forwardRef(function Card(
-    { face, size = 'md', selected = false, targetable = false, disabled = false, onTap, backTone, className = '', style, ...rest },
+    { face, size = 'md', selected = false, chosen = false, targetable = false, disabled = false, onTap, backTone, className = '', style, ...rest },
     ref,
 ) {
     const isFaceDown = !face;
@@ -122,7 +126,7 @@ export const Card = forwardRef(function Card(
         ref,
         className: classes.join(' '),
         style: cardStyle,
-        ...stateAttributes({ size, selected, targetable, disabled }),
+        ...stateAttributes({ size, selected, chosen, targetable, disabled }),
         ...rest,
     };
     const content = isFaceDown ? null : <CardFaceContent face={face} />;

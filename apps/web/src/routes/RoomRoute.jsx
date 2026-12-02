@@ -13,6 +13,7 @@ import { LobbySkeleton } from '@/components/Skeletons.jsx';
 import { Lobby } from '@/lobby/Lobby.jsx';
 import { MatchScreen } from '@/match/MatchScreen.jsx';
 import { Results } from '@/match/Results.jsx';
+import { useFinalMoment } from '@/match/useFinalMoment.js';
 import { roomStore, useRoomEntry } from '@/realtime/roomStore.js';
 
 // While a match is on, a newcomer can't join; the link keeps trying so they land in the lobby
@@ -113,6 +114,7 @@ function JoinedRoom({ code, identity }) {
     const entry = useRoomEntry(join.data?.id);
     const room = entry.room ?? join.data;
     useAbandonedMatchNotice(room);
+    const finalMoment = useFinalMoment(room?.status, entry.match);
 
     const goHome = () => navigate('/');
     // Out of the room (left, kicked, closed): forget it, so opening the link again joins afresh.
@@ -137,8 +139,17 @@ function JoinedRoom({ code, identity }) {
         );
     }
 
-    if (room.status === ROOM_STATUS.PLAYING) {
-        return <MatchScreen room={room} match={entry.match} me={identity.playerId} onLeave={leftRoom} />;
+    // A match that just ended stays on screen for its final moment before the results.
+    if (room.status === ROOM_STATUS.PLAYING || finalMoment.isShowingFinalMoment) {
+        return (
+            <MatchScreen
+                room={room}
+                match={entry.match}
+                me={identity.playerId}
+                onLeave={leftRoom}
+                onPlayedThrough={finalMoment.onPlayedThrough}
+            />
+        );
     }
     if (room.status === ROOM_STATUS.FINISHED) {
         return <Results room={room} match={entry.match} me={identity.playerId} onLeave={leftRoom} />;

@@ -2,7 +2,7 @@
 // the card cache flights draw from, sending commands, selection, and the turn-start signal.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { playCuesFor } from '@play/ui-kit';
+import { playCuesFor, usePlaybackQueue } from '@play/ui-kit';
 import { errorMessage } from '@/api/http.js';
 import { PLAYCOUNT_CUES } from './cues.js';
 import { clearedPiles, splitAtClears } from './events.js';
@@ -11,6 +11,9 @@ import { buildableCardIds, movesBySource, nextSelection, targetsFor } from './ta
 // How long the card that completes a pile takes to land before the pile flies off (F1 physical
 // flight, about 320ms, plus its settle).
 const CLEAR_AFTER_MS = 380;
+// How long the move that ends the game stays on the table before the shell may show the results:
+// long enough to see the last card land and read the outcome banner.
+const FINAL_MOVE_MS = 1500;
 // How long a cleared pile's burst shows.
 const BURST_MS = 1300;
 
@@ -18,37 +21,31 @@ const NO_EVENTS = [];
 
 // --- Events -------------------------------------------------------------------
 
+function planSegments(match) {
+    const segments = splitAtClears(match.events);
+    return segments.map((events, index) => ({
+        events,
+        endsTheGame: Boolean(match.outcome) && index === segments.length - 1,
+    }));
+}
+
+function segmentHold(step) {
+    if (step.endsTheGame) {
+        return FINAL_MOVE_MS;
+    }
+    return CLEAR_AFTER_MS;
+}
+
 /**
- * The events to fly now. A new batch is passed on in segments (events.js splitAtClears): the
- * card that completes a pile lands first, then the pile clears. Only a batch for a command
- * newer than any seen is played: the batch the table mounted with (a refresh or "See final
- * table") and an update delivered again must not re-run their move.
+ * The events to fly now, played through ui-kit's playback queue. A new batch is played in
+ * segments (events.js splitAtClears): the card that completes a pile lands first, then the pile
+ * clears. Only a batch for a command newer than any seen is played: the batch the table mounted
+ * with (a refresh or "See final table") and an update delivered again must not re-run their move.
+ * onPlayedThrough: the shell's (see the Table contract).
  */
-export function useEventSegments(events, commandCount) {
-    const playedCountRef = useRef(commandCount);
-    const [current, setCurrent] = useState(NO_EVENTS);
-
-    useEffect(() => {
-        const isNewCommand = commandCount > playedCountRef.current;
-        if (!isNewCommand || !events || events.length === 0) {
-            return undefined;
-        }
-        playedCountRef.current = commandCount;
-
-        const segments = splitAtClears(events);
-        setCurrent(segments[0]);
-        const timers = [];
-        for (let index = 1; index < segments.length; index += 1) {
-            timers.push(setTimeout(() => setCurrent(segments[index]), CLEAR_AFTER_MS * index));
-        }
-        return () => {
-            for (const timer of timers) {
-                clearTimeout(timer);
-            }
-        };
-    }, [events, commandCount]);
-
-    return current;
+export function useEventSegments(match, onPlayedThrough) {
+    const playback = usePlaybackQueue(match, { planSteps: planSegments, holdFor: segmentHold, onPlayedThrough });
+    return playback.current?.events ?? NO_EVENTS;
 }
 
 /** Map pileNumber -> burst key for the piles clearing in the current segment, while they show. */
@@ -209,31 +206,4 @@ export function useTurnStartCount(isMyTurn) {
     }, [isMyTurn]);
 
     return count;
-}
-
-// --- Layout ---------------------------------------------------------------------
-
-/** Whether a CSS media query matches, following changes. */
-export function useMediaQuery(query) {
-    const [matches, setMatches] = useState(() => readMediaQuery(query));
-
-    useEffect(() => {
-        if (typeof window === 'undefined' || !window.matchMedia) {
-            return undefined;
-        }
-        const list = window.matchMedia(query);
-        const update = () => setMatches(list.matches);
-        update();
-        list.addEventListener('change', update);
-        return () => list.removeEventListener('change', update);
-    }, [query]);
-
-    return matches;
-}
-
-function readMediaQuery(query) {
-    if (typeof window === 'undefined' || !window.matchMedia) {
-        return false;
-    }
-    return window.matchMedia(query).matches;
 }

@@ -28,4 +28,20 @@ describe('playAction: drawCards ability', () => {
         assert.equal(turnOf(game).actionsUsed, 1);
         assert.equal(currentPhase(game.getStateForTests()), Phase.ACTION);
     });
+
+    it('sends the previous play from the active pile to the discard pile', () => {
+        const game = buildTestGame({
+            deck: { CASH_1: 2, CASH_2: 2 },
+            hands: { 1: ['DRAW_CARDS', 'DRAW_CARDS'] },
+            drawn: true,
+        });
+        const firstId = game.findCardForTests('hand:1', 'DRAW_CARDS');
+        expectOk(playDrawCards(game));
+
+        const result = expectOk(playDrawCards(game));
+
+        assert.deepEqual(keysIn(game, 'active'), ['DRAW_CARDS']);
+        assert.deepEqual(keysIn(game, 'discard'), ['DRAW_CARDS']);
+        assert.deepInclude(result.events[0], { cardId: firstId, from: 'active', to: 'discard' });
+    });
 });

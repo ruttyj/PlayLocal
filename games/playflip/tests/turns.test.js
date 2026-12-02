@@ -135,7 +135,14 @@ describe('PlayFlip turns', () => {
             const result = expectOk(stay(runtime, 2));
 
             assert.deepEqual(eventsOfType(result.events, PlayFlipEvent.ROUND_SCORED), [
-                { type: PlayFlipEvent.ROUND_SCORED, round: 1, scores: { 1: 4, 2: 6 }, totals: { 1: 4, 2: 6 } },
+                {
+                    type: PlayFlipEvent.ROUND_SCORED,
+                    round: 1,
+                    scores: { 1: 4, 2: 6 },
+                    totals: { 1: 4, 2: 6 },
+                    statuses: { 1: PlayerStatus.STAYED, 2: PlayerStatus.STAYED },
+                    luckySevenBy: null,
+                },
             ]);
         });
     });

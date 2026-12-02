@@ -141,7 +141,9 @@ const discardLines = (state, events) => {
 
 // Banks every score (busted players score 0), clears the table, then either ends the match
 // (someone reached the target score: the highest total wins, ties share the win) or deals the
-// next round with the dealer moved one seat left.
+// next round with the dealer moved one seat left. The round's record (state.lastRound and the
+// roundScored event) keeps how each player finished and who made the Lucky Seven, since the
+// next deal resets both.
 const finishRound = (state, events) => {
     const scores = {};
     for (const playerId of state.players) {
@@ -149,11 +151,14 @@ const finishRound = (state, events) => {
         state.totals[playerId] += scores[playerId];
     }
     discardLines(state, events);
-    state.lastRound = { number: state.round.number, scores };
+    const { number, statuses, luckySevenBy } = state.round;
+    state.lastRound = { number, scores, statuses: { ...statuses }, luckySevenBy };
     events.emit(PlayFlipEvent.ROUND_SCORED, {
-        round: state.round.number,
+        round: number,
         scores: { ...scores },
         totals: { ...state.totals },
+        statuses: { ...statuses },
+        luckySevenBy,
     });
 
     if (someoneReachedTarget(state)) {

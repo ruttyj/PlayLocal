@@ -8,6 +8,7 @@ import {
     orderLine,
     repeatedNumberIds,
     roundSummaryFrom,
+    standingsFromView,
     waitingOn,
 } from '../../src/games/playflip/model.js';
 import { faceForKey } from '../../src/games/playflip/faces.jsx';
@@ -40,15 +41,20 @@ describe('repeatedNumberIds', () => {
 });
 
 describe('bustRisk', () => {
-    it('counts the copies of my numbers nobody can see', () => {
-        // I hold a 3 and a 5: 3 + 5 copies, minus mine, the 5 in Jo's line and the 3 in the
-        // discard pile leaves 1 + 3 in the deck.
+    it('counts the copies of my numbers the deck still holds', () => {
+        // I hold a 3 and a 5; the view says the deck has one 3 and three 5s left.
         const view = makeView({
             lines: { 1: [[10, 'NUMBER_3'], [11, 'NUMBER_5'], [12, 'PLUS_4']], 2: [[20, 'NUMBER_5']] },
             discard: [[30, 'NUMBER_3']],
             deckCount: 40,
+            deckRemaining: { NUMBER_3: 1, NUMBER_5: 3, NUMBER_9: 20, PLUS_4: 0, LIFELINE: 16 },
         });
         expect(bustRisk(view, 1)).toEqual({ bustCards: 4, poolCount: 40, chance: 0.1, hasLifeline: false });
+    });
+
+    it('shows no risk without the deck counts', () => {
+        const view = makeView({ lines: { 1: [[10, 'NUMBER_3']] }, deckRemaining: undefined });
+        expect(bustRisk(view, 1)).toBeNull();
     });
 
     it('uses the discard pile as the pool when the deck is empty', () => {
@@ -104,8 +110,7 @@ describe('controlsFrom', () => {
 });
 
 describe('roundSummaryFrom', () => {
-    it('rebuilds each final line and status from the batch', () => {
-        const previous = makeView({ players: [viewPlayer(1, { status: 'stayed' }), viewPlayer(2), viewPlayer(3)] });
+    it('rebuilds each final line from the batch, with the statuses the round recorded', () => {
         const events = [
             moved(40, 'deck', 'line:2'),
             { type: 'playerBusted', playerId: 2, cardId: 40 },
@@ -113,11 +118,18 @@ describe('roundSummaryFrom', () => {
             moved(20, 'line:2', 'discard'),
             moved(40, 'line:2', 'discard'),
             moved(30, 'line:3', 'discard'),
-            { type: 'roundScored', round: 4, scores: { 1: 12, 2: 0, 3: 9 }, totals: { 1: 112, 2: 80, 3: 130 } },
+            {
+                type: 'roundScored',
+                round: 4,
+                scores: { 1: 12, 2: 0, 3: 9 },
+                totals: { 1: 112, 2: 80, 3: 130 },
+                statuses: { 1: 'stayed', 2: 'busted', 3: 'active' },
+                luckySevenBy: null,
+            },
             { type: 'roundStarted', round: 5, dealerId: 1 },
         ];
         const cardKeys = new Map([[10, 'NUMBER_12'], [20, 'NUMBER_9'], [40, 'NUMBER_9'], [30, 'NUMBER_9']]);
-        const summary = roundSummaryFrom(events, previous, cardKeys, 200);
+        const summary = roundSummaryFrom(events, cardKeys, 200);
 
         expect(summary).toMatchObject({ round: 4, targetScore: 200, isMatchOver: false });
         expect(summary.rows.map((row) => row.playerId)).toEqual([3, 1, 2]);
@@ -130,16 +142,35 @@ describe('roundSummaryFrom', () => {
     it('notes a Lucky Seven and the end of the match', () => {
         const events = [
             { type: 'luckySeven', playerId: 3 },
-            { type: 'roundScored', round: 2, scores: { 1: 0, 2: 0, 3: 70 }, totals: { 1: 10, 2: 0, 3: 210 } },
+            {
+                type: 'roundScored',
+                round: 2,
+                scores: { 1: 0, 2: 0, 3: 70 },
+                totals: { 1: 10, 2: 0, 3: 210 },
+                statuses: { 1: 'busted', 2: 'stayed', 3: 'active' },
+                luckySevenBy: 3,
+            },
             { type: 'matchOver', winners: [3], totals: { 1: 10, 2: 0, 3: 210 } },
         ];
-        const summary = roundSummaryFrom(events, null, new Map(), 200);
+        const summary = roundSummaryFrom(events, new Map(), 200);
         expect(summary).toMatchObject({ isMatchOver: true, winners: [3] });
         expect(summary.rows[0].status).toBe('luckySeven');
+        expect(summary.rows[1].status).toBe('busted');
+    });
+
+    it('reads the last round from the view after a refresh', () => {
+        const view = makeView({
+            players: [viewPlayer(1, { total: 40 }), viewPlayer(2, { total: 12 }), viewPlayer(3, { total: 205 })],
+            lastRound: { number: 6, scores: { 1: 0, 2: 12, 3: 30 }, statuses: { 1: 'busted', 2: 'stayed', 3: 'active' }, luckySevenBy: 3 },
+            winners: [3],
+        });
+        const standings = standingsFromView(view);
+        expect(standings.round).toBe(6);
+        expect(standings.rows.map((row) => [row.playerId, row.status])).toEqual([[3, 'luckySeven'], [1, 'busted'], [2, 'stayed']]);
     });
 
     it('is null for a batch without a score', () => {
-        expect(roundSummaryFrom([moved(1, 'deck', 'line:1')], null, new Map(), 200)).toBeNull();
+        expect(roundSummaryFrom([moved(1, 'deck', 'line:1')], new Map(), 200)).toBeNull();
     });
 });
 

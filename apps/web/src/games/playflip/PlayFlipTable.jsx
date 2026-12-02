@@ -2,7 +2,7 @@
 // pile, one compact line per opponent, your line big at the bottom, and Stay / Hit under your
 // thumb. Updates are played back a beat at a time (usePlayback) so draws fly in one by one and
 // a bust or Lucky Seven gets its moment; every control comes from legalMoves.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { Pile, ZoneTransitionProvider, useIsMotionReduced, useZoneTransitions } from '@play/ui-kit';
 import { errorMessage } from '@/api/http.js';
@@ -22,9 +22,9 @@ import { describeStep } from './moments.js';
 import { usePlayback } from './usePlayback.js';
 import { MyLine, OpponentLine } from './PlayerLines.jsx';
 import { ActionBar } from './ActionBar.jsx';
-import { CinemaMoment, MomentBanner } from './Moments.jsx';
+import { PlayFlipBanner, PlayFlipCinema } from './Moments.jsx';
 import { RoundBoard, RoundSummarySheet } from './RoundSummary.jsx';
-import { cardAnchorId, renderFlightCard } from './LineCards.jsx';
+import { renderFlightCard } from './LineCards.jsx';
 import './playflip.css';
 
 const NO_EVENTS = [];
@@ -53,25 +53,6 @@ function shownLineCards(view, finishing, playerId) {
         return finishing.lines[playerId] ?? [];
     }
     return lineCardsOf(view, playerId);
-}
-
-/**
- * The step's flights, aimed at the drawn card's own slot ('card:<id>') when it is drawn in a
- * line, so it lands where it will sit rather than the middle of the line.
- */
-function aimAtCardSlots(flightEvents, view, finishing) {
-    const aimed = [];
-    for (const event of flightEvents) {
-        const isIntoLine = typeof event.to === 'string' && event.to.startsWith('line:');
-        const playerId = Number(String(event.to).slice('line:'.length));
-        const isInThatLine = isIntoLine && shownLineCards(view, finishing, playerId).some((card) => card.id === event.cardId);
-        if (isInThatLine) {
-            aimed.push({ ...event, to: cardAnchorId(event.cardId) });
-        } else {
-            aimed.push(event);
-        }
-    }
-    return aimed;
 }
 
 // The shell's sendCommand plays the refusal cue itself; the table shows the server's reason.
@@ -169,10 +150,10 @@ function choiceTargetFor(playerId, { controls, picked, setPicked }) {
 
 /**
  * The props for one player's line (OpponentLine / MyLine).
- * context: { view, viewerId, players, playback, controls, picked, setPicked, moment, reduced }
+ * context: { view, viewerId, players, playback, controls, picked, setPicked, moment }
  */
 function buildLineProps(viewPlayer, context) {
-    const { view, viewerId, players, playback, moment, reduced } = context;
+    const { view, viewerId, players, playback, moment } = context;
     const playerId = viewPlayer.playerId;
     const record = playback.shown(viewPlayer);
     // Nobody's turn shows while the last round plays out: the view's turn is the next round's.
@@ -197,17 +178,16 @@ function buildLineProps(viewPlayer, context) {
         moment: lineMoment,
         sourceCardId: view.choice?.cardId ?? null,
         targetScore: view.options.targetScore,
-        reduced,
     };
 }
 
 // --- Live table -------------------------------------------------------------------------
 
-function LiveTable({ match, players, sendCommand }) {
+function LiveTable({ match, players, sendCommand, onPlayedThrough }) {
     const view = match.view;
     const viewerId = match.seat;
     const reduced = useIsMotionReduced();
-    const playback = usePlayback(match, { reduced, viewerId });
+    const playback = usePlayback(match, { reduced, viewerId, onPlayedThrough });
     const controls = useMemo(() => controlsFrom(match.legalMoves), [match.legalMoves]);
     const [picked, setPicked] = usePickedTarget(controls.choice);
     const { send, isSending } = useCommandSender(sendCommand);
@@ -216,20 +196,11 @@ function LiveTable({ match, players, sendCommand }) {
     const nameOf = useMemo(() => makeNameOf(players, viewerId), [players, viewerId]);
     const current = playback.current;
 
-    // Flights for the beat being played; the lines drawn when the beat started pick the slots.
-    const linesRef = useRef({ view, finishing: playback.finishing });
-    linesRef.current = { view, finishing: playback.finishing };
-    const flightEvents = useMemo(() => {
-        if (!current) {
-            return NO_EVENTS;
-        }
-        return aimAtCardSlots(current.flightEvents, linesRef.current.view, linesRef.current.finishing);
-    }, [current]);
-    const drawnIds = useMemo(() => new Set(current?.arrivingCardIds ?? []), [current]);
-    useZoneTransitions(flightEvents, {
+    // Flights for the beat being played; a drawn card lands in its own (still hidden) slot.
+    useZoneTransitions(current?.flightEvents ?? NO_EVENTS, {
         perPlayerKinds: ['line'],
         isBigMoment: () => Boolean(current?.tripleDraw) || current?.moment?.type === 'luckySeven',
-        renderCard: (flight, size) => renderFlightCard(flight, size, { cardKeys: playback.cardKeys, definitions: view.definitions, drawnIds }),
+        renderCard: (flight, size) => renderFlightCard(flight, size, { cardKeys: playback.cardKeys, definitions: view.definitions }),
     });
 
     const moment = describeStep(current, {
@@ -240,7 +211,7 @@ function LiveTable({ match, players, sendCommand }) {
         luckySevenBonus: view.options.luckySevenBonus,
     });
 
-    const lineContext = { view, viewerId, players, playback, controls, picked, setPicked, moment, reduced };
+    const lineContext = { view, viewerId, players, playback, controls, picked, setPicked, moment };
     const lineProps = (viewPlayer) => buildLineProps(viewPlayer, lineContext);
 
     const opponentIds = opponentOrder(view.players, viewerId);
@@ -286,8 +257,8 @@ function LiveTable({ match, players, sendCommand }) {
                 />
             </div>
 
-            <MomentBanner stepKey={current?.seq} moment={moment} definitions={view.definitions} reduced={reduced} />
-            <CinemaMoment stepKey={current?.seq} kind={moment?.cinema} reduced={reduced} bonus={view.options.luckySevenBonus} />
+            <PlayFlipBanner stepKey={current?.seq} moment={moment} definitions={view.definitions} />
+            <PlayFlipCinema stepKey={current?.seq} kind={moment?.cinema} bonus={view.options.luckySevenBonus} />
             <RoundSummarySheet
                 summary={playback.summary}
                 onClose={playback.dismissSummary}
@@ -307,7 +278,7 @@ function FinalTable({ match, players }) {
     const view = match.view;
     const reduced = useIsMotionReduced();
     const summary = useMemo(() => {
-        const fromEvents = roundSummaryFrom(match.events, null, collectCardKeys(view), view.options.targetScore);
+        const fromEvents = roundSummaryFrom(match.events, collectCardKeys(view), view.options.targetScore);
         return fromEvents ?? standingsFromView(view);
     }, [match.events, view]);
 
@@ -325,14 +296,18 @@ function FinalTable({ match, players }) {
 // --- Plugin Table -----------------------------------------------------------------------
 
 /**
- * The plugin Table contract: { match, room, players, me, sendCommand, readOnly }. The game's
- * player ids are seats, so the table identifies the viewer by match.seat rather than `me`.
+ * The plugin Table contract: { match, room, players, me, sendCommand, readOnly, onPlayedThrough }.
+ * The game's player ids are seats, so the table identifies the viewer by match.seat rather than
+ * `me`. The live table stays up when the match ends, so its last beats play before the shell
+ * shows the results; readOnly (Results' "See final table") draws the final table.
  */
-export function PlayFlipTable({ match, players, sendCommand, readOnly }) {
-    const isOver = readOnly || Boolean(match.view?.winners);
+export function PlayFlipTable({ match, players, sendCommand, readOnly, onPlayedThrough }) {
+    if (readOnly) {
+        return <FinalTable match={match} players={players} />;
+    }
     return (
         <ZoneTransitionProvider>
-            {isOver ? <FinalTable match={match} players={players} /> : <LiveTable match={match} players={players} sendCommand={sendCommand} />}
+            <LiveTable match={match} players={players} sendCommand={sendCommand} onPlayedThrough={onPlayedThrough} />
         </ZoneTransitionProvider>
     );
 }

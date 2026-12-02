@@ -2,7 +2,7 @@
 // count, bank total and one pip block per district), and under it any opponent opened in full.
 // An opponent opens when tapped, or by itself when one of their cards or sets is a target
 // (C2: one-pick plays aim on the table).
-import { Avatar, TurnTimerRing, useZoneAnchor } from '@play/ui-kit';
+import { Avatar, useZoneAnchor } from '@play/ui-kit';
 import { playerKey } from '../model/targeting.js';
 import { bankTotal, completeCount, describeCollection } from '../model/table.js';
 import { CollectionStack } from './CollectionStack.jsx';
@@ -77,7 +77,7 @@ function OpponentChip({ player, info, isTurn, isOpen, onToggle }) {
             onClick={() => input.tap(playerKey(player.id), onToggle)}
         >
             <span className="pd-opp__top">
-                <SeatAnchor playerId={player.id}>{isTurn ? <TurnTimerRing progress={1}>{avatar}</TurnTimerRing> : avatar}</SeatAnchor>
+                <SeatAnchor playerId={player.id}>{avatar}</SeatAnchor>
                 <span className="pd-opp__who">
                     <span className="pd-opp__name">{info.name}</span>
                     <span className="pd-opp__meta">

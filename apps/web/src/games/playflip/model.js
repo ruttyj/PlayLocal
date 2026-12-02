@@ -6,7 +6,9 @@
 //     round: { number, dealerId, turnPlayerId, luckySevenBy },
 //     players: [{ playerId, status, total, roundScore, numberCount, hasLifeline }] in seat order,
 //     choice: null | { kind, chooserId, cardId, requestId?, options? },
-//     lastRound, winners, options: { targetScore, luckySevenBonus }, definitions }
+//     deckRemaining: { KEY: count } (what the deck still holds),
+//     lastRound: null | { number, scores, statuses, luckySevenBy },
+//     winners, options: { targetScore, luckySevenBonus }, definitions }
 // Player ids in the game are seat numbers.
 
 export const PlayerStatus = Object.freeze({
@@ -114,25 +116,16 @@ export function repeatedNumberIds(cards, definitions) {
 
 // --- Bust risk ------------------------------------------------------------------------
 
-/**
- * How many copies of `number` the deck list has: N copies of each number N, and one 0. This is
- * the published deck (games/playflip/src/cards.js); the view doesn't carry the deck list.
- */
-export function copiesOfNumber(number) {
-    return Math.max(number, 1);
-}
-
-function countVisibleNumbers(view) {
-    const counts = new Map();
-    for (const zone of Object.values(view.zones ?? {})) {
-        for (const card of zone.cards ?? []) {
-            const number = numberOf(card, view.definitions);
-            if (number !== null) {
-                counts.set(number, (counts.get(number) ?? 0) + 1);
-            }
+// How many cards the deck holds of the given numbers, from view.deckRemaining ({ KEY: count }).
+function countNumbersInDeck(deckRemaining, numbers, definitions) {
+    let count = 0;
+    for (const [key, copies] of Object.entries(deckRemaining)) {
+        const definition = definitions?.[key];
+        if (definition?.kind === 'number' && numbers.has(definition.number)) {
+            count += copies;
         }
     }
-    return counts;
+    return count;
 }
 
 function countNumbersIn(cards, numbers, definitions) {
@@ -146,15 +139,16 @@ function countNumbersIn(cards, numbers, definitions) {
 }
 
 /**
- * The chance the player's next card is a repeat, from public information only: every card is
- * face up except the deck, so the deck holds every copy not seen in a line or the discard pile.
- * When the deck is empty the next draw shuffles the discard pile in, so that is the pool.
- * Returns null for a player who isn't taking cards, else
+ * The chance the player's next card is a repeat, from public information only: the view counts
+ * what the deck still holds (view.deckRemaining: every card is face up but the deck, so that is
+ * the whole deck minus what is in sight). When the deck is empty the next draw shuffles the
+ * discard pile in, so that is the pool. Returns null for a player who isn't taking cards (or a
+ * view without the deck counts), else
  *   { bustCards, poolCount, chance (0..1), hasLifeline }
  */
 export function bustRisk(view, playerId) {
     const player = view?.players?.find((candidate) => candidate.playerId === playerId);
-    if (!player || player.status !== PlayerStatus.ACTIVE) {
+    if (!player || player.status !== PlayerStatus.ACTIVE || !view.deckRemaining) {
         return null;
     }
 
@@ -170,10 +164,7 @@ export function bustRisk(view, playerId) {
     let poolCount = deckCount;
     let bustCards = 0;
     if (deckCount > 0) {
-        const visible = countVisibleNumbers(view);
-        for (const number of myNumbers) {
-            bustCards += Math.max(0, copiesOfNumber(number) - (visible.get(number) ?? 0));
-        }
+        bustCards = countNumbersInDeck(view.deckRemaining, myNumbers, view.definitions);
     } else {
         const discard = view.zones?.discard?.cards ?? [];
         poolCount = discard.length;
@@ -344,25 +335,14 @@ export function isSweepMove(event) {
         && event.to === 'discard';
 }
 
-// How each player finished: their status before this batch, then what the batch did to them.
-function finalStatuses(events, scoredIndex, previousView) {
-    const statuses = {};
-    for (const player of previousView?.players ?? []) {
-        statuses[player.playerId] = player.status;
-    }
-
-    const STATUS_BY_EVENT = {
-        playerStayed: PlayerStatus.STAYED,
-        playerBusted: PlayerStatus.BUSTED,
-        playerLockedIn: PlayerStatus.LOCKED_IN,
-    };
-    for (let index = 0; index < scoredIndex; index += 1) {
-        const event = events[index];
-        if (event.type === 'luckySeven') {
-            statuses[event.playerId] = 'luckySeven';
-        } else if (STATUS_BY_EVENT[event.type]) {
-            statuses[event.playerId] = STATUS_BY_EVENT[event.type];
-        }
+/**
+ * How each player finished a round, from its record (a roundScored event or view.lastRound:
+ * { statuses, luckySevenBy }): { playerId: status }, with 'luckySeven' for whoever made it.
+ */
+function finalStatuses(record) {
+    const statuses = { ...(record?.statuses ?? {}) };
+    if (record?.luckySevenBy !== null && record?.luckySevenBy !== undefined) {
+        statuses[record.luckySevenBy] = 'luckySeven';
     }
     return statuses;
 }
@@ -370,12 +350,11 @@ function finalStatuses(events, scoredIndex, previousView) {
 /**
  * The between-rounds scoreboard, from a batch of events with a roundScored in it, or null.
  *   events        the MatchUpdate's events
- *   previousView  the view before this batch (statuses going in), or null
  *   cardKeys      Map of card id -> key (collectCardKeys over this view and earlier ones)
  * Returns { round, targetScore, isMatchOver, winners, rows } with rows best total first:
  *   [{ playerId, score, total, previousTotal, status, cards: [{ id, key }] }]
  */
-export function roundSummaryFrom(events, previousView, cardKeys, targetScore) {
+export function roundSummaryFrom(events, cardKeys, targetScore) {
     const scoredIndex = findLastIndex(events ?? [], 'roundScored');
     if (scoredIndex === -1) {
         return null;
@@ -384,7 +363,7 @@ export function roundSummaryFrom(events, previousView, cardKeys, targetScore) {
     const scored = events[scoredIndex];
     const overEvent = events.find((event) => event.type === 'matchOver') ?? null;
     const lines = finalLinesFrom(events, scoredIndex);
-    const statuses = finalStatuses(events, scoredIndex, previousView);
+    const statuses = finalStatuses(scored);
 
     const rows = [];
     for (const [id, score] of Object.entries(scored.scores)) {
@@ -414,14 +393,15 @@ export function roundSummaryFrom(events, previousView, cardKeys, targetScore) {
 /**
  * The same scoreboard from the view alone (totals and view.lastRound), for when the events that
  * ended the round aren't at hand (the final table after a refresh). Lines are already cleared,
- * so rows have no cards and no status.
+ * so rows have no cards.
  */
 export function standingsFromView(view) {
     const lastScores = view.lastRound?.scores ?? {};
+    const statuses = finalStatuses(view.lastRound);
     const rows = [];
     for (const player of view.players) {
         const score = lastScores[player.playerId] ?? 0;
-        rows.push({ playerId: player.playerId, score, total: player.total, previousTotal: player.total - score, status: null, cards: [] });
+        rows.push({ playerId: player.playerId, score, total: player.total, previousTotal: player.total - score, status: statuses[player.playerId] ?? null, cards: [] });
     }
     rows.sort((a, b) => b.total - a.total || a.playerId - b.playerId);
 

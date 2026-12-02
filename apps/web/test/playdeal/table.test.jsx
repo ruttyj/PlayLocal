@@ -1,7 +1,7 @@
 // The PlayDeal table driven against the real engine: every tap goes through legalMoves to a
 // command the engine dispatches, and the next render shows the engine's new view.
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import { PlayDealTable } from '@/games/playdeal/PlayDealTable.jsx';
 import { buildMatch, cardIdIn, matchUpdate, playersFor } from './fixture.js';
 
@@ -11,7 +11,7 @@ import { buildMatch, cardIdIn, matchUpdate, playersFor } from './fixture.js';
  * Renders the table for one seat of a shared runtime. sendCommand dispatches to the engine
  * and throws like the server would on a refusal. show(seat) switches whose phone we look at.
  */
-function renderTable(runtime, seat, playerCount = 2) {
+function renderTable(runtime, seat, playerCount = 2, onPlayedThrough = undefined) {
     let lastEvents = [];
     let currentSeat = seat;
     const sent = [];
@@ -34,11 +34,12 @@ function renderTable(runtime, seat, playerCount = 2) {
         return (
             <PlayDealTable
                 key={currentSeat}
-                match={matchUpdate(runtime, currentSeat, lastEvents)}
+                match={matchUpdate(runtime, currentSeat, lastEvents, sent.length)}
                 players={playersFor(currentSeat, playerCount)}
                 me={`p${currentSeat}`}
                 sendCommand={sendCommand}
                 readOnly={false}
+                onPlayedThrough={onPlayedThrough}
             />
         );
     }
@@ -184,6 +185,30 @@ describe('PlayDeal table', () => {
         expect(screen.getByText("Swap your Cider Mill for Mia's Tidepool Pier?")).toBeInTheDocument();
         await tap(screen.getByRole('button', { name: 'Swap' }));
         expect(table.sent[2]).toMatchObject({ type: 'playAction', offeredCardId: expect.any(Number), targetCardId: expect.any(Number) });
+    });
+
+    it('names the district a super wild sits in', () => {
+        const { runtime } = buildMatch({ drawn: true, collections: { 1: [['PROPERTY_RED_1', 'SUPER_WILD_PROPERTY']] } });
+        renderTable(runtime, 1);
+        expect(screen.getByRole('button', { name: 'Super wild property, Old Town, no bank value' })).toBeInTheDocument();
+    });
+
+    it('plays a big moment out before telling the shell the update has been played', async () => {
+        const onPlayedThrough = vi.fn();
+        const { runtime } = buildMatch({
+            drawn: true,
+            hands: { 1: ['PROPERTY_RED_3'] },
+            collections: { 1: [['PROPERTY_RED_1', 'PROPERTY_RED_2']] },
+        });
+        renderTable(runtime, 1, 2, onPlayedThrough);
+        expect(onPlayedThrough).toHaveBeenLastCalledWith(0);
+
+        await tap(handCard('Ember Lane'));
+        await tap(screen.getByRole('button', { name: 'Old Town district' }));
+
+        expect(screen.getByText('Old Town complete')).toBeInTheDocument();
+        expect(onPlayedThrough).not.toHaveBeenCalledWith(1);
+        await waitFor(() => expect(onPlayedThrough).toHaveBeenLastCalledWith(1), { timeout: 3000 });
     });
 
     it('opens the discard sheet when the hand is over the limit', async () => {

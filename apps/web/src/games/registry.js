@@ -3,7 +3,10 @@
 // Thumbnail }) load lazily from `load()` the first time a game is shown.
 //
 // A plugin module exports:
-//   Table({ match, room, players, me, sendCommand, readOnly })   the live table
+//   Table({ match, room, players, me, sendCommand, readOnly, onPlayedThrough? })   the live table;
+//       a table that plays events back over time calls onPlayedThrough(match.commandCount) once
+//       it has caught up with an update (ui-kit usePlaybackQueue does), so the results wait
+//       for the final moment. A table that never calls it is held for a short cap instead.
 //   RulesSheet({ open, onOpenChange })                           the rules, as a ui-kit Sheet
 //   Thumbnail()                                                  the game's picture, drawn from cards
 //

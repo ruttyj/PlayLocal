@@ -1,23 +1,24 @@
-// Playing a MatchUpdate's events back one beat at a time. The view arrives already moved on (a
-// hit that busts, or a Triple Draw of three cards, is one update), so the table plays the events
-// as a queue of steps: each draw flies in on its own beat, a bust or a Lucky Seven gets its
-// moment, and the round summary waits for the player. Until a step has played, the cards it
-// brings stay hidden and the players it changes keep showing how they were (F1's "update the
-// view after landing", done locally for PlayFlip).
+// Planning PlayFlip's playback: a MatchUpdate's events split into beats for ui-kit's playback
+// queue (usePlaybackQueue). The view arrives already moved on (a hit that busts, or a Triple Draw
+// of three cards, is one update), so each draw flies in on its own beat, a bust or a Lucky Seven
+// gets its moment, and the round summary waits for the player. Until a step has played, the
+// cards it brings stay hidden and the players it changes keep showing how they were.
 //
-// Pure: planSteps turns events into steps, and the playback functions are a reducer
-// (state in, new state out). usePlayback.js runs it on timers.
+// Pure: planSteps turns events into steps, holdFor says how long each plays.
 //
 // A step: {
-//   seq            set when queued; increasing across batches
 //   kind           'draw' | 'deal' | 'event' | 'roundEnd' | 'roundStart'
 //   events         the events in this beat
 //   flightEvents   its cardMoved events worth flying (not the end-of-round sweep or a reshuffle)
-//   arrivingCardIds  cards it brings into a line (hidden until it lands)
-//   playerIds      players whose line, status or score it changes
+//   arrivingCardIds  cards it brings into a line (hidden until it lands; the queue reads it)
+//   holds          player ids whose line, status or score it changes (the queue holds their
+//                  view.players record until their last step)
+//   patch          { playerId: { status, roundScore? } } the beat's statuses, shown on the beat
 //   moment         the headline event of the beat, or null
 //   tripleDraw     { playerId, index, of } when the draw is part of a Triple Draw, else null
 //   summary        the round summary (roundEnd steps), from model.roundSummaryFrom
+//   pause          the summary again when playback should wait on it (not after the last round:
+//                  the results screen follows)
 //   finishedRound  { round, dealerId, lines: { playerId: [{ id, key }] } } (roundEnd steps): the
 //                  round as it ended, drawn until this step has played (see finishingRound)
 // }
@@ -32,6 +33,8 @@ const HOLD_MS = {
     event: 420,
     roundStart: 120,
     roundEnd: 0,
+    // The last round's end: long enough to see the final lines before the results.
+    finalRoundEnd: 900,
 };
 
 // Extra time a beat holds for its moment to land (ms).
@@ -50,13 +53,6 @@ const MOMENT_MS = {
 // Under reduced motion nothing travels, so beats only need long enough to read.
 const REDUCED_HOLD_MS = 160;
 const REDUCED_MOMENT_MS = 900;
-
-// When a card has finished its flight and shows in its line (ms after the step starts).
-export const LAND_MS = 380;
-
-// More queued steps than this (a tab that was in the background, a burst of moves) and the
-// queue is skipped to the end rather than replayed.
-const MAX_BACKLOG = 30;
 
 // The headline of a beat, most important first.
 const MOMENT_PRIORITY = [
@@ -102,12 +98,12 @@ function sweepIndexes(events) {
 }
 
 function newStep(kind) {
-    return { kind, events: [], flightEvents: [], arrivingCardIds: [], playerIds: [], moment: null, tripleDraw: null, summary: null, finishedRound: null };
+    return { kind, events: [], flightEvents: [], arrivingCardIds: [], holds: [], moment: null, tripleDraw: null, summary: null, finishedRound: null };
 }
 
 function addPlayer(step, playerId) {
-    if (playerId !== undefined && playerId !== null && !step.playerIds.includes(playerId)) {
-        step.playerIds.push(playerId);
+    if (playerId !== undefined && playerId !== null && !step.holds.includes(playerId)) {
+        step.holds.push(playerId);
     }
 }
 
@@ -116,6 +112,34 @@ function addEventPlayers(step, event) {
     addPlayer(step, event.playerId);
     addPlayer(step, event.toPlayerId);
     addPlayer(step, event.fromPlayerId);
+}
+
+const STATUS_BY_EVENT = {
+    playerBusted: 'busted',
+    playerStayed: 'stayed',
+    playerLockedIn: 'lockedIn',
+    luckySeven: 'luckySeven',
+};
+
+/**
+ * The statuses the beat gives its players, for the queue to show on the beat rather than when
+ * the player's record is released: { playerId: { status } }, and a bust scores 0 at once.
+ * null when the beat changes no status.
+ */
+function statusPatch(events) {
+    let patch = null;
+    for (const event of events) {
+        const status = STATUS_BY_EVENT[event.type];
+        if (!status) {
+            continue;
+        }
+        patch = patch ?? {};
+        patch[event.playerId] = { status };
+        if (status === 'busted') {
+            patch[event.playerId].roundScore = 0;
+        }
+    }
+    return patch;
 }
 
 function pickMoment(events) {
@@ -260,13 +284,24 @@ export function planSteps(events, { summary = null, finishedRound = null } = {})
 
     for (const step of plan.steps) {
         step.moment = pickMoment(step.events);
+        step.patch = statusPatch(step.events);
+        if (step.summary && !step.summary.isMatchOver) {
+            step.pause = step.summary;
+        }
     }
     return plan.steps;
+}
+
+function endsTheMatch(step) {
+    return step.events.some((event) => event.type === 'matchOver');
 }
 
 /** How long a step holds before the next one plays, in ms. */
 export function holdFor(step, { reduced = false } = {}) {
     let hold = HOLD_MS[step.kind] ?? HOLD_MS.event;
+    if (endsTheMatch(step)) {
+        hold = HOLD_MS.finalRoundEnd;
+    }
     if (step.tripleDraw) {
         hold = HOLD_MS.tripleDraw;
     }
@@ -282,195 +317,15 @@ export function holdFor(step, { reduced = false } = {}) {
     return hold + momentHold;
 }
 
-// --- The playback reducer ---------------------------------------------------------------
-//
-// state: {
-//   queue      steps waiting to play
-//   current    the step playing now, or null
-//   landed     whether the current step's cards have arrived
-//   held       Map playerId -> the view.players record to keep showing until released
-//   overrides  Map playerId -> a status a played step gave a held player ('busted', 'stayed',
-//              'lockedIn', 'luckySeven'), so the chip changes on the beat, not at release
-//   releaseAt  Map playerId -> the seq of the last queued step that changes them
-//   nextSeq    the seq the next queued step gets
-//   summary    the round summary on show (playback pauses while it is), or null
-// }
-
-export function initialPlayback() {
-    return {
-        queue: [],
-        current: null,
-        landed: false,
-        held: new Map(),
-        overrides: new Map(),
-        releaseAt: new Map(),
-        nextSeq: 1,
-        summary: null,
-    };
-}
-
-const STATUS_BY_EVENT = {
-    playerBusted: 'busted',
-    playerStayed: 'stayed',
-    playerLockedIn: 'lockedIn',
-    luckySeven: 'luckySeven',
-};
-
-// The statuses the step's events give their players, on top of those already given.
-function applyStatusEvents(overrides, step) {
-    const next = new Map(overrides);
-    for (const event of step.events) {
-        const status = STATUS_BY_EVENT[event.type];
-        if (status) {
-            next.set(event.playerId, status);
-        }
-    }
-    return next;
-}
-
-/**
- * Queues a batch's steps. `previousPlayers` is view.players from before the batch: the players
- * these steps change keep showing that record until their last step has played.
- */
-export function enqueueSteps(state, steps, previousPlayers) {
-    if (steps.length === 0) {
-        return state;
-    }
-
-    const held = new Map(state.held);
-    const releaseAt = new Map(state.releaseAt);
-    const previousById = new Map((previousPlayers ?? []).map((player) => [player.playerId, player]));
-    let nextSeq = state.nextSeq;
-    const queued = [];
-
-    for (const step of steps) {
-        const seq = nextSeq;
-        nextSeq += 1;
-        for (const playerId of step.playerIds) {
-            if (!held.has(playerId) && previousById.has(playerId)) {
-                held.set(playerId, previousById.get(playerId));
-            }
-            releaseAt.set(playerId, seq);
-        }
-        queued.push({ ...step, seq });
-    }
-
-    const next = { ...state, queue: [...state.queue, ...queued], held, releaseAt, nextSeq };
-    if (next.queue.length > MAX_BACKLOG) {
-        return skipToEnd(next);
-    }
-    return next;
-}
-
-/** Starts the next queued step, unless one is playing or the summary is on show. */
-export function startNextStep(state) {
-    if (state.current || state.summary || state.queue.length === 0) {
-        return state;
-    }
-    const [current, ...queue] = state.queue;
-    const overrides = applyStatusEvents(state.overrides, current);
-    return { ...state, current, queue, overrides, landed: current.arrivingCardIds.length === 0 };
-}
-
-export function landStep(state) {
-    if (!state.current) {
-        return state;
-    }
-    return { ...state, landed: true };
-}
-
-function releasePlayersUpTo(state, seq) {
-    const held = new Map(state.held);
-    const overrides = new Map(state.overrides);
-    const releaseAt = new Map(state.releaseAt);
-    for (const [playerId, lastSeq] of state.releaseAt) {
-        if (lastSeq <= seq) {
-            held.delete(playerId);
-            overrides.delete(playerId);
-            releaseAt.delete(playerId);
-        }
-    }
-    return { held, overrides, releaseAt };
-}
-
-/** Ends the current step: releases the players it was the last change for, shows its summary. */
-export function finishStep(state) {
-    if (!state.current) {
-        return state;
-    }
-    const released = releasePlayersUpTo(state, state.current.seq);
-    let summary = state.summary;
-    if (state.current.summary) {
-        summary = state.current.summary;
-    }
-    return { ...state, ...released, current: null, landed: false, summary };
-}
-
-/** Closes the round summary so playback goes on (the next round's deal). */
-export function dismissSummary(state) {
-    return { ...state, summary: null };
-}
-
-/**
- * Drops everything still to play and shows the view as it is; the latest round summary in the
- * skipped steps (if any) is kept so a player coming back still sees how the round went.
- */
-export function skipToEnd(state) {
-    let summary = state.summary;
-    for (const step of [state.current, ...state.queue]) {
-        if (step?.summary) {
-            summary = step.summary;
-        }
-    }
-    return { ...initialPlayback(), nextSeq: state.nextSeq, summary };
-}
-
-// --- Reading the state ------------------------------------------------------------------
-
-/** The ids of cards that are in the view but not shown yet (their step hasn't landed). */
-export function hiddenCardIds(state) {
-    const hidden = new Set();
-    for (const step of state.queue) {
-        for (const cardId of step.arrivingCardIds) {
-            hidden.add(cardId);
-        }
-    }
-    if (state.current && !state.landed) {
-        for (const cardId of state.current.arrivingCardIds) {
-            hidden.add(cardId);
-        }
-    }
-    return hidden;
-}
-
-/**
- * The record to draw for a view player: the held one while their changes are still playing,
- * with any status a played beat gave them (a bust scores 0 at once).
- */
-export function shownPlayer(state, viewPlayer) {
-    const held = state.held.get(viewPlayer.playerId);
-    if (!held) {
-        return viewPlayer;
-    }
-    const status = state.overrides.get(viewPlayer.playerId);
-    if (!status) {
-        return held;
-    }
-    let roundScore = held.roundScore;
-    if (status === 'busted') {
-        roundScore = 0;
-    }
-    return { ...held, status, roundScore };
-}
-
 /**
  * The round still being played back when the view has already dealt the next one: the
- * finishedRound ({ round, dealerId, lines }) of the first round-end step not yet finished, or
- * null. Until that step has played, the table draws these lines and this round number.
+ * finishedRound ({ round, dealerId, lines }) of the first round-end step among `pending` (the
+ * queue's current and queued steps), or null. Until that step has played, the table draws these
+ * lines and this round number.
  */
-export function finishingRound(state) {
-    for (const step of [state.current, ...state.queue]) {
-        if (step?.finishedRound) {
+export function finishingRound(pending) {
+    for (const step of pending) {
+        if (step.finishedRound) {
             return step.finishedRound;
         }
     }

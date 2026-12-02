@@ -37,6 +37,7 @@ export function makeView({ viewerId = 1, lines = {}, discard = [], deckCount = 8
         round: { number: 1, dealerId: 3, turnPlayerId: 1, luckySevenBy: null, ...round },
         players: players ?? [viewPlayer(1), viewPlayer(2), viewPlayer(3)],
         choice: null,
+        deckRemaining: {},
         lastRound: null,
         winners: null,
         options: { targetScore: 200, luckySevenBonus: 15 },

@@ -1,8 +1,6 @@
 // The players' lines (E1 option A "Everyone's line"): one compact line per opponent, and your own
 // line big above the buttons with your round score, the Lucky Seven meter and the bust risk.
-import { useEffect, useRef, useState } from 'react';
-import { animate } from 'framer-motion';
-import { Avatar, TurnTimerRing, useZoneAnchor } from '@play/ui-kit';
+import { AnimatedNumber, Avatar, useZoneAnchor } from '@play/ui-kit';
 import { ActionGlyph } from './faces.jsx';
 import { LUCKY_SEVEN_COUNT, PlayerStatus, lineZoneId } from './model.js';
 import { LineCards } from './LineCards.jsx';
@@ -17,33 +15,9 @@ export function StatusChip({ status }) {
     );
 }
 
-/** A number that counts up (or down) to its new value; jumps under reduced motion. */
-export function AnimatedScore({ value, reduced, className = '', struck = false, style }) {
-    const [shown, setShown] = useState(value);
-    const fromRef = useRef(value);
-
-    useEffect(() => {
-        if (reduced) {
-            fromRef.current = value;
-            setShown(value);
-            return undefined;
-        }
-        const controls = animate(fromRef.current, value, {
-            duration: 0.55,
-            ease: 'easeOut',
-            onUpdate: (latest) => {
-                fromRef.current = latest;
-                setShown(Math.round(latest));
-            },
-        });
-        return () => controls.stop();
-    }, [value, reduced]);
-
-    return (
-        <span className={`pf-score ${className}`} data-struck={struck ? '' : undefined} style={style}>
-            {shown}
-        </span>
-    );
+/** A round score that counts to its new value (ui-kit AnimatedNumber), struck through for a bust. */
+function RoundScore({ value, struck, className }) {
+    return <AnimatedNumber value={value} className={`pf-score ${className}`} data-struck={struck ? '' : undefined} />;
 }
 
 /** Seven dots, one per different number: the Lucky Seven meter. */
@@ -71,12 +45,10 @@ function RaceBar({ total, roundScore, targetScore }) {
     );
 }
 
-function TurnAvatar({ player, isTurn, size }) {
-    const avatar = <Avatar name={player.name} color={player.color} size={size} offline={!player.online} />;
-    if (!isTurn) {
-        return avatar;
-    }
-    return <TurnTimerRing progress={1}>{avatar}</TurnTimerRing>;
+// No turn ring around the avatar: there is no turn deadline to count down, and the line's own
+// border already shows whose turn it is.
+function PlayerAvatar({ player, size }) {
+    return <Avatar name={player.name} color={player.color} size={size} offline={!player.online} />;
 }
 
 function LifelineChip() {
@@ -150,9 +122,9 @@ function BustStamp({ show }) {
  * props: player (the room's { name, color, online }), record (view.players entry to draw),
  *   status (model.lineStatus), cards, definitions, hidden, cardSize, isTurn, target?
  *   ({ isTargetable, isPicked, isDimmed, onPick }), moment ('bust' | 'lucky' | 'lock' | 'life'),
- *   sourceCardId, targetScore, reduced
+ *   sourceCardId, targetScore
  */
-export function OpponentLine({ player, record, status, cards, definitions, hidden, cardSize, isTurn, target, moment, sourceCardId, targetScore, reduced }) {
+export function OpponentLine({ player, record, status, cards, definitions, hidden, cardSize, isTurn, target, moment, sourceCardId, targetScore }) {
     const isBusted = record.status === PlayerStatus.BUSTED;
     const label = `${player.name}: ${status.label}, ${record.roundScore} this round, ${record.total} total`;
 
@@ -160,7 +132,7 @@ export function OpponentLine({ player, record, status, cards, definitions, hidde
         <LineFrame playerId={record.playerId} className="" status={record.status} isTurn={isTurn} target={target} moment={moment} label={label}>
             <div className="flex w-[64px] min-w-0 flex-col items-start gap-0.5">
                 <div className="flex items-center gap-1.5">
-                    <TurnAvatar player={player} isTurn={isTurn} size="sm" />
+                    <PlayerAvatar player={player} size="sm" />
                 </div>
                 <b className="max-w-full truncate text-[13px] leading-tight">{player.name}</b>
                 <span className="text-[11px] tabular-nums leading-none text-tx-2">{record.total} total</span>
@@ -176,7 +148,7 @@ export function OpponentLine({ player, record, status, cards, definitions, hidde
                             <ActionGlyph action="lifeline" />
                         </span>
                     )}
-                    <AnimatedScore value={record.roundScore} reduced={reduced} struck={isBusted} className="text-[24px]" />
+                    <RoundScore value={record.roundScore} struck={isBusted} className="text-[24px]" />
                 </div>
             </div>
 
@@ -235,7 +207,7 @@ function BustRiskLine({ risk }) {
 /**
  * Your own line, big. Same props as OpponentLine plus `risk` (model.bustRisk, or null).
  */
-export function MyLine({ player, record, status, cards, definitions, hidden, isTurn, target, moment, sourceCardId, targetScore, reduced, risk }) {
+export function MyLine({ player, record, status, cards, definitions, hidden, isTurn, target, moment, sourceCardId, targetScore, risk }) {
     const isBusted = record.status === PlayerStatus.BUSTED;
     const isLucky = status.key === 'lucky';
     const label = `You: ${status.label}, ${record.roundScore} this round, ${record.total} total`;
@@ -243,7 +215,7 @@ export function MyLine({ player, record, status, cards, definitions, hidden, isT
     return (
         <LineFrame playerId={record.playerId} className="pf-mine-line" status={record.status} isTurn={isTurn} target={target} moment={moment} label={label}>
             <div className="col-span-3 flex items-center gap-2.5">
-                <TurnAvatar player={player} isTurn={isTurn} size="md" />
+                <PlayerAvatar player={player} size="md" />
                 <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                         <b className="truncate text-[15px]">You</b>
@@ -257,9 +229,8 @@ export function MyLine({ player, record, status, cards, definitions, hidden, isT
                 </div>
                 <div className="text-right">
                     <div className="tiny">This round</div>
-                    <AnimatedScore
+                    <RoundScore
                         value={record.roundScore}
-                        reduced={reduced}
                         struck={isBusted}
                         className={`text-[44px] ${myScoreColorClass(isLucky, isBusted)}`}
                     />

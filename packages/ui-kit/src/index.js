@@ -30,12 +30,18 @@ export { Zone } from './components/Zone.jsx';
 export { Avatar, Seat, initialsOf, seatColor } from './components/Seat.jsx';
 export { TurnTimerRing, remainingFraction } from './components/TurnTimerRing.jsx';
 export { Sheet } from './components/Sheet.jsx';
-export { GameTheme } from './components/GameTheme.jsx';
+export { GameTheme, useGameAccent } from './components/GameTheme.jsx';
+export { TurningCard } from './components/TurningCard.jsx';
+export { CardRow } from './components/CardRow.jsx';
+export { AnimatedNumber } from './components/AnimatedNumber.jsx';
+export { MomentBanner, FullScreenMoment } from './components/Moments.jsx';
+export { useMediaQuery } from './hooks/useMediaQuery.js';
 
 // Motion
 export { MOTION_PRESETS, transitions, variants, useIsMotionReduced, useMotionPreset } from './motion/presets.js';
-export { planFlights, ownerOf } from './motion/planFlights.js';
-export { ZoneTransitionProvider, useZoneAnchor, useZoneTransitions } from './motion/ZoneTransitions.jsx';
+export { planFlights, ownerOf, cardAnchorId } from './motion/planFlights.js';
+export { ZoneTransitionProvider, useCardAnchor, useZoneAnchor, useZoneTransitions } from './motion/ZoneTransitions.jsx';
+export { LAND_MS, usePlaybackQueue } from './motion/usePlaybackQueue.js';
 
 // Feedback
 export { SHELL_CUES, cueFor, playCue, playCuesFor, playSound, vibrate } from './feedback/cues.js';

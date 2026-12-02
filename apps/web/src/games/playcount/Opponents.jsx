@@ -2,7 +2,7 @@
 // their turn), their stock top and count (red when low: the race), and their discard tops.
 // Every pile is a flight anchor, and the avatar is their seat anchor, so a card drawn into a
 // hand nobody else sees flies to its owner.
-import { Avatar, Card, TurnTimerRing, useZoneAnchor } from '@play/ui-kit';
+import { Avatar, Card, useZoneAnchor } from '@play/ui-kit';
 import { faceOf, isWildCard, shortLabel } from './faces.js';
 import { isLowStock, landedCards } from './tableModel.js';
 
@@ -74,10 +74,10 @@ function OpponentDiscard({ pile, definitions, inFlight, layout }) {
     );
 }
 
-function OpponentAvatar({ opponent, isTurn }) {
+function OpponentAvatar({ opponent }) {
     const seatRef = useZoneAnchor(`seat:${opponent.seat}`);
     const avatar = <Avatar name={opponent.name} color={opponent.color} size="sm" offline={!opponent.online} />;
-    return <span ref={seatRef}>{isTurn ? <TurnTimerRing progress={1}>{avatar}</TurnTimerRing> : avatar}</span>;
+    return <span ref={seatRef}>{avatar}</span>;
 }
 
 function OpponentPanel({ opponent, isTurn, definitions, inFlight, layout }) {
@@ -90,7 +90,7 @@ function OpponentPanel({ opponent, isTurn, definitions, inFlight, layout }) {
             aria-label={description}
         >
             <div className="pc-opp__head">
-                <OpponentAvatar opponent={opponent} isTurn={isTurn} />
+                <OpponentAvatar opponent={opponent} />
                 <span className="pc-opp__name">{opponent.name}</span>
                 <span className="pc-opp__hand" title="Cards in hand">
                     <span className="pc-deck__back" aria-hidden="true" /> {opponent.handCount}

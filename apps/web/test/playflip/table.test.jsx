@@ -81,6 +81,39 @@ describe('PlayFlip table', () => {
         }
     });
 
+    it('plays the last beats of the match before telling the shell it is done', () => {
+        vi.useFakeTimers();
+        try {
+            const onPlayedThrough = vi.fn();
+            const before = makeView({ lines: { 2: [[20, 'NUMBER_9']] }, round: { turnPlayerId: 2 } });
+            const after = makeView({ phase: null, winners: [3], players: [viewPlayer(1), viewPlayer(2), viewPlayer(3, { total: 205 })] });
+            const events = [
+                moved(21, 'deck', 'line:2'),
+                { type: 'playerBusted', playerId: 2, cardId: 21 },
+                moved(20, 'line:2', 'discard'),
+                moved(21, 'line:2', 'discard'),
+                { type: 'roundScored', round: 6, scores: { 1: 0, 2: 0, 3: 30 }, totals: { 1: 0, 2: 0, 3: 205 }, statuses: {}, luckySevenBy: null },
+                { type: 'matchOver', winners: [3], totals: { 1: 0, 2: 0, 3: 205 } },
+            ];
+            const props = { players: PLAYERS, sendCommand: vi.fn(), readOnly: false, onPlayedThrough };
+            const { rerender } = render(<Table match={makeMatch({ view: before })} {...props} />);
+            rerender(<Table match={makeMatch({ view: after, events, commandCount: 4 })} {...props} />);
+
+            // Still the live table, playing Jo's bust, with the final round's lines on show.
+            expect(screen.getByText(/^Jo busted/)).toBeInTheDocument();
+            expect(onPlayedThrough).not.toHaveBeenCalledWith(4);
+            // Each beat's timer is set once the previous beat has rendered, so step through.
+            for (let tick = 0; tick < 10; tick += 1) {
+                act(() => {
+                    vi.advanceTimersByTime(400);
+                });
+            }
+            expect(onPlayedThrough).toHaveBeenLastCalledWith(4);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('draws the final table from the last round', () => {
         const view = makeView({ phase: null, winners: [3], players: [viewPlayer(1, { total: 40 }), viewPlayer(2, { total: 12 }), viewPlayer(3, { total: 205 })] });
         const events = [
