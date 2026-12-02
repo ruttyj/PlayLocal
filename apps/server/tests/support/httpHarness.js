@@ -98,11 +98,14 @@ export class RealtimeClient {
     #waiters = [];
     #nextRequestId = 1;
 
-    /** Connects with the HttpClient's cookies; resolves once the server's welcome arrives. */
-    static async connect(baseUrl, httpClient) {
+    /**
+     * Connects with the HttpClient's cookies, plus any extra `headers` (such as the
+     * X-Forwarded-For a proxy would add); resolves once the server's welcome arrives.
+     */
+    static async connect(baseUrl, httpClient, { headers = {} } = {}) {
         const client = new RealtimeClient();
         const url = `${baseUrl.replace('http', 'ws')}${REALTIME_PATH}`;
-        client.#socket = new WebSocket(url, { headers: { cookie: httpClient.cookieHeader } });
+        client.#socket = new WebSocket(url, { headers: { ...headers, cookie: httpClient.cookieHeader } });
         client.#socket.on('message', (raw) => client.#receive(JSON.parse(raw.toString())));
         await new Promise((resolve, reject) => {
             client.#socket.once('open', resolve);

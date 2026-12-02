@@ -21,6 +21,8 @@ import { toPublicOrigin } from '../lib/publicUrl.js';
 //   SHOW_EXAMPLE_GAMES true also hosts the core's example game (Climb); off by default
 //   REALTIME_RATE_LIMIT           WebSocket messages one socket may send per window (default 40)
 //   REALTIME_RATE_WINDOW_SECONDS  that window, in seconds (default 10)
+//   REALTIME_MAX_SOCKETS_PER_PLAYER   WebSockets one player may have open at once (default 5)
+//   REALTIME_MAX_SOCKETS_PER_ADDRESS  WebSockets one address may have open at once (default 40)
 
 // apps/server/, so relative defaults don't depend on the working directory.
 const SERVER_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -33,6 +35,9 @@ const DEFAULT_STALE_ROOM_HOURS = 24;
 const DEFAULT_SNAPSHOT_EVERY = 50;
 const DEFAULT_REALTIME_RATE_LIMIT = 40;
 const DEFAULT_REALTIME_RATE_WINDOW_SECONDS = 10;
+// A player rarely has more than a tab or two open; a table of friends may share one address.
+const DEFAULT_MAX_SOCKETS_PER_PLAYER = 5;
+const DEFAULT_MAX_SOCKETS_PER_ADDRESS = 40;
 const HOUR_MS = 60 * 60 * 1000;
 
 // --- Parsing helpers ----------------------------------------------------
@@ -123,6 +128,21 @@ const parseRealtimeRateLimit = (env) => {
     return { limit, windowMs: windowSeconds * 1000 };
 };
 
+const parseRealtimeConnectionLimits = (env) => {
+    return {
+        perPlayer: parsePositiveInteger(
+            'REALTIME_MAX_SOCKETS_PER_PLAYER',
+            env.REALTIME_MAX_SOCKETS_PER_PLAYER,
+            DEFAULT_MAX_SOCKETS_PER_PLAYER,
+        ),
+        perAddress: parsePositiveInteger(
+            'REALTIME_MAX_SOCKETS_PER_ADDRESS',
+            env.REALTIME_MAX_SOCKETS_PER_ADDRESS,
+            DEFAULT_MAX_SOCKETS_PER_ADDRESS,
+        ),
+    };
+};
+
 // Reads the session secret saved in DATA_DIR, creating it on first boot. Keeping it on disk means
 // a restart doesn't sign everyone out.
 const readOrCreateSessionSecret = (dataDir) => {
@@ -183,5 +203,6 @@ export function loadConfig(env = process.env) {
         publicUrl: parsePublicUrl(env.PUBLIC_URL),
         showExampleGames: parseFlag('SHOW_EXAMPLE_GAMES', env.SHOW_EXAMPLE_GAMES, false),
         realtimeRateLimit: parseRealtimeRateLimit(env),
+        realtimeConnectionLimits: parseRealtimeConnectionLimits(env),
     };
 }

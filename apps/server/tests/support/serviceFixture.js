@@ -34,6 +34,7 @@ export function testConfig(overrides = {}) {
         // The tests play Climb, the example game, because its matches are short.
         showExampleGames: true,
         realtimeRateLimit: { limit: 40, windowMs: 10 * 1000 },
+        realtimeConnectionLimits: { perPlayer: 5, perAddress: 40 },
         ...overrides,
     };
 }

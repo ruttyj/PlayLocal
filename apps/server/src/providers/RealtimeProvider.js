@@ -44,6 +44,10 @@ export class RealtimeProvider extends BaseProvider {
                 logger: app.get('logger'),
                 publicUrl: app.get('publicUrl'),
                 rateLimit: app.get('config').realtimeRateLimit,
+                connectionLimits: app.get('config').realtimeConnectionLimits,
+                // The same rule Express uses for req.ip, so a socket behind the tunnel counts by
+                // the player's address rather than cloudflared's.
+                isTrustedProxy: app.get('expressApp').get('trust proxy fn'),
             });
         });
     }

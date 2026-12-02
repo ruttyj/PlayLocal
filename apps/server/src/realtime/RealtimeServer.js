@@ -1,14 +1,41 @@
 import { WebSocketServer } from 'ws';
 import { ERROR_CODE, LIMITS, REALTIME_PATH, SERVER_MESSAGE, validateClientMessage } from '@play/protocol';
 import { RateLimiter } from '../lib/RateLimiter.js';
+import { clientAddress } from '../lib/clientAddress.js';
 import { sendMessage } from './sendMessage.js';
 
 // The realtime endpoint: the WebSocket upgrade on REALTIME_PATH, with the page's Origin and the
 // identity cookie checked first, and each accepted socket's life. Every message is size-capped (by ws), rate-limited per
 // socket, parsed, checked with the protocol's validateClientMessage and handed to the handler for
 // its type (SocketHandlerRegistry). A heartbeat terminates sockets that stop answering pings.
+// Each player and each address may hold only so many sockets open at once, so one guest
+// cookie can't open thousands of them on the host's PC.
 
 const HEARTBEAT_MS = 30 * 1000;
+
+// --- Connection counts --------------------------------------------------
+
+/** How many sockets are open per key (a playerId or an address). */
+class ConnectionCounter {
+    #counts = new Map();
+
+    count(key) {
+        return this.#counts.get(key) ?? 0;
+    }
+
+    add(key) {
+        this.#counts.set(key, this.count(key) + 1);
+    }
+
+    remove(key) {
+        const remaining = this.count(key) - 1;
+        if (remaining > 0) {
+            this.#counts.set(key, remaining);
+        } else {
+            this.#counts.delete(key);
+        }
+    }
+}
 
 // --- Upgrade handling ---------------------------------------------------
 
@@ -78,6 +105,10 @@ export class RealtimeServer {
     #logger;
     #publicUrl;
     #rateLimiter;
+    #connectionLimits;
+    #isTrustedProxy;
+    #socketsByPlayer = new ConnectionCounter();
+    #socketsByAddress = new ConnectionCounter();
     #heartbeat = null;
     #isClosed = false;
 
@@ -85,15 +116,20 @@ export class RealtimeServer {
      * `identities` is the IdentityService, `channels` the RoomChannels, `handlers` the
      * SocketHandlerRegistry, `logger` console-like and `publicUrl` the PublicUrl (for the Origin
      * check). `rateLimit` is { limit, windowMs }: at most `limit` messages per socket in any
-     * `windowMs` (config.realtimeRateLimit). `now()` (ms) drives the rate limit.
+     * `windowMs` (config.realtimeRateLimit). `connectionLimits` is { perPlayer, perAddress }: the
+     * most sockets one player and one address may have open (config.realtimeConnectionLimits).
+     * `isTrustedProxy(address, hopIndex)` is Express's 'trust proxy fn', used to find a socket's
+     * address behind the tunnel. `now()` (ms) drives the rate limit.
      */
-    constructor({ identities, channels, handlers, logger, publicUrl, rateLimit, now = Date.now }) {
+    constructor({ identities, channels, handlers, logger, publicUrl, rateLimit, connectionLimits, isTrustedProxy, now = Date.now }) {
         this.#identities = identities;
         this.#channels = channels;
         this.#handlers = handlers;
         this.#logger = logger;
         this.#publicUrl = publicUrl;
         this.#rateLimiter = new RateLimiter({ ...rateLimit, now });
+        this.#connectionLimits = connectionLimits;
+        this.#isTrustedProxy = isTrustedProxy;
         this.#webSocketServer = new WebSocketServer({ noServer: true, maxPayload: LIMITS.MAX_MESSAGE_BYTES });
         this.#webSocketServer.on('connection', (socket) => this.#setUpSocket(socket));
     }
@@ -161,10 +197,40 @@ export class RealtimeServer {
             return;
         }
 
+        const address = clientAddress(request, this.#isTrustedProxy);
+        if (this.#isOverConnectionLimit(caller.playerId, address)) {
+            rejectUpgrade(socket, {
+                status: 429,
+                statusText: 'Too Many Requests',
+                code: ERROR_CODE.RATE_LIMITED,
+                message: 'Too many open connections; close another tab first',
+            });
+            return;
+        }
+        this.#countConnection(socket, caller.playerId, address);
+
         this.#webSocketServer.handleUpgrade(request, socket, head, (webSocket) => {
             socket.off('error', onSocketError);
             webSocket.caller = caller;
             this.#webSocketServer.emit('connection', webSocket, request);
+        });
+    }
+
+    #isOverConnectionLimit(playerId, address) {
+        const { perPlayer, perAddress } = this.#connectionLimits;
+        return this.#socketsByPlayer.count(playerId) >= perPlayer
+            || this.#socketsByAddress.count(address) >= perAddress;
+    }
+
+    // Counted from the upgrade on and uncounted when the raw socket closes, which it does
+    // whether the handshake fails or the WebSocket later closes. Counting before the handshake
+    // finishes means a burst of upgrades can't all slip under the limit together.
+    #countConnection(socket, playerId, address) {
+        this.#socketsByPlayer.add(playerId);
+        this.#socketsByAddress.add(address);
+        socket.once('close', () => {
+            this.#socketsByPlayer.remove(playerId);
+            this.#socketsByAddress.remove(address);
         });
     }
 

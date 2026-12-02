@@ -76,4 +76,16 @@ describe('loadConfig', () => {
         assert.throws(() => loadConfig({ ...base, REALTIME_RATE_LIMIT: '0' }), /Invalid REALTIME_RATE_LIMIT/);
         assert.throws(() => loadConfig({ ...base, REALTIME_RATE_WINDOW_SECONDS: '1.5' }), /Invalid REALTIME_RATE_WINDOW_SECONDS/);
     });
+
+    it('caps open sockets per player and per address, 5 and 40 unless set', () => {
+        dataDir = makeDataDir();
+        const base = { DATA_DIR: dataDir, SESSION_SECRET: 's' };
+
+        assert.deepEqual(loadConfig(base).realtimeConnectionLimits, { perPlayer: 5, perAddress: 40 });
+        const config = loadConfig({ ...base, REALTIME_MAX_SOCKETS_PER_PLAYER: '2', REALTIME_MAX_SOCKETS_PER_ADDRESS: '9' });
+        assert.deepEqual(config.realtimeConnectionLimits, { perPlayer: 2, perAddress: 9 });
+
+        assert.throws(() => loadConfig({ ...base, REALTIME_MAX_SOCKETS_PER_PLAYER: '0' }), /Invalid REALTIME_MAX_SOCKETS_PER_PLAYER/);
+        assert.throws(() => loadConfig({ ...base, REALTIME_MAX_SOCKETS_PER_ADDRESS: 'lots' }), /Invalid REALTIME_MAX_SOCKETS_PER_ADDRESS/);
+    });
 });
