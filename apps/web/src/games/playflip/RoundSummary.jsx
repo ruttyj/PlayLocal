@@ -1,7 +1,7 @@
 // Between rounds (E1 notes): each player's final line, what it scored and the race to the target
 // as bars. A sheet on the live table; drawn inline as the final table once the match is over.
 import { motion } from 'framer-motion';
-import { Avatar, Card, Sheet, transitions } from '@play/ui-kit';
+import { Avatar, Card, CardRow, Sheet, transitions } from '@play/ui-kit';
 import { faceForKey } from './faces.jsx';
 import { orderLine, repeatedNumberIds } from './model.js';
 
@@ -38,13 +38,17 @@ function SummaryRow({ row, player, isMe, isLeader, isWinner, targetScore, defini
                             </span>
                         )}
                     </div>
-                    <div className="mt-1.5 flex min-h-[42px] items-center gap-1">
-                        {orderLine(row.cards, definitions).map((card) => (
-                            <span key={card.id} className="pf-slot" data-repeat={repeats.has(card.id) ? '' : undefined}>
-                                <Card face={faceForKey(card.key, definitions)} size="xs" />
-                            </span>
-                        ))}
-                        {row.cards.length === 0 && <span className="text-xs text-tx-2">No cards</span>}
+                    <div className="mt-1.5 min-h-[42px]">
+                        <CardRow size="xs" gap={4} emptyText="No cards">
+                            {orderLine(row.cards, definitions).map((card) => (
+                                <Card
+                                    key={card.id}
+                                    face={faceForKey(card.key, definitions)}
+                                    size="xs"
+                                    className={repeats.has(card.id) ? 'pf-card--repeat' : ''}
+                                />
+                            ))}
+                        </CardRow>
                     </div>
                 </div>
                 <div className="text-right">

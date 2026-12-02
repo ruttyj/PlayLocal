@@ -1,21 +1,30 @@
-// A player's row of cards: sorted for reading, each card a flight anchor ('card:<id>') so a drawn
-// card lands in its own slot, cards still in flight left out, a bust's pair ringed red. Also the
-// card drawn in flight, which turns face up on the way.
-import { Card, cardWidths, useZoneAnchor } from '@play/ui-kit';
+// A player's row of cards: sorted for reading, overlapping only when out of room (ui-kit CardRow),
+// each card its own flight anchor so a drawn card lands in its own slot, a bust's pair ringed
+// red. A card still in flight keeps its slot but isn't drawn until it lands. Also the card drawn
+// in flight, which turns face up on the way.
+import { Card, CardRow, TurningCard, useCardAnchor } from '@play/ui-kit';
 import { faceForKey } from './faces.jsx';
 import { orderLine, repeatedNumberIds } from './model.js';
 
-/** The flight anchor id for one card on the table. */
-export function cardAnchorId(cardId) {
-    return `card:${cardId}`;
-}
+/** One card in a line, registered as the anchor its flight lands on. */
+function LineCard({ card, definitions, size, isHidden, isRepeat, isSource }) {
+    const anchorRef = useCardAnchor(card.id);
+    const classes = [];
+    if (isRepeat) {
+        classes.push('pf-card--repeat');
+    }
+    if (isSource) {
+        classes.push('pf-card--source');
+    }
 
-function CardSlot({ card, definitions, size, isRepeat, isSource }) {
-    const anchorRef = useZoneAnchor(cardAnchorId(card.id));
     return (
-        <div ref={anchorRef} className="pf-slot" data-repeat={isRepeat ? '' : undefined} data-source={isSource ? '' : undefined}>
-            <Card face={faceForKey(card.key, definitions)} size={size} />
-        </div>
+        <Card
+            ref={anchorRef}
+            face={faceForKey(card.key, definitions)}
+            size={size}
+            className={classes.join(' ')}
+            style={{ visibility: isHidden ? 'hidden' : 'visible' }}
+        />
     );
 }
 
@@ -30,49 +39,43 @@ function CardSlot({ card, definitions, size, isRepeat, isSource }) {
  *   emptyText     shown when there is nothing to draw
  */
 export function LineCards({ cards, definitions, size, hidden, showRepeats = false, sourceCardId = null, emptyText = '' }) {
-    const shown = orderLine(cards, definitions).filter((card) => !hidden?.has(card.id));
+    const ordered = orderLine(cards, definitions);
+    const isEveryCardHidden = ordered.every((card) => hidden?.has(card.id));
     let repeats = new Set();
     if (showRepeats) {
-        repeats = repeatedNumberIds(shown, definitions);
+        repeats = repeatedNumberIds(ordered.filter((card) => !hidden?.has(card.id)), definitions);
     }
 
     return (
-        <div className="pf-cards" style={{ '--cw': `${cardWidths[size]}px` }}>
-            {shown.length === 0 && emptyText && <span className="pf-empty">{emptyText}</span>}
-            {shown.map((card) => (
-                <CardSlot
-                    key={card.id}
-                    card={card}
-                    definitions={definitions}
-                    size={size}
-                    isRepeat={repeats.has(card.id)}
-                    isSource={card.id === sourceCardId}
-                />
-            ))}
+        <div className="relative min-w-0">
+            {isEveryCardHidden && emptyText && <span className="pf-empty">{emptyText}</span>}
+            <CardRow size={size}>
+                {ordered.map((card) => (
+                    <LineCard
+                        key={card.id}
+                        card={card}
+                        definitions={definitions}
+                        size={size}
+                        isHidden={Boolean(hidden?.has(card.id))}
+                        isRepeat={repeats.has(card.id)}
+                        isSource={card.id === sourceCardId}
+                    />
+                ))}
+            </CardRow>
         </div>
     );
 }
 
 /**
- * The card drawn in a flight (useZoneTransitions renderCard). A card coming off the deck
- * (`drawnIds` has it) turns face up on its way; one moving between face-up places (a spent
- * Lifeline going to the discard pile) stays face up. A card the client can't name flies face down.
+ * The card drawn in a flight (useZoneTransitions renderCard). A card coming off the deck turns
+ * face up on its way; one moving between face-up places (a spent Lifeline going to the discard
+ * pile) stays face up. A card the client can't name flies face down.
  */
-export function renderFlightCard(flight, size, { cardKeys, definitions, drawnIds }) {
+export function renderFlightCard(flight, size, { cardKeys, definitions }) {
     const key = flight.cardId === null ? null : cardKeys.get(flight.cardId);
     const face = key ? faceForKey(key, definitions) : null;
-    if (!face) {
-        return <Card face={null} size={size} />;
+    if (flight.fromZoneId === 'deck') {
+        return <TurningCard face={face} size={size} />;
     }
-    if (!drawnIds.has(flight.cardId)) {
-        return <Card face={face} size={size} />;
-    }
-    return (
-        <div className="pf-flip">
-            <Card face={face} size={size} />
-            <div className="pf-flip__back">
-                <Card face={null} size={size} />
-            </div>
-        </div>
-    );
+    return <Card face={face} size={size} />;
 }

@@ -1,19 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-    dismissSummary,
-    enqueueSteps,
-    finishStep,
-    finishingRound,
-    hiddenCardIds,
-    holdFor,
-    initialPlayback,
-    landStep,
-    planSteps,
-    shownPlayer,
-    skipToEnd,
-    startNextStep,
-} from '../../src/games/playflip/playback.js';
-import { moved, viewPlayer } from './fixtures.js';
+import { finishingRound, holdFor, planSteps } from '../../src/games/playflip/playback.js';
+import { moved } from './fixtures.js';
 
 const phase = (playerId) => ({ type: 'phaseChanged', playerId, phase: 'turn' });
 
@@ -21,7 +8,7 @@ describe('planSteps', () => {
     it('makes one beat per draw, with the bust in the beat that caused it', () => {
         const steps = planSteps([moved(5, 'deck', 'line:2'), { type: 'playerBusted', playerId: 2, cardId: 5 }, phase(3)]);
         expect(steps).toHaveLength(1);
-        expect(steps[0]).toMatchObject({ kind: 'draw', arrivingCardIds: [5], playerIds: [2] });
+        expect(steps[0]).toMatchObject({ kind: 'draw', arrivingCardIds: [5], holds: [2] });
         expect(steps[0].moment.type).toBe('playerBusted');
     });
 
@@ -88,50 +75,25 @@ describe('planSteps', () => {
     });
 });
 
-describe('the playback reducer', () => {
-    const before = [viewPlayer(1, { roundScore: 3 }), viewPlayer(2, { roundScore: 5 })];
-
-    it('hides arriving cards and holds the old record until the beat plays', () => {
-        const steps = planSteps([moved(5, 'deck', 'line:2'), moved(6, 'deck', 'line:2')]);
-        let state = enqueueSteps(initialPlayback(), steps, before);
-        expect([...hiddenCardIds(state)]).toEqual([5, 6]);
-        expect(shownPlayer(state, viewPlayer(2, { roundScore: 20 })).roundScore).toBe(5);
-
-        state = startNextStep(state);
-        expect(hiddenCardIds(state).has(5)).toBe(true);
-        state = landStep(state);
-        expect([...hiddenCardIds(state)]).toEqual([6]);
-        state = finishStep(state);
-        // Still held: player 2's last change is the second beat.
-        expect(shownPlayer(state, viewPlayer(2, { roundScore: 20 })).roundScore).toBe(5);
-
-        state = finishStep(landStep(startNextStep(state)));
-        expect(shownPlayer(state, viewPlayer(2, { roundScore: 20 })).roundScore).toBe(20);
-        expect(hiddenCardIds(state).size).toBe(0);
-    });
-
-    it('pauses on a round summary until it is dismissed', () => {
-        const summary = { round: 1 };
-        const steps = planSteps(
-            [{ type: 'roundScored', round: 1, scores: {}, totals: {} }, { type: 'roundStarted', round: 2, dealerId: 1 }, moved(7, 'deck', 'line:1')],
-            { summary },
-        );
-        let state = enqueueSteps(initialPlayback(), steps, before);
-        state = finishStep(startNextStep(state));
-        expect(state.summary).toBe(summary);
-        expect(startNextStep(state).current).toBeNull();
-
-        state = startNextStep(dismissSummary(state));
-        expect(state.current.kind).toBe('roundStart');
-    });
-
-    it('shows a bust on its beat, before the player is released', () => {
+describe('what the queue is told', () => {
+    it('holds the players a beat changes and shows a bust on its beat', () => {
         const steps = planSteps([moved(5, 'deck', 'line:2'), { type: 'playerBusted', playerId: 2, cardId: 5 }, moved(6, 'deck', 'line:1')]);
-        let state = enqueueSteps(initialPlayback(), steps, before);
-        expect(shownPlayer(state, viewPlayer(2, { status: 'busted' })).status).toBe('active');
+        expect(steps[0]).toMatchObject({ holds: [2], arrivingCardIds: [5], patch: { 2: { status: 'busted', roundScore: 0 } } });
+        expect(steps[1]).toMatchObject({ holds: [1], patch: null });
+    });
 
-        state = startNextStep(state);
-        expect(shownPlayer(state, viewPlayer(2, { status: 'busted' }))).toMatchObject({ status: 'busted', roundScore: 0 });
+    it('pauses on a round summary, but not after the last round', () => {
+        const summary = { round: 1, isMatchOver: false };
+        const [roundEnd] = planSteps([{ type: 'roundScored', round: 1, scores: {}, totals: {} }], { summary });
+        expect(roundEnd.pause).toBe(summary);
+
+        const finalSummary = { round: 6, isMatchOver: true };
+        const [finalEnd] = planSteps(
+            [{ type: 'roundScored', round: 6, scores: {}, totals: {} }, { type: 'matchOver', winners: [1], totals: {} }],
+            { summary: finalSummary },
+        );
+        expect(finalEnd.pause).toBeUndefined();
+        expect(holdFor(finalEnd)).toBeGreaterThan(holdFor(roundEnd));
     });
 
     it('keeps drawing the finished round until its round-end beat has played', () => {
@@ -140,21 +102,8 @@ describe('the playback reducer', () => {
             [moved(5, 'deck', 'line:1'), { type: 'roundScored', round: 4, scores: {}, totals: {} }, { type: 'roundStarted', round: 5, dealerId: 3 }],
             { summary: { round: 4 }, finishedRound },
         );
-        let state = enqueueSteps(initialPlayback(), steps, before);
-        expect(finishingRound(state)).toBe(finishedRound);
-
-        state = finishStep(landStep(startNextStep(state)));
-        expect(finishingRound(state)).toBe(finishedRound);
-        state = finishStep(startNextStep(state));
-        expect(finishingRound(state)).toBeNull();
-    });
-
-    it('skips to the end but keeps the last summary', () => {
-        const summary = { round: 3 };
-        const steps = planSteps([moved(5, 'deck', 'line:2'), { type: 'roundScored', round: 3, scores: {}, totals: {} }], { summary });
-        const state = skipToEnd(enqueueSteps(initialPlayback(), steps, before));
-        expect(state.queue).toEqual([]);
-        expect(state.held.size).toBe(0);
-        expect(state.summary).toBe(summary);
+        expect(finishingRound(steps)).toBe(finishedRound);
+        expect(finishingRound(steps.slice(1))).toBe(finishedRound);
+        expect(finishingRound(steps.slice(2))).toBeNull();
     });
 });
