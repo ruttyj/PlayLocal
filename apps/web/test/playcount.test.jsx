@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, renderHook } from '@testing-library/react';
 import { GameRuntime } from '@play/core';
 import { playCount } from '@play/game-playcount';
@@ -133,21 +133,44 @@ describe('PlayCount events', () => {
         expect(splitAtClears(events)).toEqual([events]);
     });
 
+    const update = (events, commandCount, outcome = null) => ({ matchId: 'm1', events, commandCount, outcome });
+
     it('plays a new command once, and neither the mount batch nor a redelivered update', () => {
         const mounted = [moved(3, 'hand:1', 'discard:1:2')];
-        const { result, rerender } = renderHook(({ events, count }) => useEventSegments(events, count), {
-            initialProps: { events: mounted, count: 4 },
+        const { result, rerender } = renderHook(({ match }) => useEventSegments(match), {
+            initialProps: { match: update(mounted, 4) },
         });
         expect(result.current).toEqual([]);
 
-        const update = [moved(5, 'hand:2', 'build:1')];
-        rerender({ events: update, count: 5 });
-        expect(result.current).toEqual(update);
+        const events = [moved(5, 'hand:2', 'build:1')];
+        rerender({ match: update(events, 5) });
+        expect(result.current).toEqual(events);
 
         // The same update arrives again as a fresh array: it is not played a second time.
         const played = result.current;
-        rerender({ events: [...update], count: 5 });
+        rerender({ match: update([...events], 5) });
         expect(result.current).toBe(played);
+    });
+
+    it('holds the move that ends the game before telling the shell it has played', () => {
+        vi.useFakeTimers();
+        try {
+            const onPlayedThrough = vi.fn();
+            const { rerender } = renderHook(({ match }) => useEventSegments(match, onPlayedThrough), {
+                initialProps: { match: update([], 9) },
+            });
+            rerender({ match: update([moved(5, 'hand:2', 'build:1')], 10, { winners: [2] }) });
+            act(() => {
+                vi.advanceTimersByTime(1000);
+            });
+            expect(onPlayedThrough).not.toHaveBeenCalledWith(10);
+            act(() => {
+                vi.advanceTimersByTime(600);
+            });
+            expect(onPlayedThrough).toHaveBeenLastCalledWith(10);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });
 

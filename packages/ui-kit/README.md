@@ -35,15 +35,22 @@ The preset gives `bg-ink-0..4`, `text-tx-0..2`, `bg-acc` / `text-acc` (with opac
 
 | Component | Props | Notes |
 | --- | --- | --- |
-| `GameTheme` | `gameId`, `className?` | Sets `--acc` for everything inside; unknown ids get the platform accent. |
-| `Card` | `face`, `size` ('xs'…'xl'), `selected`, `targetable`, `disabled`, `onTap?`, `backTone?` | A3 ivory frame. `face: null` draws the shared back. With `onTap` it is a button (`aria-pressed` = selected). |
+| `GameTheme` | `gameId`, `className?` | Sets `--acc` for everything inside; unknown ids get the platform accent. `useGameAccent()` reads it (portalled parts such as `Sheet` use it). |
+| `Card` | `face`, `size` ('xs'…'xl'), `selected`, `chosen`, `targetable`, `disabled`, `onTap?`, `backTone?` | A3 ivory frame. `face: null` draws the shared back. With `onTap` it is a button (`aria-pressed` = selected), laid out like the plain card. `chosen` ticks a card already picked in a multi-step play. |
+| `TurningCard` | `face`, `size`, `backTone?` | A card that turns face up as it travels (a draw from the deck); a plain face under reduced motion. |
+| `CardRow` | `size`, `gap?`, `emptyText?`, `className?`, children | A row of cards that keeps its gap while they fit, then overlaps them evenly to fit its width (no scrolling). |
+| `AnimatedNumber` | `value`, plus any span props | A score that rolls to its new value; jumps under reduced motion. |
+| `MomentBanner` | `moment: { key, text, tone?, icon? }` or null | A banner for a moment that belongs to one place (a bust on a line); `tone` is 'bad', 'good' or 'gold'. Absolutely placed. |
+| `FullScreenMoment` | `moment: { key, title, detail?, tone?, look?, celebrate? }` or null | A big moment over everything; `look` is 'panel' (default), 'word' or 'stamp' (a quick Nope). Never takes taps; `celebrate` adds rays and sparks (not under reduced motion). |
 | `Pile` | `zoneId?`, `top`, `count`, `size`, `label?`, `emptyLabel?`, `showCount`, `targetable`, `onTap?` | Top card + depth + count badge; `top` undefined or `count` 0 draws a dashed empty slot (still targetable). |
 | `Hand` | `cards: [{ id, face, disabled? }]`, `selected` (id, array or Set), `onSelect?(id)`, `size`, `zoneId?`, `hiddenIds?` | Fan that tightens to fit its width, then scrolls. Selected cards lift. Pure layout: `fanLayout({ count, cardWidth, containerWidth })`. |
-| `Zone` | `zoneId?`, `label?`, `targetable`, `plain`, `onTap?` | A region and flight anchor; targetable zones glow and take tap/Enter (G1 "select, then tap where it goes"). |
+| `Zone` | `zoneId?`, `label?`, `targetable`, `chosen`, `plain`, `onTap?` | A region and flight anchor; targetable zones glow and take tap/Enter (G1 "select, then tap where it goes"). |
 | `Seat` | `playerId`, `name`, `color`, `ready`, `offline`, `host`, `isMe`, `isTurn`, `turnProgress?`, `onTap?`, `caption?`, `size` | Avatar + name; registers `seat:<playerId>` as a flight anchor. |
 | `Avatar` | `name`, `color`, `size`, `ready`, `offline`, `host` | Initials on the seat colour. Helpers: `initialsOf(name)`, `seatColor(seat)`. |
-| `TurnTimerRing` | `progress` (0..1) **or** `deadline` + `totalMs` | Conic ring in the accent, red under 20%. Keeps running under reduced motion (it is information). |
-| `Sheet` | `open`, `onOpenChange`, `title`, `description?`, `dismissible`, `footer?` | Radix Dialog bottom sheet; drag the handle down to close; fades under reduced motion. |
+| `TurnTimerRing` | `progress` (0..1) **or** `deadline` + `totalMs` | Conic ring in the accent, red under 20%. Keeps running under reduced motion (it is information). With neither it draws only its children, so no full ring looks like a timer. |
+| `Sheet` | `open`, `onOpenChange`, `title`, `description?`, `dismissible`, `footer?` | Radix Dialog bottom sheet; drag the handle down to close; fades under reduced motion. Takes the surrounding `GameTheme` accent although it is portalled. |
+
+`useMediaQuery(query)` follows a CSS media query (for layouts that change shape, not just style).
 
 ### Faces
 
@@ -82,10 +89,38 @@ const { inFlight } = useZoneTransitions(match.events, {
 
 Each new `events` array plans flights for its `cardMoved` events (`planFlights(events, board,
 preset)`, pure and tested) and draws them in a fixed overlay with transforms only. Any element
-can be an anchor with `ref={useZoneAnchor(zoneId)}`. Redacted moves (`cardId: null`) fly face
-down. This is the basic version: the view has already updated when the flight starts, so hide
-arriving cards with `inFlight` (a Set of card ids). The F1 "update the view after landing"
-queue is not built yet.
+can be an anchor with `ref={useZoneAnchor(zoneId)}`; several elements may share a zone id (the
+newest one on the page is used). A single card can be an anchor with
+`ref={useCardAnchor(cardId)}` (`cardAnchorId(cardId)` names it): a card flies to its own slot when
+it has one, else to its zone. Each flight carries `fromZoneId` and `toZoneId`, so `renderCard` can
+draw a `TurningCard` for a draw. Redacted moves (`cardId: null`) fly face down. The view has
+already updated when the flight starts, so hide arriving cards with `inFlight` (a Set of card
+ids). A flight that never runs (a hidden tab, a missing anchor) ends on a timer, so no card is
+left hidden.
+
+### Playback: `usePlaybackQueue`
+
+Plays each MatchUpdate's events as steps, one at a time, so quick updates don't cut each other
+off and the view's records can wait for their beat:
+
+```js
+const playback = usePlaybackQueue(match, {
+    planSteps: (match, previous) => [{ arrivingCardIds, holds, patch, pause /* , your own fields */ }],
+    holdFor: (step, { reduced }) => ms,
+    recordsOf: (previous) => new Map(), // key -> record, e.g. players by id
+    reduced,
+    onStepStart: (step) => playCues(step),
+    onPlayedThrough, // the Table contract's, from the shell
+});
+// { current, landed, hidden, pausedOn, resume, shown(key, live), pending, isIdle }
+```
+
+A step's `arrivingCardIds` stay in `hidden` until it lands (`LAND_MS`). Records whose keys a
+queued step `holds` show their previous value through `shown(key, live)` until that step, with its
+`patch` applied as it starts. A `pause` waits for `resume()`. Only updates newer than the last
+`commandCount` play; a new matchId starts over; a hidden page or a long backlog skips to the end.
+`onPlayedThrough(commandCount)` is called once the queue is idle: that is how the shell knows the
+final moment has played before it shows the results. The reducer (`playback.js`) is pure.
 
 ## Feedback (F2)
 
