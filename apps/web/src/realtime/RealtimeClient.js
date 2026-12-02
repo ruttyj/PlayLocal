@@ -1,11 +1,18 @@
 // One WebSocket to the server's realtime endpoint, kept open: it reconnects with backoff when the
 // connection drops (a phone sleeping, the tunnel blinking), pings so proxies don't close it
 // while idle, and pairs `action`/`command` requests with their `result` by requestId.
+//
+// A connection can also die without the browser noticing: after a network change the old TCP
+// connection can stay OPEN for minutes while nothing gets through. So the server going quiet
+// counts as a drop too: no answer within SILENCE_LIMIT_MS of a ping, or a request timing out.
 import { CLIENT_MESSAGE, REALTIME_PATH, SERVER_MESSAGE } from '@play/protocol';
 import { ApiError } from '../api/http.js';
 
 const PING_EVERY_MS = 25_000;
 const REQUEST_TIMEOUT_MS = 10_000;
+// The server answers a ping at once, so this long without a word after one means the connection
+// is dead rather than slow.
+const SILENCE_LIMIT_MS = 10_000;
 const FIRST_RETRY_MS = 500;
 const MAX_RETRY_MS = 8_000;
 // The WebSocket readyState for an open socket (the constant isn't on test fakes).
@@ -47,6 +54,8 @@ export class RealtimeClient {
     #attempt = 0;
     #retryTimer = null;
     #pingTimer = null;
+    // Runs from a ping until the server next says anything; firing means the connection is dead.
+    #silenceTimer = null;
     #isClosed = false;
     // requestId -> { resolve, reject, timer }
     #pending = new Map();
@@ -99,9 +108,11 @@ export class RealtimeClient {
                 reject(new ApiError({ status: 0, code: 'network', message: 'Not connected. Reconnecting…' }));
                 return;
             }
+            const socket = this.#socket;
             const timer = setTimeout(() => {
                 this.#pending.delete(requestId);
                 reject(new ApiError({ status: 0, code: 'timeout', message: 'The server didn\'t answer in time' }));
+                this.#dropDeadSocket(socket);
             }, REQUEST_TIMEOUT_MS);
             this.#pending.set(requestId, { resolve, reject, timer });
         });
@@ -116,7 +127,7 @@ export class RealtimeClient {
         const socket = this.#createSocket(this.#url);
         this.#socket = socket;
         socket.onopen = () => this.#handleOpen(socket);
-        socket.onmessage = (event) => this.#handleRaw(event.data);
+        socket.onmessage = (event) => this.#handleMessageFrom(socket, event.data);
         socket.onclose = () => this.#handleClose(socket);
         // An error is always followed by a close, which does the work.
         socket.onerror = () => {};
@@ -149,14 +160,17 @@ export class RealtimeClient {
         this.#retryTimer = setTimeout(() => this.#open(), delay);
     }
 
-    #startPing() {
-        this.#stopPing();
-        this.#pingTimer = setInterval(() => this.send({ type: CLIENT_MESSAGE.PING }), PING_EVERY_MS);
-    }
-
-    #stopPing() {
-        clearInterval(this.#pingTimer);
-        this.#pingTimer = null;
+    /**
+     * Gives up on a socket that has gone quiet and reconnects. The socket's own close event can
+     * take minutes to come on a dead connection, so this doesn't wait for it: the late event is
+     * ignored, as it is no longer the current socket.
+     */
+    #dropDeadSocket(socket) {
+        if (socket === null || socket !== this.#socket) {
+            return;
+        }
+        socket.close();
+        this.#handleClose(socket);
     }
 
     #failPending(message) {
@@ -167,7 +181,45 @@ export class RealtimeClient {
         }
     }
 
+    // --- Pings ----------------------------------------------------------------
+
+    #startPing() {
+        this.#stopPing();
+        this.#pingTimer = setInterval(() => this.#ping(), PING_EVERY_MS);
+    }
+
+    // The silence limit is shorter than the ping interval, so the previous ping's timer has
+    // always been settled by the time the next ping goes out.
+    #ping() {
+        if (!this.send({ type: CLIENT_MESSAGE.PING })) {
+            return;
+        }
+        const socket = this.#socket;
+        this.#silenceTimer = setTimeout(() => this.#dropDeadSocket(socket), SILENCE_LIMIT_MS);
+    }
+
+    #stopSilenceTimer() {
+        clearTimeout(this.#silenceTimer);
+        this.#silenceTimer = null;
+    }
+
+    #stopPing() {
+        clearInterval(this.#pingTimer);
+        this.#pingTimer = null;
+        this.#stopSilenceTimer();
+    }
+
     // --- Messages -----------------------------------------------------------
+
+    // A socket given up on as dead may still deliver a late message; only the current one counts.
+    #handleMessageFrom(socket, raw) {
+        if (socket !== this.#socket) {
+            return;
+        }
+        // Anything at all from the server shows the connection is alive, not only a pong.
+        this.#stopSilenceTimer();
+        this.#handleRaw(raw);
+    }
 
     #handleRaw(raw) {
         let message;

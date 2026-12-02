@@ -107,6 +107,69 @@ describe('RealtimeClient', () => {
         expect(statuses.at(-1)).toBe('open');
     });
 
+    it('treats a ping nobody answers as a dead connection and reconnects', () => {
+        const statuses = [];
+        const client = makeClient({ onStatus: (status) => statuses.push(status) });
+        client.connect();
+        const socket = FakeSocket.instances[0];
+        socket.open();
+
+        // The first ping is answered, so the connection stays.
+        vi.advanceTimersByTime(25_000);
+        socket.receive({ type: 'pong' });
+        vi.advanceTimersByTime(10_000);
+        expect(statuses.at(-1)).toBe('open');
+
+        // The next one isn't: the socket stays OPEN but the server has gone quiet.
+        vi.advanceTimersByTime(15_000);
+        expect(socket.sent.filter((message) => message.type === 'ping')).toHaveLength(2);
+        vi.advanceTimersByTime(9_999);
+        expect(statuses.at(-1)).toBe('open');
+        vi.advanceTimersByTime(1);
+        expect(statuses.at(-1)).toBe('reconnecting');
+        expect(socket.readyState).toBe(3);
+
+        vi.advanceTimersByTime(500);
+        expect(FakeSocket.instances).toHaveLength(2);
+    });
+
+    it('counts any message from the server as an answer to a ping', () => {
+        const statuses = [];
+        const client = makeClient({ onStatus: (status) => statuses.push(status) });
+        client.connect();
+        const socket = FakeSocket.instances[0];
+        socket.open();
+
+        vi.advanceTimersByTime(25_000);
+        socket.receive({ type: 'room', roomId: 'r1', epoch: 'e1', seq: 2, room: { id: 'r1' } });
+        vi.advanceTimersByTime(10_000);
+        expect(statuses.at(-1)).toBe('open');
+    });
+
+    it('treats a request that times out as a dead connection, ignoring the old socket after', async () => {
+        const onMessage = vi.fn();
+        const statuses = [];
+        const client = makeClient({ onMessage, onStatus: (status) => statuses.push(status) });
+        client.connect();
+        const socket = FakeSocket.instances[0];
+        socket.open();
+
+        const pending = client.request({ type: 'command', roomId: 'r1', command: { type: 'hit' } });
+        const rejected = expect(pending).rejects.toMatchObject({ code: 'timeout' });
+        vi.advanceTimersByTime(10_000);
+        await rejected;
+        expect(statuses.at(-1)).toBe('reconnecting');
+
+        // The dead socket's late close and messages change nothing.
+        socket.receive({ type: 'room', roomId: 'r1', epoch: 'e1', seq: 2, room: { id: 'r1' } });
+        socket.drop();
+        expect(onMessage).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(500);
+        expect(FakeSocket.instances).toHaveLength(2);
+        FakeSocket.instances[1].open();
+        expect(statuses.at(-1)).toBe('open');
+    });
+
     it('does not reconnect after close()', () => {
         const client = makeClient();
         client.connect();
