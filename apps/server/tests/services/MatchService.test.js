@@ -1,5 +1,6 @@
 import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { defineActions } from '@play/core';
 import { ERROR_CODE, MATCH_STATUS, ROOM_STATUS } from '@play/protocol';
 import { climb } from '@play/game-example';
 import { nextClimbCommand } from '../support/climbBot.js';
@@ -208,5 +209,56 @@ describe('legal moves in the view', () => {
     it('is the definition\'s legalMoves for the seat', () => {
         const matchId = startClimb([climbWithMoves]);
         assert.deepEqual(viewOf(matchId, 2).legalMoves, [{ command: { type: 'example' }, seenBy: 2 }]);
+    });
+});
+
+describe('a game rule that throws', () => {
+    // A Climb copy whose play action applies the real move and then throws while `isBroken` is
+    // on: a rule bug that fails after it has already changed the state.
+    const breakage = { isBroken: false };
+    const breakingApply = (realApply) => {
+        return (state, command, events) => {
+            realApply(state, command, events);
+            if (breakage.isBroken) {
+                throw new Error('A rule bug, half way through the move');
+            }
+        };
+    };
+    const withBreakingPlay = (type) => {
+        const action = climb.actions.get(type);
+        if (type !== 'play') {
+            return action;
+        }
+        return { ...action, apply: breakingApply(action.apply) };
+    };
+    const climbThatThrows = {
+        ...climb,
+        actions: defineActions(climb.actions.types().map(withBreakingPlay)),
+    };
+
+    afterEach(() => {
+        breakage.isBroken = false;
+    });
+
+    it('leaves the live match as the database has it', () => {
+        fixture = createServiceFixture({}, { games: [climbThatThrows] });
+        const host = fixture.addGuest('Host', { isServerHost: true });
+        const guest = fixture.addGuest('Guest');
+        const { room } = fixture.run(host, 'create', null, { gameId: 'climb', options: { stockSize: 2 } }).body;
+        fixture.run(guest, 'join', room.id, { code: room.code });
+        startMatch({ fixture, host, guests: [guest], roomId: room.id });
+        const matchId = fixture.repositories.matches.findActiveForRoom(room.id).id;
+        const before = [viewOf(matchId, 1), viewOf(matchId, 2)];
+
+        // With the test seed, seat 1 opens with a card the bot plays.
+        const command = nextClimbCommand(before[0]);
+        assert.equal(command.type, 'play');
+        breakage.isBroken = true;
+        assert.throws(() => fixture.run(host, 'command', room.id, { command }), /A rule bug/);
+        breakage.isBroken = false;
+
+        assert.equal(fixture.repositories.matchCommands.listAfter(matchId, 0).length, 0);
+        assert.deepEqual([viewOf(matchId, 1), viewOf(matchId, 2)], before);
+        assert.equal(fixture.run(host, 'command', room.id, { command }).status, 200);
     });
 });

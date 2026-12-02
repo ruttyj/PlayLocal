@@ -108,7 +108,7 @@ export class MatchService {
         const live = this.#liveMatch(match);
 
         const seatedCommand = { ...command, playerId: member.seat };
-        const result = live.runtime.dispatch(seatedCommand);
+        const result = this.#dispatchOrForget(match, live, seatedCommand);
         if (!result.ok) {
             throw new ActionError(422, ERROR_CODE.COMMAND_REFUSED, result.error.message, { gameError: result.error });
         }
@@ -125,6 +125,19 @@ export class MatchService {
         }
         work.queueMatchUpdate(match.id, result.events);
         return { seq: live.commandCount };
+    }
+
+    // A game rule that throws (a bug, or a phase guard giving up) can do so after it has already
+    // changed the live state, and nothing was stored for it. Forgetting the runtime makes the next
+    // use replay from the committed commands, so memory and the database never disagree. A
+    // refused command changes nothing, so it keeps the runtime.
+    #dispatchOrForget(match, live, seatedCommand) {
+        try {
+            return live.runtime.dispatch(seatedCommand);
+        } catch (error) {
+            this.#live.delete(match.id);
+            throw error;
+        }
     }
 
     // Stored the way the runtime logs it (a JSON copy, playerId = seat), so a replay sends the
