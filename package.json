@@ -6,7 +6,8 @@
   "workspaces": [
     "packages/*",
     "games/*",
-    "apps/*"
+    "apps/*",
+    "e2e"
   ],
   "engines": {
     "node": ">=20"
@@ -14,7 +15,8 @@
   "scripts": {
     "test": "npm test --workspaces --if-present",
     "desktop": "npm run desktop -w @play/desktop",
-    "desktop:dist": "npm run dist -w @play/desktop --"
+    "desktop:dist": "npm run dist -w @play/desktop --",
+    "e2e": "npm run e2e -w @play/e2e --"
   },
   "license": "ISC"
 }

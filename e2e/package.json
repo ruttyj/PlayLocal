@@ -1,0 +1,14 @@
+{
+  "name": "@play/e2e",
+  "version": "1.0.0",
+  "private": true,
+  "description": "End-to-end tests: the built web client against the real server, in mobile browsers",
+  "type": "module",
+  "scripts": {
+    "e2e": "playwright test"
+  },
+  "license": "ISC",
+  "devDependencies": {
+    "@playwright/test": "^1.65.2"
+  }
+}
