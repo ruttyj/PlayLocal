@@ -22,7 +22,7 @@ Most proposals offer options (A, B, C); the page's recommended option is in brac
 | B3 | Results and rematch (A Results screen, B Sheet over final table) | (A) | Provisional: recommended option (user said resume without picking, 2026-11-30) |
 | C1 | PlayDeal table layout, portrait (A Stacked bands, B Focus carousel, C Hand drawer) | (A) | Provisional: recommended option (user said resume without picking, 2026-11-30) |
 | C2 | PlayDeal targeting, paying and Nope (A Step sheet, B Aim on table, C Table for one pick, sheet for more) | (C) | Provisional: recommended option (user said resume without picking, 2026-11-30) |
-| D1 | PlayCount table layout, portrait (A Builds in the middle, B Your board first) | (A) | Provisional: recommended option (user said resume without picking, 2026-11-30) |
+| D1 | PlaySkip table layout, portrait (A Builds in the middle, B Your board first) | (A) | Provisional: recommended option (user said resume without picking, 2026-11-30) |
 | E1 | PlayFlip table layout, portrait (A Everyone's line, B Spotlight) | (A) | Provisional: recommended option (user said resume without picking, 2026-11-30) |
 | F1 | Card flights and turn indicator (A Physical, B Snappy, C Cinematic) | (A, with C for big moments) | Provisional: recommended option (user said resume without picking, 2026-11-30) |
 | F2 | Haptics, sound and reduced motion (A Full cue table, B Minimal) | (A) | Provisional: recommended option (user said resume without picking, 2026-11-30) |
@@ -94,8 +94,8 @@ These come from PLAN.md §0, §1d and §4, and bind every proposal.
 - [ ] Fixed response window so holding a Nope can't be inferred? (C2; drafted: yes)
 - [ ] Response window length? (C2; drafted: 15s, then auto-accept)
 - [ ] Pre-select payment cards? (C2; drafted: yes, with Clear)
-- [ ] PlayCount "next N" hint under builds? (D1; drafted: yes)
-- [ ] PlayCount auto-draw at turn start with no button? (D1; drafted: yes)
+- [ ] PlaySkip "next N" hint under builds? (D1; drafted: yes)
+- [ ] PlaySkip auto-draw at turn start with no button? (D1; drafted: yes)
 - [ ] PlayFlip bust-risk hint? (E1; drafted: no for v1)
 - [ ] PlayFlip Hit on the right, left-handed setting later? (E1; drafted: yes)
 
@@ -109,6 +109,6 @@ These come from PLAN.md §0, §1d and §4, and bind every proposal.
 ## Log
 
 - **2026-11-28, rev 1**: first proposals: A1–A3 visual identity, B1–B3 shell, C1–C2 PlayDeal,
-  D1 PlayCount, E1 PlayFlip, F1–F2 motion and feedback, G1 input model, Z1 worked example, and a
+  D1 PlaySkip, E1 PlayFlip, F1–F2 motion and feedback, G1 input model, Z1 worked example, and a
   build order. Helper code on the page (`planFlights`, `targetsFor`, `resolveTap`, `pickingMode`,
   `lobbyAction`, `cueFor`) checked in the page against 28 stub cases.

@@ -105,6 +105,36 @@
         @apply animate-pulse rounded-md bg-ink-3/70;
     }
 
+    /* The QR code as a playing card: ivory face, a thin accent frame inset from the edge, and
+       a soft accent glow on the ink page. The frame sits in the padding, clear of the code. */
+    .qr-card {
+        @apply flex-none rounded-[18px] p-3;
+        background: var(--paper);
+        box-shadow:
+            inset 0 0 0 4px var(--paper),
+            inset 0 0 0 5px rgb(var(--acc-rgb) / 0.55),
+            0 12px 28px rgba(0, 0, 0, 0.45),
+            0 0 40px rgb(var(--acc-rgb) / 0.22);
+    }
+
+    .qr-card svg {
+        display: block;
+    }
+
+    .qr-card__dots {
+        fill: var(--paper-ink);
+    }
+
+    /* The eyes take the accent, darkened towards ink: a light accent such as PlaySkip's teal
+       on ivory is too faint for a phone camera to tell from the background. */
+    .qr-card__ring {
+        stroke: color-mix(in srgb, var(--acc) 25%, var(--paper-ink));
+    }
+
+    .qr-card__pupil {
+        fill: color-mix(in srgb, var(--acc) 55%, var(--paper-ink));
+    }
+
     @media (prefers-reduced-motion: reduce) {
         .skeleton {
             animation: none;

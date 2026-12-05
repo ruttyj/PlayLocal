@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { LIMITS, ROOM_CODE_ALPHABET } from '@play/protocol';
+import { ROOM_CODE_ALPHABET } from '@play/protocol';
 
 // Random values the server hands out. All come from the operating system's secure generator,
 // since tokens and room codes are what keep strangers out.
@@ -20,12 +20,13 @@ export function newSeed() {
 }
 
 /**
- * A room code: ROOM_CODE_LENGTH characters from ROOM_CODE_ALPHABET. 30^8 is about 6.5e11 codes,
- * so guessing one of a handful of open rooms is hopeless.
+ * A room code: `length` characters from ROOM_CODE_ALPHABET (30 of them). The server host picks
+ * the length: 4 gives 30^4, about 810,000 codes, easy to type but guessable by someone who keeps
+ * trying for a while; 8 gives about 6.5e11, which makes guessing hopeless.
  */
-export function newRoomCode() {
+export function newRoomCode(length) {
     let code = '';
-    for (let index = 0; index < LIMITS.ROOM_CODE_LENGTH; index += 1) {
+    for (let index = 0; index < length; index += 1) {
         code += ROOM_CODE_ALPHABET[crypto.randomInt(ROOM_CODE_ALPHABET.length)];
     }
     return code;

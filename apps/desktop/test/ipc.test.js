@@ -357,6 +357,14 @@ test('saveSettings saves the preferred port and returns the result', async () =>
     assert.equal(result.preferredPort, 8123);
 });
 
+test('saveSettings saves the room code length', async () => {
+    const { settingsStore, invoke } = setup();
+
+    await invoke('saveSettings', { roomCodeLength: 6 });
+
+    assert.deepEqual(settingsStore.saves, [{ roomCodeLength: 6 }]);
+});
+
 test('saveSettings rejects payloads that are not a settings object with a usable port', async () => {
     const { settingsStore, invoke } = setup();
     const refused = [
@@ -366,6 +374,9 @@ test('saveSettings rejects payloads that are not a settings object with a usable
         { preferredPort: 80 },
         { preferredPort: 70000 },
         { preferredPort: '8000' },
+        { roomCodeLength: 3 },
+        { roomCodeLength: 9 },
+        { roomCodeLength: '6' },
         { dataDir: '/elsewhere' },
         { somethingElse: 1 },
     ];

@@ -14,6 +14,29 @@
 // out of the picker.
 
 export const GAME_PLUGINS = {
+    playflip: {
+        id: 'playflip',
+        name: 'PlayFlip',
+        length: 'about 15 min',
+        pitch: 'Hit or stay; a repeat number busts you.',
+        summary: 'Flip cards to score, stop before a repeat number busts you, and race to the target.',
+        options: {
+            targetScore: { label: 'Target score', min: 50, max: 500, step: 50 },
+            luckySevenBonus: { label: 'Seven-card bonus', min: 0, max: 50, step: 5 },
+        },
+        load: () => import('./playflip/index.jsx'),
+    },
+    playskip: {
+        id: 'playskip',
+        name: 'PlaySkip',
+        length: 'about 25 min',
+        pitch: 'Build piles 1 to 12; empty your stock first.',
+        summary: 'Play cards onto shared piles counting 1 to 12. Whoever empties their stock pile first wins.',
+        options: {
+            stockSize: { label: 'Stock size', min: 5, max: 30, step: 5, nullLabel: 'Auto' },
+        },
+        load: () => import('./playskip/index.jsx'),
+    },
     playdeal: {
         id: 'playdeal',
         name: 'PlayDeal',
@@ -30,29 +53,6 @@ export const GAME_PLUGINS = {
             setsToWin: { label: 'Sets to win', min: 1, max: 6 },
         },
         load: () => import('./playdeal/index.jsx'),
-    },
-    playcount: {
-        id: 'playcount',
-        name: 'PlayCount',
-        length: 'about 25 min',
-        pitch: 'Build piles 1 to 12; empty your stock first.',
-        summary: 'Play cards onto shared piles counting 1 to 12. Whoever empties their stock pile first wins.',
-        options: {
-            stockSize: { label: 'Stock size', min: 5, max: 30, step: 5, nullLabel: 'Auto' },
-        },
-        load: () => import('./playcount/index.jsx'),
-    },
-    playflip: {
-        id: 'playflip',
-        name: 'PlayFlip',
-        length: 'about 15 min',
-        pitch: 'Hit or stay; a repeat number busts you.',
-        summary: 'Flip cards to score, stop before a repeat number busts you, and race to the target.',
-        options: {
-            targetScore: { label: 'Target score', min: 50, max: 500, step: 50 },
-            luckySevenBonus: { label: 'Seven-card bonus', min: 0, max: 50, step: 5 },
-        },
-        load: () => import('./playflip/index.jsx'),
     },
 };
 

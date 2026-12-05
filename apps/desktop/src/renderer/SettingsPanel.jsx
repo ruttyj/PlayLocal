@@ -41,6 +41,69 @@ function PortSetting({ settings, onSave, error }) {
     );
 }
 
+// --- Room code length ----------------------------------------------------------------------
+
+// The lengths the server accepts (settingsStore.js checks them again before saving).
+const ROOM_CODE_LENGTHS = [4, 5, 6, 7, 8];
+// Shown beside each length, cut to size, so the choice is concrete.
+const SAMPLE_CODE = 'K7Q4MXRP';
+
+/**
+ * @param {{ settings: any, isHosting: boolean, onSave: (changes: object) => Promise<void>,
+ *   error: string | null }} props
+ */
+function RoomCodeLengthSetting({ settings, isHosting, onSave, error }) {
+    const [draft, setDraft] = useState(settings.roomCodeLength);
+
+    useEffect(() => {
+        setDraft(settings.roomCodeLength);
+    }, [settings.roomCodeLength]);
+
+    const isChanged = draft !== settings.roomCodeLength;
+
+    function handleSubmit(event) {
+        event.preventDefault();
+        onSave({ roomCodeLength: draft });
+    }
+
+    return (
+        <form className="setting" onSubmit={handleSubmit}>
+            <label htmlFor="room-code-length">Room code length</label>
+            <p className="muted">
+                How many characters a new room&apos;s code has. Short codes are quick to type; long ones are
+                hard for strangers to guess.
+            </p>
+            <div className="inline">
+                <select
+                    id="room-code-length"
+                    className="input select"
+                    value={draft}
+                    onChange={(event) => setDraft(Number(event.target.value))}
+                >
+                    {ROOM_CODE_LENGTHS.map((length) => (
+                        <option key={length} value={length}>
+                            {length} characters ({SAMPLE_CODE.slice(0, length)})
+                        </option>
+                    ))}
+                </select>
+                <button type="submit" className="button" disabled={!isChanged}>Save</button>
+            </div>
+            <p className="muted">
+                Takes effect the next time you start hosting, for rooms made after that. Rooms that already
+                exist keep their codes.
+                {isHosting && " You're hosting now: stop and start hosting to use a saved change."}
+            </p>
+            {draft === 4 && (
+                <p className="muted">
+                    With 4 characters, someone who keeps guessing could find an open room. Pick 6 or more if
+                    you share your server link widely.
+                </p>
+            )}
+            {error && <p role="alert" className="error-text">{error}</p>}
+        </form>
+    );
+}
+
 // --- Data folder ---------------------------------------------------------------------------
 
 /**
@@ -129,7 +192,8 @@ function UpdateSetting({ launcher, isHosting }) {
 // --- Screen --------------------------------------------------------------------------------
 
 /**
- * The launcher's settings: the port, the data folder, updates and the version.
+ * The launcher's settings: the port, the room code length, the data folder, updates and the
+ * version.
  * @param {{ launcher: any, isHosting: boolean }} props
  */
 export default function SettingsPanel({ launcher, isHosting }) {
@@ -137,18 +201,20 @@ export default function SettingsPanel({ launcher, isHosting }) {
     const [version, setVersion] = useState(null);
     const [loadError, setLoadError] = useState(null);
     const [portError, setPortError] = useState(null);
+    const [roomCodeError, setRoomCodeError] = useState(null);
 
     useEffect(() => {
         launcher.getSettings().then(setSettings, (error) => setLoadError(errorMessage(error)));
         launcher.getAppInfo().then((info) => setVersion(info.version), () => {});
     }, [launcher]);
 
-    async function savePort(changes) {
-        setPortError(null);
+    /** Saves `changes`, showing a failure through `setError` beside the setting it came from. */
+    async function save(changes, setError) {
+        setError(null);
         try {
             setSettings(await launcher.saveSettings(changes));
         } catch (error) {
-            setPortError(errorMessage(error));
+            setError(errorMessage(error));
         }
     }
 
@@ -162,7 +228,13 @@ export default function SettingsPanel({ launcher, isHosting }) {
     return (
         <section className="panel" aria-labelledby="settings-heading">
             <h2 id="settings-heading">Settings</h2>
-            <PortSetting settings={settings} onSave={savePort} error={portError} />
+            <PortSetting settings={settings} onSave={(changes) => save(changes, setPortError)} error={portError} />
+            <RoomCodeLengthSetting
+                settings={settings}
+                isHosting={isHosting}
+                onSave={(changes) => save(changes, setRoomCodeError)}
+                error={roomCodeError}
+            />
             <DataFolderSetting launcher={launcher} settings={settings} onSettings={setSettings} />
             <UpdateSetting launcher={launcher} isHosting={isHosting} />
             {version && <p className="muted">Version {version}</p>}

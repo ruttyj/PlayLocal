@@ -18,6 +18,7 @@ export class RoomsProvider extends BaseProvider {
                 matches: app.get('matchService'),
                 presence: app.get('presenceService'),
                 allowGuestRooms: app.get('config').allowGuestRooms,
+                roomCodeLength: app.get('config').roomCodeLength,
             });
         });
         app.register('roomActions', () => createRoomActions(app.get('roomService')));

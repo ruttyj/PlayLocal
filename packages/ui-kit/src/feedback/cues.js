@@ -67,6 +67,34 @@ const SYNTH_SOUNDS = {
         { frequency: 784, at: 0.24, length: 0.3, type: 'triangle' },
     ],
     soft: [{ frequency: 392, at: 0, length: 0.25, type: 'sine' }],
+    // A card turned over for everyone to see: a quick rising swish.
+    reveal: [
+        { frequency: 1200, at: 0, length: 0.05, type: 'triangle' },
+        { frequency: 1800, at: 0.04, length: 0.06, type: 'triangle' },
+        { frequency: 2600, at: 0.08, length: 0.08, type: 'sine' },
+    ],
+    // A falling "wah-wah" over a low hit: a big loss.
+    bust: [
+        { frequency: 90, at: 0, length: 0.3, type: 'sine' },
+        { frequency: 392, at: 0, length: 0.2, type: 'sawtooth' },
+        { frequency: 349, at: 0.2, length: 0.2, type: 'sawtooth' },
+        { frequency: 311, at: 0.4, length: 0.2, type: 'sawtooth' },
+        { frequency: 233, at: 0.6, length: 0.55, type: 'sawtooth' },
+    ],
+    // A climbing arpeggio that rings out on a chord with a sparkle on top: a big win.
+    jackpot: [
+        { frequency: 523, at: 0, length: 0.12, type: 'triangle' },
+        { frequency: 659, at: 0.09, length: 0.12, type: 'triangle' },
+        { frequency: 784, at: 0.18, length: 0.12, type: 'triangle' },
+        { frequency: 1047, at: 0.27, length: 0.12, type: 'triangle' },
+        { frequency: 1319, at: 0.36, length: 0.12, type: 'triangle' },
+        { frequency: 1047, at: 0.48, length: 0.7, type: 'triangle' },
+        { frequency: 1319, at: 0.48, length: 0.7, type: 'triangle' },
+        { frequency: 1568, at: 0.48, length: 0.7, type: 'triangle' },
+        { frequency: 3136, at: 0.56, length: 0.08, type: 'sine' },
+        { frequency: 3951, at: 0.66, length: 0.08, type: 'sine' },
+        { frequency: 4699, at: 0.76, length: 0.12, type: 'sine' },
+    ],
 };
 
 let audioContext = null;

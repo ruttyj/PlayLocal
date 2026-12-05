@@ -21,11 +21,12 @@ describe('loadConfig', () => {
         assert.equal(config.host, '127.0.0.1');
         assert.equal(config.port, 7100);
         assert.equal(config.trustProxy, 'loopback');
-        assert.equal(config.allowGuestRooms, false);
+        assert.equal(config.allowGuestRooms, true);
         assert.equal(config.snapshotEvery, 50);
         assert.equal(config.staleRoomMaxIdleMs, 24 * 60 * 60 * 1000);
         assert.equal(config.publicUrl, null);
         assert.equal(config.showExampleGames, false);
+        assert.equal(config.roomCodeLength, 4);
         assert.deepEqual(config.realtimeRateLimit, { limit: 40, windowMs: 10 * 1000 });
         assert.equal(config.sessionSecretGenerated, true);
         assert.equal(fs.readFileSync(path.join(dataDir, 'session-secret'), 'utf8'), config.sessionSecret);
@@ -46,10 +47,10 @@ describe('loadConfig', () => {
     it('reads the settings and refuses bad values', () => {
         dataDir = makeDataDir();
         const base = { DATA_DIR: dataDir, SESSION_SECRET: 's' };
-        const config = loadConfig({ ...base, PORT: '0', ALLOW_GUEST_ROOMS: 'yes', STALE_ROOM_HOURS: '0', SNAPSHOT_EVERY: '10' });
+        const config = loadConfig({ ...base, PORT: '0', ALLOW_GUEST_ROOMS: 'no', STALE_ROOM_HOURS: '0', SNAPSHOT_EVERY: '10' });
 
         assert.equal(config.port, 0);
-        assert.equal(config.allowGuestRooms, true);
+        assert.equal(config.allowGuestRooms, false);
         assert.equal(config.staleRoomMaxIdleMs, null);
         assert.equal(config.snapshotEvery, 10);
 
@@ -60,6 +61,16 @@ describe('loadConfig', () => {
         assert.throws(() => loadConfig({ ...base, ALLOW_GUEST_ROOMS: 'maybe' }), /Invalid ALLOW_GUEST_ROOMS/);
         assert.throws(() => loadConfig({ ...base, HOST_TOKEN: 'short' }), /at least 16/);
         assert.throws(() => loadConfig({ ...base, SNAPSHOT_EVERY: '0' }), /Invalid SNAPSHOT_EVERY/);
+    });
+
+    it('reads the room code length and refuses one outside 4 to 8', () => {
+        dataDir = makeDataDir();
+        const base = { DATA_DIR: dataDir, SESSION_SECRET: 's' };
+
+        assert.equal(loadConfig({ ...base, ROOM_CODE_LENGTH: '6' }).roomCodeLength, 6);
+        assert.throws(() => loadConfig({ ...base, ROOM_CODE_LENGTH: '3' }), /Invalid ROOM_CODE_LENGTH/);
+        assert.throws(() => loadConfig({ ...base, ROOM_CODE_LENGTH: '9' }), /Invalid ROOM_CODE_LENGTH/);
+        assert.throws(() => loadConfig({ ...base, ROOM_CODE_LENGTH: '5.5' }), /Invalid ROOM_CODE_LENGTH/);
     });
 
     it('reads the public URL as an origin, the example-game flag and the realtime rate limit', () => {

@@ -10,7 +10,7 @@
 //   big?      a large centred numeral or glyph ('7', '×2', '★')
 //   corner?   a small index in the top-left and, rotated, the bottom-right
 //   label?    small caps text along the bottom ('Money', 'Wild · any number')
-//   progress? { at, of }: a 1→N tick bar across the top (PlayCount's 1→12)
+//   progress? { at, of }: a 1→N tick bar across the top (PlaySkip's 1→12)
 //   ariaLabel? what a screen reader says; defaults to title, big or band
 // }
 import { forwardRef } from 'react';

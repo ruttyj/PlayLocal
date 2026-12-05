@@ -165,6 +165,84 @@
 @keyframes pf-glow-life { 0% { box-shadow: 0 0 0 0 rgba(23, 148, 106, 0); } 30% { box-shadow: 0 0 0 4px rgba(23, 148, 106, 0.85), 0 0 30px rgba(23, 148, 106, 0.7); } 100% { box-shadow: 0 0 0 0 rgba(23, 148, 106, 0); } }
 @keyframes pf-glow-lucky { 0% { box-shadow: 0 0 0 0 rgba(255, 209, 102, 0); } 25% { box-shadow: 0 0 0 4px #ffd166, 0 0 40px rgba(255, 209, 102, 0.8); } 100% { box-shadow: 0 0 0 2px rgba(255, 209, 102, 0.5); } }
 
+/* The card just drawn, large in the middle of the screen for its beat (PlayFlipDrawReveal).
+   framer-motion moves .pf-reveal itself, so the effects animate the inner elements. Effects start
+   at 0.35s, once the card has turned face up; the outcome's sound is timed to match (cues.js). */
+.pf-reveal {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    overflow: hidden;
+    pointer-events: none;
+    background: radial-gradient(circle at 50% 50%, rgba(7, 10, 18, 0.35), transparent 60%);
+}
+.pf-reveal__card { position: relative; border-radius: 14px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65); }
+.pf-reveal .pk-card[data-size] { --w: min(42vw, 180px); }
+.pf-reveal__caption {
+    padding: 4px 14px;
+    border-radius: 999px;
+    background: rgba(12, 18, 34, 0.85);
+    color: var(--tx-0);
+    font-family: var(--font-display);
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+}
+
+/* Bust: the card shudders, drains to red and takes a stamp. */
+.pf-reveal[data-outcome='bust'] { background: radial-gradient(circle at 50% 50%, rgba(255, 90, 103, 0.28), rgba(7, 10, 18, 0.5) 65%); }
+.pf-reveal[data-outcome='bust'] .pf-reveal__card { animation: pf-reveal-shake 0.55s 0.35s both, pf-reveal-bust-glow 0.9s 0.35s both; }
+.pf-reveal[data-outcome='bust'] .pk-card { animation: pf-reveal-drain 0.6s 0.45s both; }
+.pf-reveal[data-outcome='bust'] .pf-reveal__caption { color: var(--bad); }
+.pf-reveal__stamp {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    padding: 2px 16px;
+    border: 4px solid var(--bad);
+    border-radius: 10px;
+    color: var(--bad);
+    background: rgba(20, 4, 8, 0.82);
+    font-family: var(--font-display);
+    font-size: 44px;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    animation: pf-slam 0.42s 0.4s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+/* Lucky Seven: the card glows gold over turning rays and a burst of sparks. */
+.pf-reveal[data-outcome='lucky'] { background: radial-gradient(circle at 50% 50%, rgba(255, 209, 102, 0.3), rgba(7, 10, 18, 0.5) 65%); }
+.pf-reveal[data-outcome='lucky'] .pf-reveal__card { animation: pf-reveal-lucky-glow 1.4s 0.35s ease-in-out infinite; }
+.pf-reveal[data-outcome='lucky'] .pf-reveal__caption { color: #1b1200; background: linear-gradient(90deg, #ffd166, #ff9f43); }
+.pf-reveal__rays {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 140vmax;
+    height: 140vmax;
+    margin: -70vmax 0 0 -70vmax;
+    background: repeating-conic-gradient(rgba(255, 209, 102, 0.2) 0 6deg, transparent 6deg 18deg);
+    -webkit-mask: radial-gradient(circle, #000 0, transparent 50%);
+    mask: radial-gradient(circle, #000 0, transparent 50%);
+    animation: pf-reveal-rays-in 0.5s 0.3s both, pf-reveal-spin 6s linear infinite;
+}
+.pf-reveal__sparks { position: absolute; inset: 0; }
+.pf-reveal__sparks > i { position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; border-radius: 3px; animation: pf-reveal-spark 1.3s cubic-bezier(0.15, 0.7, 0.3, 1) both; }
+
+@keyframes pf-reveal-shake { 0%, 100% { transform: none; } 12% { transform: translateX(-12px) rotate(-3deg); } 28% { transform: translateX(10px) rotate(2deg); } 44% { transform: translateX(-7px) rotate(-1deg); } 60% { transform: translateX(5px); } 78% { transform: translateX(-2px); } }
+@keyframes pf-reveal-bust-glow { 0% { box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65); } 30%, 100% { box-shadow: 0 0 0 4px var(--bad), 0 0 50px rgba(255, 90, 103, 0.8); } }
+@keyframes pf-reveal-drain { to { filter: saturate(0.3) brightness(0.75) sepia(0.4) hue-rotate(-30deg); } }
+@keyframes pf-reveal-lucky-glow { 0%, 100% { box-shadow: 0 0 0 4px #ffd166, 0 0 40px rgba(255, 209, 102, 0.7); } 50% { box-shadow: 0 0 0 6px #ffd166, 0 0 80px rgba(255, 209, 102, 1); } }
+@keyframes pf-reveal-rays-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pf-reveal-spin { to { transform: rotate(360deg); } }
+@keyframes pf-reveal-spark { 0% { opacity: 1; transform: translate(-50%, -50%) scale(0.4); } 100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) rotate(200deg) scale(1); } }
+
 /* Bust-risk meter under your line. */
 .pf-risk { position: relative; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
 .pf-risk > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: linear-gradient(90deg, var(--ok), var(--warn) 45%, var(--bad)); background-size: calc(100% / var(--fill, 1)) 100%; transition: width 0.5s cubic-bezier(0.2, 0.8, 0.2, 1); }

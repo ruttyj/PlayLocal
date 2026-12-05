@@ -25,7 +25,7 @@ The preset gives `bg-ink-0..4`, `text-tx-0..2`, `bg-acc` / `text-acc` (with opac
 
 ## Tokens (`tokens.js`)
 
-`surface`, `gameAccent` (platform violet, PlayDeal brass, PlayCount teal, PlayFlip coral),
+`surface`, `gameAccent` (platform violet, PlayDeal brass, PlaySkip teal, PlayFlip coral),
 `status`, `text`, `paper`, `hairline`, `avatarColors`, `fonts`, `typeScale`, `spacing`, `radii`,
 `elevation`, `cardWidths` (xs 30, sm 44, md 64, lg 84, xl 104). Helpers: `accentFor(gameId)`,
 `accentVariables(hex)`, `colorVariables()`. Every colour is also a CSS variable (`--ink-2`,

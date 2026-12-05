@@ -17,7 +17,7 @@ export const surface = {
 export const gameAccent = {
     platform: '#8b7cff',
     playdeal: '#e8b04b',
-    playcount: '#2fd3c4',
+    playskip: '#2fd3c4',
     playflip: '#ff5a86',
 };
 

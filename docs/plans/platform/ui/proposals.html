@@ -607,7 +607,7 @@
     <h1>Play Platform UI: proposals</h1>
     <p class="lede">
         The look and feel of the web client (<code>apps/web</code> and <code>@play/ui-kit</code>): one visual identity,
-        the shell from invite link to rematch, a portrait table for each of PlayDeal, PlayCount and PlayFlip, and the
+        the shell from invite link to rematch, a portrait table for each of PlayDeal, PlaySkip and PlayFlip, and the
         motion and input rules they share. Most proposals offer two or three options, with the one I'd pick marked
         <span class="rec-tag" style="margin:0">Recommended</span>. Each proposal has a mockup, the code that would
         produce it, and a decision box with an <b>Option</b> picker. Pick an option and a decision, then use
@@ -623,7 +623,7 @@
     <div class="changelog">
         <h4><span class="rev">Rev 1</span> 2026-11-28: first proposals</h4>
         <ul>
-            <li>A1–A3 visual identity, B1–B3 shell, C1–C2 PlayDeal, D1 PlayCount, E1 PlayFlip, F1–F2 motion and feedback, G1 input model, Z1 a full PlayDeal turn, and a build order.</li>
+            <li>A1–A3 visual identity, B1–B3 shell, C1–C2 PlayDeal, D1 PlaySkip, E1 PlayFlip, F1–F2 motion and feedback, G1 input model, Z1 a full PlayDeal turn, and a build order.</li>
         </ul>
     </div>
 
@@ -695,7 +695,7 @@
                                 <div class="swatches"><i style="background:#070a12;outline:1px solid #2a3142"></i><i style="background:#141b2e"></i><i style="background:#8b7cff"></i><i style="background:#e8b04b"></i><i style="background:#2fd3c4"></i><i style="background:#ff5a86"></i><i style="background:#f7f2e7"></i></div>
                             </div>
                         </div>
-                        <p>Ink-navy depth with a soft top light, glass panels, ivory cards, and one accent per game (violet shell, brass PlayDeal, teal PlayCount, coral PlayFlip).</p>
+                        <p>Ink-navy depth with a soft top light, glass panels, ivory cards, and one accent per game (violet shell, brass PlayDeal, teal PlaySkip, coral PlayFlip).</p>
                         <ul class="pros"><li>Cards pop hardest against it, which suits three card games</li><li>Accent-per-game makes "which game is this room playing" obvious</li><li>Cheap to render: gradients and borders, no textures</li></ul>
                         <ul class="cons"><li>Close to the current "dark app" norm; the personality has to come from cards and motion</li></ul>
                     </div>
@@ -758,7 +758,7 @@ export const surface = {
 export const gameAccent = {
     platform: '#8b7cff',
     playdeal: '#e8b04b',
-    playcount: '#2fd3c4',
+    playskip: '#2fd3c4',
     playflip: '#ff5a86',
 };
 
@@ -883,7 +883,7 @@ export default {
         <p class="proposal-why">
             One card frame, one set of sizes and one back for all three games, so the kit draws every card and each game
             only says what goes on it (problems 1 and 2). Each row below shows a PlayDeal property, action and money card,
-            a PlayCount number and wild, a PlayFlip number and modifier, and the shared back.
+            a PlaySkip number and wild, a PlayFlip number and modifier, and the shared back.
         </p>
         <div class="proposal-body stacked">
             <div class="preview">
@@ -987,7 +987,7 @@ function propertyFace(card) {
                 <li>Cards are DOM + CSS with small SVG glyphs, not images: crisp text at any DPR and cheap to animate with transforms.</li>
                 <li>Long-press (or a second tap on a selected card) opens the <code>xl</code> inspect view with the full rules text.</li>
                 <li>One shared back: ink with a diamond weave, a ring in the room's game accent and the platform monogram.</li>
-                <li>PlayCount numbers use one teal with a 1→12 tick bar; PlayFlip numbers use coral. Neither uses colour bands by value, which keeps clear of the reference games' look.</li>
+                <li>PlaySkip numbers use one teal with a 1→12 tick bar; PlayFlip numbers use coral. Neither uses colour bands by value, which keeps clear of the reference games' look.</li>
             </ul></div>
             <div><h4>Open questions</h4><ul>
                 <li>A glyph per district for colour-blind play (Summit Heights a peak, Greenbelt a leaf, Market Quarter scales, Old Town a clocktower, Orchard End an apple, Transit Lines a rail, Arts District a mask, Waterfront a wave, Utilities a bolt, Backstreets a brick)? Drafted: <b>yes</b>, in the band next to the coin.</li>
@@ -1178,7 +1178,7 @@ async function joinRoom(room, { name, colour }) {
                                     <div class="tiny">Game</div>
                                     <div class="row" style="gap:8px">
                                         <div class="thumb" style="--tc:#e8b04b;width:118px;height:120px;border-radius:14px;border:2px solid #e8b04b;flex:none"><div class="disp" style="position:absolute;bottom:8px;left:10px;font-size:18px">PlayDeal</div></div>
-                                        <div class="thumb" style="--tc:#2fd3c4;width:118px;height:120px;border-radius:14px;flex:none"><div class="disp" style="position:absolute;bottom:8px;left:10px;font-size:18px">PlayCount</div></div>
+                                        <div class="thumb" style="--tc:#2fd3c4;width:118px;height:120px;border-radius:14px;flex:none"><div class="disp" style="position:absolute;bottom:8px;left:10px;font-size:18px">PlaySkip</div></div>
                                         <div class="thumb" style="--tc:#ff5a86;width:118px;height:120px;border-radius:14px;flex:none"><div class="disp" style="position:absolute;bottom:8px;left:10px;font-size:18px">PlayFlip</div></div>
                                     </div>
                                     <div class="tiny">Options</div>
@@ -1267,13 +1267,13 @@ async function joinRoom(room, { name, colour }) {
                                 <div class="disp" style="font-size:26px;margin-bottom:12px">Choose a game</div>
                                 <div class="col" style="gap:10px">
                                     <div class="gtile" style="--acc:#e8b04b"><div class="thumb" style="--tc:#e8b04b"><div class="cd xs" style="--set:#c8372d;left:10px;top:16px;transform:rotate(-12deg)"><div class="band"><span class="coin">3</span></div></div><div class="cd xs" style="--set:#2f6fe0;left:28px;top:12px;transform:rotate(10deg)"><div class="band"><span class="coin">4</span></div></div></div><div class="grow"><b style="font-size:16px">PlayDeal</b><div class="small">2–5 players · about 20 min</div><div class="small" style="color:var(--tx-1)">Collect districts, charge rent, steal sets.</div></div></div>
-                                    <div class="gtile on"><div class="thumb" style="--tc:#2fd3c4"><div class="cd xs" style="--set:#159c90;left:12px;top:22px"><div class="big" style="font-size:1.6em">1</div></div><div class="cd xs" style="--set:#159c90;left:22px;top:16px"><div class="big" style="font-size:1.6em">2</div></div><div class="cd xs" style="--set:#159c90;left:32px;top:10px"><div class="big" style="font-size:1.6em">3</div></div></div><div class="grow"><b style="font-size:16px">PlayCount</b><div class="small">2–6 players · about 25 min</div><div class="small" style="color:var(--tx-1)">Build piles 1 to 12; empty your stock first.</div></div><span class="pill acc">&#10003;</span></div>
+                                    <div class="gtile on"><div class="thumb" style="--tc:#2fd3c4"><div class="cd xs" style="--set:#159c90;left:12px;top:22px"><div class="big" style="font-size:1.6em">1</div></div><div class="cd xs" style="--set:#159c90;left:22px;top:16px"><div class="big" style="font-size:1.6em">2</div></div><div class="cd xs" style="--set:#159c90;left:32px;top:10px"><div class="big" style="font-size:1.6em">3</div></div></div><div class="grow"><b style="font-size:16px">PlaySkip</b><div class="small">2–6 players · about 25 min</div><div class="small" style="color:var(--tx-1)">Build piles 1 to 12; empty your stock first.</div></div><span class="pill acc">&#10003;</span></div>
                                     <div class="gtile" style="--acc:#ff5a86"><div class="thumb" style="--tc:#ff5a86"><div class="cd xs" style="--set:#e23d6d;left:8px;top:18px"><div class="big" style="font-size:1.4em">4</div></div><div class="cd xs" style="--set:#e23d6d;left:26px;top:18px"><div class="big" style="font-size:1.4em">9</div></div></div><div class="grow"><b style="font-size:16px">PlayFlip</b><div class="small">3+ players · about 15 min</div><div class="small" style="color:var(--tx-1)">Hit or stay; a repeat number busts you.</div></div></div>
                                 </div>
-                                <div class="tiny" style="margin:18px 0 8px">PlayCount options</div>
+                                <div class="tiny" style="margin:18px 0 8px">PlaySkip options</div>
                                 <div class="glass" style="padding:12px 14px;font-size:15px"><div class="row"><span class="grow">Stock size</span><span class="row" style="background:var(--ink-1);border-radius:10px;padding:3px;gap:3px"><span style="padding:5px 12px;border-radius:7px;background:var(--ink-3);font-weight:700">20</span><span style="padding:5px 12px;color:var(--tx-2)">30</span></span></div><div class="row" style="margin-top:12px"><span class="grow">Teams</span><span style="width:46px;height:28px;border-radius:14px;background:var(--ink-4);position:relative"><i style="position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#b4bbd0"></i></span></div></div>
                                 <div class="small" style="margin:12px 0 0">Ready marks reset when the game or an option changes.</div>
-                                <div class="btn-a" style="margin-top:16px">Play PlayCount</div>
+                                <div class="btn-a" style="margin-top:16px">Play PlaySkip</div>
                             </div>
                         </div>
                         <div class="phone-cap">Change game: three tiles with a thumbnail, player range, length and one-line pitch, then that game's options.</div>
@@ -1474,7 +1474,7 @@ export function Results({ room, match, me }) {
             <div><h4>Notes</h4><ul>
                 <li><code>rematch</code> is a vote: the new match starts when every seated player has voted, with the same game and options.</li>
                 <li>"Back to lobby" is the host's <code>returnToLobby</code>; other players see "Mia went back to the lobby" and follow.</li>
-                <li>The game plugin supplies a one-line <code>resultSummary</code> and a <code>ResultDetail</code> per player (PlayDeal set pips, PlayCount stock left, PlayFlip points).</li>
+                <li>The game plugin supplies a one-line <code>resultSummary</code> and a <code>ResultDetail</code> per player (PlayDeal set pips, PlaySkip stock left, PlayFlip points).</li>
                 <li>Confetti and the winner sound only for the winner's phone at full strength; others get a softer cue (F2).</li>
             </ul></div>
             <div><h4>Open questions</h4><ul>
@@ -1889,14 +1889,14 @@ export function ResponseSheet({ request, me, send }) {
     </section>
 
     <!-- ===================================================================================== -->
-    <h2 class="doc-section-title" id="g-d">D · PlayCount table</h2>
+    <h2 class="doc-section-title" id="g-d">D · PlaySkip table</h2>
     <p class="doc-section-intro">
         Four shared build piles running 1→12, each player's stock (top card face up) and four discard piles, and a hand
         of five. Up to six players. The race is "who empties their stock first", so stock counts must be loud.
     </p>
 
-    <section class="proposal" data-id="D1" data-title="PlayCount table layout (portrait)" data-options="A,B">
-        <div class="proposal-head"><span class="proposal-id">D1</span><h3>PlayCount table layout (portrait)</h3><span class="effort">Effort: M</span></div>
+    <section class="proposal" data-id="D1" data-title="PlaySkip table layout (portrait)" data-options="A,B">
+        <div class="proposal-head"><span class="proposal-id">D1</span><h3>PlaySkip table layout (portrait)</h3><span class="effort">Effort: M</span></div>
         <p class="proposal-why">
             Most plays move one card onto one of four build piles, so the builds are the centre of attention; your stock
             top and discard tops are your other sources, and the race needs everyone's stock count on screen.
@@ -1975,7 +1975,7 @@ export function ResponseSheet({ request, me, send }) {
             </div>
             <div class="code-col">
                 <p class="label-small">Code: option A; zone ids follow the core's layout (<code>build:1</code>, <code>stock:2</code>, <code>discard:2:1</code>)</p>
-<pre class="js">// games/playcount/client/Table.jsx
+<pre class="js">// games/playskip/client/Table.jsx
 export function Table({ view, me, send }) {
     const targeting = useTargeting(view.legalMoves, send);   // G1: selection, glowing targets
 
@@ -1989,7 +1989,7 @@ export function Table({ view, me, send }) {
             &lt;/BuildRow>
             &lt;DrawPileCount count={view.drawCount} />
             &lt;OwnBoard stock={view.stock} discards={view.discards} targeting={targeting} />
-            &lt;Hand zoneId={`hand:${me}`} cards={view.hand} faceOf={playCountFace} targeting={targeting} />
+            &lt;Hand zoneId={`hand:${me}`} cards={view.hand} faceOf={playSkipFace} targeting={targeting} />
         &lt;/TableScreen>
     );
 }
@@ -2451,7 +2451,7 @@ function concernsViewer(who, event, viewerId) {
                         </div>
                         <p>The selected card lifts and an action bar lists its verbs; targets (if any) come after the verb.</p>
                         <ul class="pros"><li>Explicit; the verbs teach the rules</li></ul>
-                        <ul class="cons"><li>An extra tap on every play, even when there is one choice</li><li>PlayCount would show a verb bar for "put on build 2", which is clumsy</li></ul>
+                        <ul class="cons"><li>An extra tap on every play, even when there is one choice</li><li>PlaySkip would show a verb bar for "put on build 2", which is clumsy</li></ul>
                     </div>
                     <div class="option-card recommended">
                         <h5><span class="option-letter">B</span>Select, then tap where it goes<span class="rec-tag">Recommended</span></h5>
@@ -2479,7 +2479,7 @@ function concernsViewer(who, event, viewerId) {
                             </div>
                         </div>
                         <p>The selected card lights up every place it can go: the bank, a district, the play area, a build pile. Tap one. Verb chips appear only when one place allows two different moves.</p>
-                        <ul class="pros"><li>Same gesture in PlayDeal and PlayCount; drag is the same thing with a finger held down</li><li>One tap fewer on most plays</li><li>The glow is a lesson: you see every option at once</li></ul>
+                        <ul class="pros"><li>Same gesture in PlayDeal and PlaySkip; drag is the same thing with a finger held down</li><li>One tap fewer on most plays</li><li>The glow is a lesson: you see every option at once</li></ul>
                         <ul class="cons"><li>Needs <code>legalMoves</code> with a destination per move (below)</li></ul>
                     </div>
                 </div>
@@ -2648,7 +2648,7 @@ export function resolveTap(zoneId, targets) {
         <li><b>3A ui-kit, part 1:</b> tokens and Tailwind preset (A1, A2), the Card with its face contract and five sizes (A3), Zone with <code>useZoneAnchor</code>, Hand, Pile, Seat with the timer ring.</li>
         <li><b>3A ui-kit, part 2:</b> targeting (<code>targetsFor</code>, <code>resolveTap</code>, <code>pickingMode</code>, the confirm bar), <code>planFlights</code> and the flight layer, the cue table and settings (F1, F2, G1).</li>
         <li><b>3B shell:</b> join route with the name sheet (B1), lobby with game hero and sheets (B2), results and rematch (B3), reconnect banner, PWA.</li>
-        <li><b>3C, 3D, 3E in parallel:</b> PlayDeal table (C1, C2), PlayCount table (D1), PlayFlip table (E1), each with its faces, cues and big moments.</li>
+        <li><b>3C, 3D, 3E in parallel:</b> PlayDeal table (C1, C2), PlaySkip table (D1), PlayFlip table (E1), each with its faces, cues and big moments.</li>
         <li><b>Later round:</b> landscape and desktop layouts, the light theme if wanted, real art per district.</li>
     </ol>
 

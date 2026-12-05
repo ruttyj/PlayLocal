@@ -23,14 +23,14 @@ describe('GameRegistry', () => {
         const registry = new GameRegistry(ALL_GAMES);
         assert.equal(registry.get('climb').name, 'Climb');
         assert.equal(registry.get('toString'), null);
-        assert.equal(registry.defaultGameId(), 'playdeal');
+        assert.equal(registry.defaultGameId(), 'playflip');
     });
 });
 
 describe('the example game', () => {
     it('is hosted only when showExampleGames is on', () => {
         const hiddenIds = gamesToHost({ showExampleGames: false }).map((game) => game.id);
-        assert.deepEqual(hiddenIds, ['playdeal', 'playcount', 'playflip']);
+        assert.deepEqual(hiddenIds, ['playflip', 'playskip', 'playdeal']);
         assert.deepEqual(ALL_GAMES.map((game) => game.id), [...hiddenIds, 'climb']);
     });
 

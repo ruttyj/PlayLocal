@@ -18,11 +18,11 @@ import {
     standingsFromView,
     wireCommand,
 } from './model.js';
-import { describeStep } from './moments.js';
+import { describeDraw, describeStep } from './moments.js';
 import { usePlayback } from './usePlayback.js';
 import { MyLine, OpponentLine } from './PlayerLines.jsx';
 import { ActionBar } from './ActionBar.jsx';
-import { PlayFlipBanner, PlayFlipCinema } from './Moments.jsx';
+import { PlayFlipBanner, PlayFlipCinema, PlayFlipDrawReveal } from './Moments.jsx';
 import { RoundBoard, RoundSummarySheet } from './RoundSummary.jsx';
 import { renderFlightCard } from './LineCards.jsx';
 import './playflip.css';
@@ -203,13 +203,21 @@ function LiveTable({ match, players, sendCommand, onPlayedThrough }) {
         renderCard: (flight, size) => renderFlightCard(flight, size, { cardKeys: playback.cardKeys, definitions: view.definitions }),
     });
 
-    const moment = describeStep(current, {
+    const describeContext = {
         nameOf,
         viewerId,
         cardKeys: playback.cardKeys,
         definitions: view.definitions,
         luckySevenBonus: view.options.luckySevenBonus,
-    });
+    };
+    const moment = describeStep(current, describeContext);
+    const draw = describeDraw(current, describeContext);
+    // The big drawn card plays a bust or a Lucky Seven itself, so the full-screen moment only
+    // shows when it isn't up (reduced motion, or a moment that isn't a draw's).
+    let cinemaKind = moment?.cinema;
+    if (draw && !reduced) {
+        cinemaKind = undefined;
+    }
 
     const lineContext = { view, viewerId, players, playback, controls, picked, setPicked, moment };
     const lineProps = (viewPlayer) => buildLineProps(viewPlayer, lineContext);
@@ -258,7 +266,8 @@ function LiveTable({ match, players, sendCommand, onPlayedThrough }) {
             </div>
 
             <PlayFlipBanner stepKey={current?.seq} moment={moment} definitions={view.definitions} />
-            <PlayFlipCinema stepKey={current?.seq} kind={moment?.cinema} bonus={view.options.luckySevenBonus} />
+            <PlayFlipDrawReveal stepKey={current?.seq} draw={draw} definitions={view.definitions} reduced={reduced} />
+            <PlayFlipCinema stepKey={current?.seq} kind={cinemaKind} bonus={view.options.luckySevenBonus} />
             <RoundSummarySheet
                 summary={playback.summary}
                 onClose={playback.dismissSummary}

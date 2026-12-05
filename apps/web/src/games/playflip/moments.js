@@ -110,6 +110,58 @@ function tripleDrawProgress(step, context) {
     return { text: `Triple Draw · ${subject} · card ${index} of ${of}`, tone: 'turn', action: 'tripleDraw' };
 }
 
+// What the drawn card did to the line that drew it: 'bust', 'lucky' or null for nothing special.
+function drawOutcome(step, playerId) {
+    const type = step.moment?.type;
+    const isDrawersMoment = step.moment?.playerId === playerId;
+    if (type === 'playerBusted' && isDrawersMoment) {
+        return 'bust';
+    }
+    if (type === 'luckySeven' && isDrawersMoment) {
+        return 'lucky';
+    }
+    return null;
+}
+
+function drawCaption(outcome, subject, luckySevenBonus) {
+    if (outcome === 'bust') {
+        return `${subject} busted!`;
+    }
+    if (outcome === 'lucky' && luckySevenBonus > 0) {
+        return `Lucky Seven! +${luckySevenBonus}`;
+    }
+    if (outcome === 'lucky') {
+        return 'Lucky Seven!';
+    }
+    return `${subject} drew`;
+}
+
+/**
+ * The card a draw beat shows big in the middle of the table, or null. Only for draws in play
+ * (not the deal); a card the client can't name has nothing to show. Returns {
+ *   cardId, cardKey
+ *   outcome   'bust' | 'lucky' | null: the effect the card plays
+ *   caption   'You drew', 'Mia busted!', 'Lucky Seven! +15'
+ * }
+ */
+export function describeDraw(step, context) {
+    if (step?.kind !== 'draw') {
+        return null;
+    }
+
+    const cardId = step.arrivingCardIds[0];
+    const cardKey = context.cardKeys?.get(cardId);
+    if (!cardKey) {
+        return null;
+    }
+
+    const drawEvent = step.events.find((event) => event.cardId === cardId);
+    const playerId = Number(drawEvent.to.slice('line:'.length));
+    const subject = playerId === context.viewerId ? 'You' : context.nameOf(playerId);
+    const outcome = drawOutcome(step, playerId);
+    return { cardId, cardKey, outcome, caption: drawCaption(outcome, subject, context.luckySevenBonus) };
+}
+
 export function describeStep(step, context) {
     if (!step) {
         return null;

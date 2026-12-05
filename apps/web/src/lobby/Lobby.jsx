@@ -13,6 +13,7 @@ import { pickableGames, playerRange } from '@/games/registry.js';
 import { useGamePlugin } from '@/games/useGamePlugin.jsx';
 import { useRoomActions } from '@/realtime/useRoomActions.js';
 import { GameSheet } from './GameSheet.jsx';
+import { InviteCard } from './InviteCard.jsx';
 import { InviteSheet } from './InviteSheet.jsx';
 import { formatOptionValue, inviteUrl, lobbyAction, optionFields, roomTitle } from './lobbyLogic.js';
 
@@ -164,6 +165,7 @@ export function Lobby({ room, me, games, onLeave }) {
     const title = roomTitle(room);
     const url = inviteUrl(room.code, { publicUrl: config?.publicUrl, origin: window.location.origin });
     const maxSeats = Math.max(game?.maxPlayers ?? room.members.length, room.members.length);
+    const hasOpenSeats = room.members.length < maxSeats;
     const RulesSheet = plugin?.RulesSheet;
 
     async function kick() {
@@ -203,6 +205,7 @@ export function Lobby({ room, me, games, onLeave }) {
 
                 <GameHero game={game} room={room} isHost={isHost} onChangeGame={() => setSheet('game')} onRules={() => setSheet('rules')} />
                 <SeatRow room={room} me={me} isHost={isHost} maxSeats={maxSeats} onKick={setKickTarget} onInvite={openInvite} />
+                {hasOpenSeats && <InviteCard url={url} code={room.code} onShare={openInvite} />}
                 <LobbyButton action={action} busy={busy} onRun={run} />
             </main>
 

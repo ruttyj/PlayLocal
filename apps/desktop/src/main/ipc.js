@@ -7,12 +7,19 @@
 // page sends one. A request that is fine but not possible right now (opening the host's seat
 // before the server is up) resolves `{ ok: false, error }` for the UI to show.
 import ipcChannels from '../shared/ipcChannels.cjs';
-import { isValidPort, MAX_PORT, MIN_PORT } from './settingsStore.js';
+import {
+    isValidPort,
+    isValidRoomCodeLength,
+    MAX_PORT,
+    MAX_ROOM_CODE_LENGTH,
+    MIN_PORT,
+    MIN_ROOM_CODE_LENGTH,
+} from './settingsStore.js';
 
 const { INVOKE_CHANNELS, EVENT_CHANNELS } = ipcChannels;
 
 const MAX_URL_LENGTH = 2048;
-const SETTING_KEYS = new Set(['preferredPort']);
+const SETTING_KEYS = new Set(['preferredPort', 'roomCodeLength']);
 
 /**
  * @typedef {object} IpcDependencies
@@ -62,13 +69,19 @@ function checkSettingsChanges(changes) {
         }
     }
 
-    /** @type {{ preferredPort?: number }} */
+    /** @type {{ preferredPort?: number, roomCodeLength?: number }} */
     const checked = {};
     if ('preferredPort' in changes) {
         if (!isValidPort(changes.preferredPort)) {
             throw new TypeError(`preferredPort must be a whole number from ${MIN_PORT} to ${MAX_PORT}`);
         }
         checked.preferredPort = changes.preferredPort;
+    }
+    if ('roomCodeLength' in changes) {
+        if (!isValidRoomCodeLength(changes.roomCodeLength)) {
+            throw new TypeError(`roomCodeLength must be a whole number from ${MIN_ROOM_CODE_LENGTH} to ${MAX_ROOM_CODE_LENGTH}`);
+        }
+        checked.roomCodeLength = changes.roomCodeLength;
     }
     return checked;
 }

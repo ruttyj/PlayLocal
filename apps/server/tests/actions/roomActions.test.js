@@ -1,6 +1,6 @@
 import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { ERROR_CODE, MATCH_STATUS, MEMBER_ROLE, ROOM_STATUS } from '@play/protocol';
+import { ERROR_CODE, LIMITS, MATCH_STATUS, MEMBER_ROLE, ROOM_STATUS } from '@play/protocol';
 import { createLobby, createServiceFixture, startMatch } from '../support/serviceFixture.js';
 
 // The room actions through the real runner, on an in-memory database.
@@ -32,23 +32,51 @@ describe('create', () => {
         assert.equal(response.status, 200);
         const { room } = response.body;
         assert.equal(room.status, ROOM_STATUS.LOBBY);
-        assert.equal(room.gameId, 'playdeal');
+        assert.equal(room.gameId, 'playflip');
         assert.equal(room.hostPlayerId, host.playerId);
-        assert.match(room.code, /^[A-Z2-9]{8}$/);
+        assert.match(room.code, /^[A-Z2-9]{4}$/);
         assert.deepEqual(room.members.map((member) => [member.seat, member.role]), [[1, MEMBER_ROLE.HOST]]);
         assert.equal(room.version, 1);
     });
 
-    it('is only for the server host unless guest rooms are allowed', () => {
+    it('is only for the server host when guest rooms are turned off', () => {
         fixture = createServiceFixture();
         const guest = fixture.addGuest('Guest');
         assertError(fixture.run(guest, 'create'), 403, ERROR_CODE.NOT_SERVER_HOST);
+    });
+
+    it('makes codes of the length ROOM_CODE_LENGTH asks for', () => {
+        fixture = createServiceFixture({ roomCodeLength: 7 });
+        const host = fixture.addGuest('Host', { isServerHost: true });
+        assert.match(fixture.run(host, 'create').body.room.code, /^[A-Z2-9]{7}$/);
     });
 
     it('lets guests create rooms when ALLOW_GUEST_ROOMS is on', () => {
         fixture = createServiceFixture({ allowGuestRooms: true });
         const guest = fixture.addGuest('Guest');
         assert.equal(fixture.run(guest, 'create').status, 200);
+    });
+
+    it('caps the open rooms one guest hosts, and frees a slot when they leave one', () => {
+        fixture = createServiceFixture({ allowGuestRooms: true });
+        const guest = fixture.addGuest('Guest');
+        const roomIds = [];
+        for (let count = 0; count < LIMITS.MAX_ROOMS_HOSTED_PER_GUEST; count += 1) {
+            roomIds.push(fixture.run(guest, 'create').body.room.id);
+        }
+
+        assertError(fixture.run(guest, 'create'), 409, ERROR_CODE.TOO_MANY_ROOMS);
+
+        fixture.run(guest, 'leave', roomIds[0]);
+        assert.equal(fixture.run(guest, 'create').status, 200);
+    });
+
+    it('does not cap the server host', () => {
+        fixture = createServiceFixture();
+        const host = fixture.addGuest('Host', { isServerHost: true });
+        for (let count = 0; count <= LIMITS.MAX_ROOMS_HOSTED_PER_GUEST; count += 1) {
+            assert.equal(fixture.run(host, 'create').status, 200);
+        }
     });
 
     it('refuses an unknown game and bad options', () => {

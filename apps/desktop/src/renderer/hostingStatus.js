@@ -50,6 +50,15 @@ export function isSessionRunning(status) {
 }
 
 /**
+ * True while hosting is on its way up (server, then tunnel), so the launcher shows a loading
+ * panel instead of a half-ready share link and seat.
+ * @param {HostingStatus} status
+ */
+export function isStartingUp(status) {
+    return status === 'starting-server' || status === 'starting-tunnel';
+}
+
+/**
  * True while the server answers on this computer, so the host's seat and the rooms show.
  * @param {HostingStatus} status
  */

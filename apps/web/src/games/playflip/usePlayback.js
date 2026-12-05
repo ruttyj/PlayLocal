@@ -70,7 +70,7 @@ export function usePlayback(match, { reduced, viewerId, onPlayedThrough }) {
         recordsOf: (previous) => playersById(previous.view),
         holdFor,
         reduced,
-        onStepStart: (step) => playStepCues(step.events, viewerId),
+        onStepStart: (step) => playStepCues(step, viewerId),
         onPlayedThrough,
     });
 

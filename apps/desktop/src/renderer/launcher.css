@@ -138,6 +138,11 @@ p {
     font-size: 13px;
 }
 
+.input.select {
+    width: auto;
+    cursor: pointer;
+}
+
 .input {
     width: 110px;
     padding: 7px 10px;
@@ -249,4 +254,89 @@ p {
 .setting label,
 .setting-label {
     font-weight: 600;
+}
+
+/* --- Starting ---------------------------------------------------------------------------- */
+
+.starting-heading {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.spinner {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    border: 2px solid var(--panel-border);
+    border-top-color: var(--busy);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+    to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .spinner {
+        animation-duration: 2.4s;
+    }
+}
+
+.steps {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.step {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.step-mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    border: 2px solid var(--off);
+    font-size: 11px;
+    line-height: 1;
+}
+
+.step-done {
+    color: var(--muted);
+}
+
+.step-done .step-mark {
+    border-color: var(--ok);
+    background: var(--ok);
+    color: var(--accent-text);
+}
+
+.step-active .step-mark {
+    border-color: var(--panel-border);
+    border-top-color: var(--busy);
+    animation: spin 0.8s linear infinite;
+}
+
+.step-pending {
+    color: var(--off);
+}
+
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
 }

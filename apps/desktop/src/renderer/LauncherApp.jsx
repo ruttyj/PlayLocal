@@ -4,23 +4,27 @@ import HostSeatPanel from './HostSeatPanel.jsx';
 import RoomsPanel from './RoomsPanel.jsx';
 import SettingsPanel from './SettingsPanel.jsx';
 import SharePanel from './SharePanel.jsx';
-import { isServerUp, isSessionRunning } from './hostingStatus.js';
+import StartingPanel from './StartingPanel.jsx';
+import { isServerUp, isSessionRunning, isStartingUp } from './hostingStatus.js';
 import { useHostingSession, useRooms } from './launcherHooks.js';
 
 /**
- * The Home screen: hosting, then (once the server is up) the host's seat and the rooms, and
- * (once the tunnel is up) the share link.
+ * The Home screen: hosting, then a loading panel while the server and tunnel start, then the
+ * share link, the host's seat and the rooms. The seat and rooms stay up through a tunnel
+ * restart, since the server keeps answering on this computer.
  * @param {{ launcher: any, session: ReturnType<typeof useHostingSession> }} props
  */
 function HomeScreen({ launcher, session }) {
     const rooms = useRooms(launcher);
     const { snapshot } = session;
-    const serverUp = isServerUp(snapshot.status);
+    const startingUp = isStartingUp(snapshot.status);
+    const serverUp = isServerUp(snapshot.status) && !startingUp;
 
     return (
         <>
             <HostingPanel session={session} />
-            {snapshot.url && (
+            {startingUp && <StartingPanel status={snapshot.status} />}
+            {snapshot.url && !startingUp && (
                 <SharePanel
                     launcher={launcher}
                     url={snapshot.url}

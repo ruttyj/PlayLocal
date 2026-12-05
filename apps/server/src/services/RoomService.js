@@ -16,25 +16,32 @@ export class RoomService {
     #matches;
     #presence;
     #allowGuestRooms;
+    #roomCodeLength;
 
     /**
      * `games` is the GameRegistry, `matches` the MatchService, `presence` the PresenceService.
-     * `allowGuestRooms` lets guests without the host token create rooms.
+     * `allowGuestRooms` lets guests without the host token create rooms; `roomCodeLength` is how
+     * many characters a new room's code has.
      */
-    constructor({ repositories, games, matches, presence, allowGuestRooms }) {
+    constructor({ repositories, games, matches, presence, allowGuestRooms, roomCodeLength = LIMITS.ROOM_CODE_DEFAULT_LENGTH }) {
         this.#repositories = repositories;
         this.#games = games;
         this.#matches = matches;
         this.#presence = presence;
         this.#allowGuestRooms = allowGuestRooms;
+        this.#roomCodeLength = roomCodeLength;
     }
 
     // --- Creating and joining -------------------------------------------
 
-    /** Creates a room in the lobby with the caller as its host in seat 1. body: { gameId?, options? } */
+    /**
+     * Creates a room in the lobby with the caller as its host in seat 1. body: { gameId?, options? }
+     * The room's host need not be the server host, nor play on the computer running the server:
+     * any guest may host a few open rooms at once, unless guest rooms are turned off.
+     */
     create(work, { gameId, options }) {
-        if (!work.caller.isServerHost && !this.#allowGuestRooms) {
-            throw new ActionError(403, ERROR_CODE.NOT_SERVER_HOST, 'Only the host can create rooms');
+        if (!work.caller.isServerHost) {
+            this.#requireGuestMayHost(work.caller);
         }
 
         const definition = this.#requireGame(gameId ?? this.#games.defaultGameId());
@@ -69,6 +76,21 @@ export class RoomService {
             throw new ActionError(409, ERROR_CODE.ROOM_FULL, 'The room is full');
         }
         work.addMember({ playerId: work.caller.playerId, seat: lowestFreeSeat(members), role: MEMBER_ROLE.PLAYER });
+    }
+
+    #requireGuestMayHost(caller) {
+        if (!this.#allowGuestRooms) {
+            throw new ActionError(403, ERROR_CODE.NOT_SERVER_HOST, 'Only the host can create rooms');
+        }
+
+        const hostedCount = this.#repositories.rooms.countOpenHostedBy(caller.playerId);
+        if (hostedCount >= LIMITS.MAX_ROOMS_HOSTED_PER_GUEST) {
+            throw new ActionError(
+                409,
+                ERROR_CODE.TOO_MANY_ROOMS,
+                `You already host ${hostedCount} open rooms. Leave one to host another.`,
+            );
+        }
     }
 
     /** The id of the open room with this code, or a 404. */
@@ -304,7 +326,7 @@ export class RoomService {
 
     #unusedRoomCode() {
         for (let attempt = 0; attempt < ROOM_CODE_ATTEMPTS; attempt += 1) {
-            const code = newRoomCode();
+            const code = newRoomCode(this.#roomCodeLength);
             if (!this.#repositories.rooms.findOpenByCode(code)) {
                 return code;
             }

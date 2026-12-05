@@ -77,8 +77,10 @@ export const validateRoomCode = (raw) => {
     }
 
     const code = raw.toUpperCase().replace(/[\s-]/g, '');
-    if (code.length !== LIMITS.ROOM_CODE_LENGTH) {
-        return refuse(`A room code is ${LIMITS.ROOM_CODE_LENGTH} characters`);
+    const isTooShort = code.length < LIMITS.ROOM_CODE_MIN_LENGTH;
+    const isTooLong = code.length > LIMITS.ROOM_CODE_MAX_LENGTH;
+    if (isTooShort || isTooLong) {
+        return refuse(`A room code is ${LIMITS.ROOM_CODE_MIN_LENGTH} to ${LIMITS.ROOM_CODE_MAX_LENGTH} characters`);
     }
     for (const character of code) {
         if (!ROOM_CODE_ALPHABET.includes(character)) {

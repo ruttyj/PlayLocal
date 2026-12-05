@@ -1,6 +1,6 @@
 # Play Platform — multi-room card-game host
 
-Goal: one host runs a local server. An Electron launcher shares it through a Cloudflare quick tunnel, and friends join from a link on their phones. Each **room** has a lobby where the players pick a game (PlayDeal, PlayCount or PlayFlip) and can switch to another between matches. Every game is built on one shared card-game core.
+Goal: one host runs a local server. An Electron launcher shares it through a Cloudflare quick tunnel, and friends join from a link on their phones. Each **room** has a lobby where the players pick a game (PlayDeal, PlaySkip or PlayFlip) and can switch to another between matches. Every game is built on one shared card-game core.
 
 Run state for the orchestrator lives in `%TEMP%\orchestrate\multi-game-platform\`: `scout-findings.md`, `progress.md`, worker reports and handoffs. This file is the plan of record. Record decisions in `decisions.md` next to it.
 
@@ -8,7 +8,7 @@ Run state for the orchestrator lives in `%TEMP%\orchestrate\multi-game-platform\
 
 ## 0. Ground rules
 
-- **Original identity, borrowed mechanics only.** PlayDeal, PlayCount and PlayFlip copy the *rules* of Monopoly Deal, Skip-Bo and Flip 7. They do not copy names, card art, card text, logos, trade dress or look. Use our own card titles: for example, replace real property and street names with invented set names, and write our own action-card names. Commit `554253c` matched the deck's *composition* to the official game, which is fine. Audit it for branded names during Phase 1.
+- **Original identity, borrowed mechanics only.** PlayDeal, PlaySkip and PlayFlip copy the *rules* of Monopoly Deal, Skip-Bo and Flip 7. They do not copy names, card art, card text, logos, trade dress or look. Use our own card titles: for example, replace real property and street names with invented set names, and write our own action-card names. Commit `554253c` matched the deck's *composition* to the official game, which is fine. Audit it for branded names during Phase 1.
 - Follow the user's `coding-standards` skill: braced blocks, small flat functions, readable over compact.
 - Refactors must keep behaviour. The existing 308 PlayDeal tests stay green at every step.
 - Each worker owns its files. Parallel writers run in their own git worktrees and merge back into `engine-architecture`, or into a new `platform` branch cut from it.
@@ -24,7 +24,7 @@ packages/
   ui-kit/      @play/ui-kit    design tokens, card/pile/hand/zone components, motion presets
 games/
   playdeal/    @play/game-playdeal   GameDefinition + rules + tests (today's server/PlayDeal)
-  playcount/   @play/game-playcount  Skip-Bo mechanics
+  playskip/   @play/game-playskip  Skip-Bo mechanics
   playflip/    @play/game-playflip   Flip 7 mechanics
   */client/                          the game's table UI (React), loaded by the web client
 apps/
@@ -69,7 +69,7 @@ These pieces are lifted out of today's engine and generalised:
 ### 1b. The three games: mechanics to implement
 
 - **PlayDeal:** existing rules ported onto core.
-- **PlayCount** (Skip-Bo mechanics), 2–6 players:
+- **PlaySkip** (Skip-Bo mechanics), 2–6 players:
   - Deck: numbered cards 1–12 plus wilds.
   - Each player has a stock pile (20 or 30 cards, depending on player count) and four discard piles. There are four shared build piles, which run 1→12 and are cleared when they reach 12.
   - Draw up to 5 cards each turn. The turn ends when you discard. Whoever empties their stock pile first wins.
@@ -144,7 +144,7 @@ Set up root workspaces. Move `server/PlayDeal` to `games/playdeal` and convert C
 **Done when:** PlayDeal's tests are green, core is ≥90% covered, and no core module mentions PlayDeal.
 
 ### Phase 2: four tracks in parallel (each a worktree)
-- **2A PlayCount** (medium–high): rules, options, views, legalActions. Tests for every rule, including scenario tests from fixed seeds.
+- **2A PlaySkip** (medium–high): rules, options, views, legalActions. Tests for every rule, including scenario tests from fixed seeds.
 - **2B PlayFlip** (medium–high): the same, including round and match scoring, and Freeze / Flip Three / Second Chance through the response primitive.
 - **2C Server foundation** (high): container, providers, config, Database plus migrations, repositories, Identity, GameRegistry, RoomService, MatchService (replay and snapshots), HTTP, Realtime, and `@play/protocol`. Built against `GameDefinition` with PlayDeal and `_example` only. Integration tests use fake sockets and an HTTP harness, as in FlipShowdown.
 - **2D UI design** (high, mostly with the user): visual-planning proposals for the shell, lobby, the three tables and the card templates. Outputs `docs/plans/platform/ui/decisions.md`.
@@ -154,7 +154,7 @@ Set up root workspaces. Move `server/PlayDeal` to `games/playdeal` and convert C
 ### Phase 3: client, in parallel worktrees (needs 2C protocol and 2D decisions)
 - **3A** `@play/ui-kit`: tokens, Card/Pile/Hand/Zone/Seat, motion presets, `useZoneTransitions`.
 - **3B** web shell: routing, identity, lobby, game picker, invite/QR, reconnect, results/rematch, PWA.
-- **3C, 3D, 3E:** PlayDeal, PlayCount and PlayFlip tables. Start these after the 3A API is stubbed: one worker for 3A's interfaces first, then the three tables in parallel.
+- **3C, 3D, 3E:** PlayDeal, PlaySkip and PlayFlip tables. Start these after the 3A API is stubbed: one worker for 3A's interfaces first, then the three tables in parallel.
 
 ### Phase 4: desktop launcher (∥ with Phase 3; needs 2C)
 Port FlipShowdown `desktop/`, adapted to the workspace paths. Build the installer.

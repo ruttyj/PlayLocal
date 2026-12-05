@@ -141,9 +141,9 @@ export class Player {
         expect(this.page.url()).not.toContain('hostToken');
     }
 
-    /** Taps "Create a room" on the home screen; returns the room code from the new URL. */
+    /** Taps "Host a room" on the home screen; returns the room code from the new URL. */
     async createRoom() {
-        await this.tapButton('Create a room');
+        await this.tapButton('Host a room');
         await this.page.waitForURL(/\/r\/[A-Z0-9]+$/);
         await this.waitForLobby();
         return new URL(this.page.url()).pathname.split('/').pop();

@@ -1,5 +1,7 @@
-// "/": where the host creates rooms and anyone can type a room code. Most friends never see it:
-// they arrive by an invite link straight into /r/:code.
+// "/": where anyone can host a room or type a room code. Whoever hosts a room runs its lobby; they
+// need not be the server host, nor play on the computer running the server (unless the server
+// turned guest rooms off). Most friends never see this page: they arrive by an invite link
+// straight into /r/:code.
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -19,13 +21,15 @@ export function cleanRoomCode(input) {
             code += character;
         }
     }
-    return code.slice(0, LIMITS.ROOM_CODE_LENGTH);
+    return code.slice(0, LIMITS.ROOM_CODE_MAX_LENGTH);
 }
 
 function JoinByCode() {
     const navigate = useNavigate();
     const [code, setCode] = useState('');
-    const isComplete = code.length === LIMITS.ROOM_CODE_LENGTH;
+    // The server host picks the length of new codes, and older rooms may keep longer ones, so
+    // any length the protocol allows can be submitted.
+    const isComplete = code.length >= LIMITS.ROOM_CODE_MIN_LENGTH;
 
     function handleSubmit(event) {
         event.preventDefault();
@@ -44,7 +48,7 @@ function JoinByCode() {
                 className="field text-center font-display text-2xl uppercase tracking-[0.3em]"
                 value={code}
                 onChange={(event) => setCode(cleanRoomCode(event.target.value))}
-                placeholder="K7Q4ABCD"
+                placeholder="K7Q4"
                 autoComplete="off"
                 autoCapitalize="characters"
                 spellCheck={false}
@@ -99,19 +103,34 @@ export function HomeRoute() {
     const { data: config } = useServerConfig();
     const createRoom = useCreateRoom();
     const rooms = useMyRooms({ enabled: Boolean(identity.data) });
+    // A guest with no name yet who tapped "Host a room": the name sheet comes first.
+    const [isNamingToHost, setIsNamingToHost] = useState(false);
 
-    const isHost = Boolean(identity.data?.isServerHost);
-    const canCreate = isHost || Boolean(config?.allowGuestRooms);
+    const isServerHost = Boolean(identity.data?.isServerHost);
+    const canHost = isServerHost || Boolean(config?.allowGuestRooms);
     const hasHostToken = useHasPendingHostToken();
-    const needsHostName = !identity.isPending && !identity.data && hasHostToken;
+    const needsServerHostName = !identity.isPending && !identity.data && hasHostToken;
 
-    async function handleCreate() {
+    async function createAndOpenRoom() {
         try {
             const room = await createRoom.mutateAsync({});
             navigate(`/r/${room.code}`);
         } catch (error) {
             toast.error(errorMessage(error));
         }
+    }
+
+    function handleHostClick() {
+        if (identity.data) {
+            createAndOpenRoom();
+            return;
+        }
+        setIsNamingToHost(true);
+    }
+
+    function handleNamedToHost() {
+        setIsNamingToHost(false);
+        createAndOpenRoom();
     }
 
     return (
@@ -124,16 +143,29 @@ export function HomeRoute() {
                     {identity.data && <p className="mt-1 text-xs text-tx-2">Playing as {identity.data.displayName}</p>}
                 </header>
 
-                {canCreate && identity.data && (
-                    <button type="button" className="btn-primary mt-4 w-full" disabled={createRoom.isPending} onClick={handleCreate}>
-                        {createRoom.isPending ? 'Creating…' : 'Create a room'}
+                {canHost && !identity.isPending && (
+                    <button type="button" className="btn-primary mt-4 w-full" disabled={createRoom.isPending} onClick={handleHostClick}>
+                        {createRoom.isPending ? 'Creating…' : 'Host a room'}
                     </button>
                 )}
 
                 <JoinByCode />
                 <RoomList rooms={rooms.data ?? []} />
             </main>
-            <NameSheet open={needsHostName} title="You're hosting" description="Choose the name your friends will see." submitLabel="Continue" />
+            <NameSheet
+                open={needsServerHostName}
+                title="You're hosting"
+                description="Choose the name your friends will see."
+                submitLabel="Continue"
+            />
+            <NameSheet
+                open={isNamingToHost && !needsServerHostName}
+                title="Host a room"
+                description="Choose the name your friends will see."
+                submitLabel="Create room"
+                onSaved={handleNamedToHost}
+                onDismiss={() => setIsNamingToHost(false)}
+            />
         </GameTheme>
     );
 }

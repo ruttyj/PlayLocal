@@ -14,8 +14,17 @@ import { clearPendingHostToken, getPendingHostToken } from '@/identity/hostToken
  *   submitLabel   'Take a seat'
  *   suggestedName pre-filled (the last name used)
  *   onSaved(identity)
+ *   onDismiss?    makes the sheet closable (scrim, Escape, drag); without it the name can't be skipped
  */
-export function NameSheet({ open, title, description = 'Pick a name your friends will recognise.', submitLabel, suggestedName = '', onSaved }) {
+export function NameSheet({
+    open,
+    title,
+    description = 'Pick a name your friends will recognise.',
+    submitLabel,
+    suggestedName = '',
+    onSaved,
+    onDismiss,
+}) {
     const [name, setName] = useState(suggestedName);
     const [error, setError] = useState(null);
     const saveIdentity = useSaveIdentity();
@@ -51,8 +60,14 @@ export function NameSheet({ open, title, description = 'Pick a name your friends
         }
     }
 
+    function handleOpenChange(isOpen) {
+        if (!isOpen && onDismiss) {
+            onDismiss();
+        }
+    }
+
     return (
-        <Sheet open={open} onOpenChange={() => {}} dismissible={false} title={title} description={description}>
+        <Sheet open={open} onOpenChange={handleOpenChange} dismissible={Boolean(onDismiss)} title={title} description={description}>
             <form onSubmit={handleSubmit} className="flex flex-col gap-4 pb-1">
                 <input
                     className="field"

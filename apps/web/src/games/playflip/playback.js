@@ -27,8 +27,9 @@ import { isSweepMove } from './model.js';
 
 // How long each kind of beat holds before the next one plays (ms).
 const HOLD_MS = {
-    draw: 560,
-    tripleDraw: 860,
+    // Long enough to see the drawn card big in the middle (PlayFlipDrawReveal).
+    draw: 1100,
+    tripleDraw: 1300,
     deal: 300,
     event: 420,
     roundStart: 120,

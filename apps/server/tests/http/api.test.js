@@ -28,7 +28,7 @@ describe('public routes', () => {
     it('GET /api/games lists the registered games', async () => {
         const response = await newClient().get('/api/games');
         const ids = response.body.games.map((game) => game.id);
-        assert.deepEqual(ids, ['playdeal', 'playcount', 'playflip', 'climb']);
+        assert.deepEqual(ids, ['playflip', 'playskip', 'playdeal', 'climb']);
         const climb = response.body.games.find((game) => game.id === 'climb');
         assert.deepEqual(climb.defaultOptions, { stockSize: 5 });
     });

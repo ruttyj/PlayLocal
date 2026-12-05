@@ -44,6 +44,11 @@ export class RoomRepository extends TableRepository {
         );
     }
 
+    /** How many open rooms `playerId` hosts. */
+    countOpenHostedBy(playerId) {
+        return this.select('status <> ? AND host_player_id = ?', ROOM_STATUS.CLOSED, playerId).length;
+    }
+
     /** Open rooms not changed since `updatedBefore` (an ISO timestamp), oldest first. */
     listOpenIdleSince(updatedBefore) {
         return this.select('status <> ? AND updated_at < ? ORDER BY updated_at', ROOM_STATUS.CLOSED, updatedBefore);

@@ -1,5 +1,6 @@
 // The launcher's own settings, in settings.json in Electron's userData folder: which port the
-// server should try first, and where its data folder lives. Both apply from the next Start.
+// server should try first, where its data folder lives, and how long new room codes are. All
+// apply from the next Start, since the server reads them only when it boots.
 //
 // The file is read on every load(), so it's never stale, and a missing, unreadable or hand-edited
 // file falls back to the defaults value by value instead of failing the launcher.
@@ -12,6 +13,11 @@ export const SETTINGS_FILE = 'settings.json';
 // Below 1024 needs admin rights on macOS and Linux, so the launcher never asks for one.
 export const MIN_PORT = 1024;
 export const MAX_PORT = 65535;
+// The room code lengths the server accepts (LIMITS.ROOM_CODE_* in @play/protocol, which the
+// launcher doesn't depend on). The server refuses anything else at boot.
+export const MIN_ROOM_CODE_LENGTH = 4;
+export const MAX_ROOM_CODE_LENGTH = 8;
+export const DEFAULT_ROOM_CODE_LENGTH = 4;
 
 /**
  * What the Settings screen shows.
@@ -19,11 +25,12 @@ export const MAX_PORT = 65535;
  * @property {number} preferredPort    tried first; a taken port falls back to a free one
  * @property {string} dataDir          the folder the server keeps play.db in
  * @property {boolean} isDefaultDataDir
+ * @property {number} roomCodeLength   characters in a new room's code
  */
 
 /**
  * What settings.json holds. A null dataDir means the default folder.
- * @typedef {{ preferredPort: number, dataDir: string | null }} StoredSettings
+ * @typedef {{ preferredPort: number, dataDir: string | null, roomCodeLength: number }} StoredSettings
  */
 
 // --- Checks --------------------------------------------------------------------------------
@@ -34,6 +41,16 @@ export const MAX_PORT = 65535;
  */
 export function isValidPort(port) {
     return Number.isInteger(port) && /** @type {number} */ (port) >= MIN_PORT && /** @type {number} */ (port) <= MAX_PORT;
+}
+
+/**
+ * @param {unknown} length
+ * @returns {length is number}
+ */
+export function isValidRoomCodeLength(length) {
+    return Number.isInteger(length)
+        && /** @type {number} */ (length) >= MIN_ROOM_CODE_LENGTH
+        && /** @type {number} */ (length) <= MAX_ROOM_CODE_LENGTH;
 }
 
 /**
@@ -51,7 +68,7 @@ function isValidDataDir(dataDir) {
  */
 function readStored(raw) {
     /** @type {StoredSettings} */
-    const stored = { preferredPort: PREFERRED_PORT, dataDir: null };
+    const stored = { preferredPort: PREFERRED_PORT, dataDir: null, roomCodeLength: DEFAULT_ROOM_CODE_LENGTH };
     if (typeof raw !== 'object' || raw === null) {
         return stored;
     }
@@ -62,6 +79,9 @@ function readStored(raw) {
     }
     if (isValidDataDir(record.dataDir)) {
         stored.dataDir = record.dataDir;
+    }
+    if (isValidRoomCodeLength(record.roomCodeLength)) {
+        stored.roomCodeLength = record.roomCodeLength;
     }
     return stored;
 }
@@ -105,13 +125,15 @@ export function createSettingsStore({ appDataDir, defaultDataDir, fs = nodeFs, o
             preferredPort: stored.preferredPort,
             dataDir: stored.dataDir ?? defaultDataDir,
             isDefaultDataDir: stored.dataDir === null,
+            roomCodeLength: stored.roomCodeLength,
         };
     }
 
     /**
      * Saves the given values over the current ones and returns the result. Throws a TypeError for
      * a bad value, so nothing invalid is ever written.
-     * @param {{ preferredPort?: number, dataDir?: string | null }} changes  dataDir null resets it
+     * @param {{ preferredPort?: number, dataDir?: string | null, roomCodeLength?: number }} changes
+     *   dataDir null resets it
      * @returns {LauncherSettings}
      */
     function save(changes) {
@@ -128,6 +150,12 @@ export function createSettingsStore({ appDataDir, defaultDataDir, fs = nodeFs, o
                 throw new TypeError('The data folder must be an absolute path');
             }
             next.dataDir = /** @type {string | null} */ (changes.dataDir);
+        }
+        if ('roomCodeLength' in changes) {
+            if (!isValidRoomCodeLength(changes.roomCodeLength)) {
+                throw new TypeError(`The room code length must be a whole number from ${MIN_ROOM_CODE_LENGTH} to ${MAX_ROOM_CODE_LENGTH}`);
+            }
+            next.roomCodeLength = changes.roomCodeLength;
         }
 
         fs.mkdirSync(appDataDir, { recursive: true });

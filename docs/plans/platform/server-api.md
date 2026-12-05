@@ -47,14 +47,14 @@ The **server host** is whoever runs the launcher. Their seat link is
 | `POST /api/identity` | - | `{ displayName, hostToken? }` -> IdentityView; renames an existing guest |
 | `POST /api/identity/host` | (guest) | `{ hostToken }` -> IdentityView; see the landing flow |
 | `GET /api/rooms` | guest | `{ rooms: RoomView[] }` your open rooms (all open rooms for the host) |
-| `POST /api/rooms` | guest | `{ gameId?, options? }` -> `{ room }` (host only unless `allowGuestRooms`) |
+| `POST /api/rooms` | guest | `{ gameId?, options? }` -> `{ room }` (any guest while `allowGuestRooms`, the default, up to `LIMITS.MAX_ROOMS_HOSTED_PER_GUEST` open rooms each; otherwise the server host only) |
 | `POST /api/rooms/join` | guest | `{ code }` (any case) -> `{ room }` |
 | `GET /api/rooms/:roomId` | member / host | `{ room: RoomView }` |
 | `GET /api/rooms/:roomId/match` | seated player | `{ match: MatchUpdate }` |
 | `POST /api/rooms/:roomId/actions/:name` | member | action body -> `{ room, ... }` |
 
-Display names are 1-24 characters after trimming; room codes are 8 characters from
-`ROOM_CODE_ALPHABET`. Identity creation is rate-limited (30/min per address). JSON bodies are
+Display names are 1-24 characters after trimming; room codes are 4 to 8 characters from
+`ROOM_CODE_ALPHABET` (new rooms get `ROOM_CODE_LENGTH`, default 4). Identity creation is rate-limited (30/min per address). JSON bodies are
 capped at 16 KiB.
 
 ### Room actions (`ROOM_ACTION`)

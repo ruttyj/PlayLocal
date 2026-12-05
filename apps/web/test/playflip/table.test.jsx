@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { Table } from '../../src/games/playflip/index.jsx';
-import { describeStep } from '../../src/games/playflip/moments.js';
+import { describeDraw, describeStep } from '../../src/games/playflip/moments.js';
 import { planSteps } from '../../src/games/playflip/playback.js';
 import { PLAYERS, DEFINITIONS, chooseMoves, hitStayMoves, makeView, moved, viewPlayer } from './fixtures.js';
 
@@ -160,5 +160,40 @@ describe('describeStep', () => {
         const steps = planSteps([{ type: 'tripleDrawStarted', playerId: 2, byPlayerId: 2, cardId: 9 }, moved(6, 'deck', 'line:2')]);
         expect(describeStep(steps[0], context).text).toBe('Jo took a Triple Draw');
         expect(describeStep(steps[1], context).text).toBe('Triple Draw · Jo · card 1 of 3');
+    });
+});
+
+describe('describeDraw', () => {
+    const context = {
+        nameOf: (playerId) => ({ 1: 'Mia', 2: 'Jo', 3: 'Raf' })[playerId],
+        viewerId: 1,
+        cardKeys: new Map([[5, 'NUMBER_9']]),
+        definitions: DEFINITIONS,
+        luckySevenBonus: 15,
+    };
+
+    it('shows the card a player drew, naming them', () => {
+        const [mine] = planSteps([moved(5, 'deck', 'line:1')]);
+        const [theirs] = planSteps([moved(5, 'deck', 'line:3')]);
+        expect(describeDraw(mine, context)).toEqual({ cardId: 5, cardKey: 'NUMBER_9', outcome: null, caption: 'You drew' });
+        expect(describeDraw(theirs, context).caption).toBe('Raf drew');
+    });
+
+    it('plays a bust on the card that caused it', () => {
+        const [step] = planSteps([moved(5, 'deck', 'line:2'), { type: 'playerBusted', playerId: 2, cardId: 5 }]);
+        expect(describeDraw(step, context)).toMatchObject({ outcome: 'bust', caption: 'Jo busted!' });
+    });
+
+    it('plays a Lucky Seven with its bonus', () => {
+        const [step] = planSteps([moved(5, 'deck', 'line:1'), { type: 'luckySeven', playerId: 1 }]);
+        expect(describeDraw(step, context)).toMatchObject({ outcome: 'lucky', caption: 'Lucky Seven! +15' });
+    });
+
+    it('leaves the deal and unknown cards alone', () => {
+        const steps = planSteps([{ type: 'roundStarted', round: 1, dealerId: 1 }, moved(5, 'deck', 'line:1')]);
+        const [unknown] = planSteps([moved(99, 'deck', 'line:1')]);
+        expect(describeDraw(steps[1], context)).toBeNull();
+        expect(describeDraw(unknown, context)).toBeNull();
+        expect(describeDraw(null, context)).toBeNull();
     });
 });

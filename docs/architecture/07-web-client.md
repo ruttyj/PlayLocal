@@ -1,0 +1,229 @@
+# 7. Web client: `apps/web`
+
+A mobile-first React app built with Vite. The server serves the built client from `apps/web/dist`, so players reach it at the same origin as the API, through the tunnel or on localhost. In development, `npm run dev -w @play/web` runs Vite on port 5173 and proxies `/api` to the server.
+
+**The client holds no game rules.** It depends only on `@play/protocol` and `@play/ui-kit`. Everything about a match (the view, the legal moves, the card definitions) comes from the server in each `MatchUpdate`.
+
+## Source layout
+
+```
+apps/web/src/
+  main.jsx              entry: fonts, styles, captureHostTokenFromUrl, QueryClient, Router
+  App.jsx               shell: routes, toaster, reconnect banner, host-token exchange
+  routes/               HomeRoute (/), RoomRoute (/r/:code)
+  api/                  http.js (fetch wrapper, ApiError), queries.js (React Query hooks)
+  identity/hostToken.js take ?hostToken= off the URL, trade it for the host cookie
+  realtime/             RealtimeClient (socket), roomStore (Zustand), useRoomActions
+  lobby/                Lobby, GameSheet, OptionsForm, InviteSheet, lobbyLogic
+  match/                MatchScreen, Results, ranking, useFinalMoment, matchPlayers
+  games/                registry.js, useGamePlugin.jsx, one folder per game table
+  components/           NameSheet, ReconnectBanner, TopBar, Skeletons, ErrorBoundary, ...
+```
+
+## Component structure
+
+```mermaid
+flowchart TB
+    main["main.jsx<br/>QueryClientProvider + BrowserRouter"] --> App
+    App --> RB["ReconnectBanner"]
+    App --> EB["ErrorBoundary"]
+    App --> Toaster
+    EB --> Home["HomeRoute /<br/>host a room or join by code"]
+    EB --> Room["RoomRoute /r/:code"]
+    Room --> NS["NameSheet<br/>(no identity yet)"]
+    Room --> JR["JoinedRoom"]
+    JR -->|"status lobby"| Lobby
+    JR -->|"status playing,<br/>or final moment"| MS["MatchScreen"]
+    JR -->|"status finished"| Results
+    JR -->|"removed / closed"| Notice
+    Lobby --> GS["GameSheet<br/>(pick a game)"]
+    Lobby --> OF["OptionsForm"]
+    Lobby --> IS["InviteSheet<br/>(link + QR)"]
+    MS --> Plugin["game plugin Table<br/>(lazy, in Suspense +<br/>its own ErrorBoundary)"]
+    MS --> Rules["plugin RulesSheet"]
+```
+
+`JoinedRoom` chooses the screen from `room.status` alone. Because every client receives the same `RoomView`, every phone switches screen at the same moment.
+
+## Client state
+
+There are two stores, each with one job:
+
+| Store | Holds | Fed by |
+|---|---|---|
+| **TanStack Query** | identity, the game list, server config, "my rooms", the join result | HTTP |
+| **`roomStore` (Zustand)** | per-room `RoomView`, this seat's latest `MatchUpdate`, stream position (`epoch`, `seq`), removed and error flags, and the connection status | the WebSocket |
+
+```mermaid
+classDiagram
+    class roomStore {
+        +connection: idle|connecting|open|reconnecting|closed
+        +wasConnected: bool
+        +rooms: Map roomId to RoomEntry
+        +subscribe(roomId, room)
+        +unsubscribe(roomId)
+        +sendAction(roomId, name, body) Promise
+        +sendCommand(roomId, command) Promise
+        +forget(roomId)
+    }
+    class RoomEntry {
+        +RoomView room
+        +MatchUpdate|null match
+        +string epoch
+        +number seq
+        +removed
+        +error
+    }
+    class RealtimeClient {
+        +connect()
+        +close()
+        +send(message)
+        +request(message) Promise
+        +isOpen
+    }
+    roomStore o-- RoomEntry
+    roomStore --> RealtimeClient : one socket per tab
+    note for roomStore "reduceMessage(state, message) is pure:\nsubscribed, resync, room, match, removed, error"
+```
+
+`reduceMessage` is a pure function from state and message to changes, which is easy to test. A few rules it enforces:
+
+- A `room` message for a **different match** drops the stored `MatchUpdate`. Starting a match sends the room first, then the first update, and the screen renders in between. Without this, the new table would be drawn for one frame from the old match's view (F1).
+- `resync` clears the stored match, so the snapshot that follows is the truth.
+- `subscribed`, `room` and `match` store the `epoch` and `seq`, which are sent back on the next subscribe.
+
+## The realtime client
+
+`RealtimeClient` keeps one WebSocket open per tab:
+
+```mermaid
+stateDiagram-v2
+    [*] --> connecting : connect()
+    connecting --> open : socket open, then onOpen resubscribes every room
+    open --> reconnecting : close / error /<br/>no answer within 10 s of a ping /<br/>a request timed out
+    reconnecting --> connecting : after backoff<br/>0.5 s, 1 s, 2 s ... up to 8 s
+    open --> closed : close()
+    closed --> [*]
+```
+
+- **Ping every 25 s**, so idle proxies and the tunnel don't close the socket.
+- **Silence counts as a drop.** After a network change, an old TCP connection can stay "open" for minutes while nothing gets through. No reply within 10 s of a ping, or a request timing out after 10 s, triggers a reconnect (F3).
+- **`request(message)`** adds a `requestId` and returns a promise resolved by the matching `result`. A failed `result` rejects with an `ApiError` carrying the server's `ErrorBody`.
+- The URL is `ws(s)://<location.host>/api/realtime`, relative to the page, so it works the same through the tunnel.
+
+## Joining a room
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant U as Player
+    participant RR as RoomRoute
+    participant Q as React Query
+    participant API as Server HTTP
+    participant RS as roomStore
+    participant WS as Server WS
+
+    U->>RR: open /r/ABCD2345
+    RR->>Q: useIdentity()
+    Q->>API: GET /api/identity
+    alt 401, no name yet
+        RR->>U: NameSheet
+        U->>Q: save name
+        Q->>API: POST /api/identity { displayName }
+        API-->>Q: IdentityView + Set-Cookie play_id
+    end
+    RR->>Q: join query
+    Q->>API: POST /api/rooms/join { code }
+    API-->>Q: { room } (or wrong_status while a match is on: retried every 5 s)
+    RR->>RS: subscribe(room.id, room)
+    RS->>WS: open socket, then subscribe { roomId }
+    WS-->>RS: subscribed, room (+ match)
+    RS-->>RR: useRoomEntry(roomId) re-renders
+    RR->>U: Lobby / MatchScreen / Results by room.status
+```
+
+### The host's own seat
+
+The launcher opens `http://localhost:<port>/?hostToken=...`. `captureHostTokenFromUrl` runs before anything else: it removes the token from the address bar (so it isn't shared or left in history) and keeps it **in memory only**. `useHostTokenExchange` then calls `POST /api/identity/host`:
+
+- **200**: the caller already had a name and is now the server host.
+- **401**: the token is good, but there is no guest yet. The name sheet sends the token together with the name.
+- **403**: the token is stale (the server restarted). It is dropped and the player carries on as a guest.
+
+## Game table plugins
+
+`games/registry.js` lists one plugin per game. The **metadata** is plain data, available at once because the lobby needs it: name, length, pitch, summary, and option labels and ranges. The **drawn parts** load lazily:
+
+```js
+playdeal: {
+    id: 'playdeal', name: 'PlayDeal', length: 'about 20 min',
+    pitch: '...', summary: '...',
+    options: { startingHandSize: { label: 'Starting hand', min: 1, max: 10 }, ... },
+    load: () => import('./playdeal/index.jsx'),   // { Table, RulesSheet, Thumbnail }
+}
+```
+
+`useGamePlugin(gameId)` wraps each part in a `React.lazy` made once per game. A game the server hosts but the client has no plugin for (Climb) is left out of the picker (`pickableGames`).
+
+### The plugin contract
+
+```mermaid
+classDiagram
+    class GamePlugin {
+        <<module>>
+        +Table(match, room, players, me, sendCommand, readOnly, onPlayedThrough)
+        +RulesSheet(open, onOpenChange)
+        +Thumbnail()
+    }
+    class MatchScreen {
+        +useMatchCues(match)
+    }
+    MatchScreen --> GamePlugin : renders Table in Suspense
+```
+
+- `Table` draws `match.view` and offers `match.legalMoves`. It calls `sendCommand(command)`, which rejects on a refusal, so the table can react itself.
+- A table that plays events back over time calls `onPlayedThrough(match.commandCount)` once it has caught up (ui-kit's `usePlaybackQueue` does this). That lets the results screen wait for the final moment, such as the winning animation. A table that never calls it is held for a short cap instead (`useFinalMoment`).
+
+### Inside a table (PlayDeal)
+
+```mermaid
+flowchart LR
+    MU["MatchUpdate<br/>view, events,<br/>legalMoves"] --> Model["model/<br/>cards, table, words,<br/>narrate, targeting, picks"]
+    Model --> Story["useTableStory<br/>log lines, big moments,<br/>playback queue, cues"]
+    Model --> Input["useTableInput<br/>selection, glowing targets,<br/>confirm bar, picks sheet"]
+    Story --> UI["components/<br/>Opponents, Centre, MyTable,<br/>HandFan, ActionBar, Sheets, Overlays"]
+    Input --> UI
+    Input -- "commandForServer(move.command)<br/>(drops playerId)" --> Send["sendCommand"]
+```
+
+- **Targeting is driven by legal moves.** Selecting a card makes every `target` of every move with that `source` glow. Tapping one finishes the move. Moves aimed at other players wait on a confirm bar, and moves with `picks` open a sheet.
+- **Narration** turns each update's redacted events into log lines and "big moments" (a win, a takeover, a completed set, a "No"), played one after another through the playback queue.
+- **`model/picks.js` mirrors one server rule** (the payment total) so the sheet can explain a problem before sending. The server still decides.
+
+PlaySkip and PlayFlip follow the same pattern with their own model, hooks and components.
+
+## `@play/ui-kit`
+
+The shared design system, used by the web client (and the launcher's styles):
+
+| Area | Exports |
+|---|---|
+| Tokens and styles | `tokens.js`, `tailwind.preset.js`, `styles.css` |
+| Components | `Card`, `Pile`, `Hand`, `Zone`, `Seat`, `Avatar`, `TurnTimerRing`, `Sheet`, `GameTheme`, `TurningCard`, `CardRow`, `AnimatedNumber`, `MomentBanner`, `FullScreenMoment` |
+| Motion | `MOTION_PRESETS`, `ZoneTransitionProvider`, `useCardAnchor`, `useZoneAnchor`, `planFlights` (cards flying between zones from `cardMoved` events), `usePlaybackQueue`, `useIsMotionReduced` |
+| Feedback | `SHELL_CUES`, `cueFor`, `playCue`, `playCuesFor`, `playSound`, `vibrate`, feedback settings (sound and haptics on or off) |
+
+```mermaid
+sequenceDiagram
+    participant MS as MatchScreen
+    participant T as Table
+    participant PQ as usePlaybackQueue
+    participant ZT as ZoneTransitions
+
+    MS->>MS: playCuesFor(events) (shared cues: turn chime, request opened)
+    MS->>T: match (new MatchUpdate)
+    T->>PQ: enqueue moments from events
+    T->>ZT: planFlights(cardMoved events): cards animate between anchors
+    PQ-->>T: each moment plays for its own time
+    PQ-->>MS: onPlayedThrough(commandCount)
+```

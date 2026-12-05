@@ -35,8 +35,14 @@ describe('validateRoomCode', () => {
         assert.deepEqual(validateRoomCode(' abcd-efgh '), { ok: true, value: 'ABCDEFGH' });
     });
 
+    it('accepts every length from the shortest to the longest code', () => {
+        assert.deepEqual(validateRoomCode('abcd'), { ok: true, value: 'ABCD' });
+        assert.deepEqual(validateRoomCode('ABCDEF'), { ok: true, value: 'ABCDEF' });
+    });
+
     it('refuses the wrong length and look-alike characters', () => {
         assertRefused(validateRoomCode('ABC'));
+        assertRefused(validateRoomCode('ABCDEFGHJ'));
         assertRefused(validateRoomCode('ABCDEFG0'));
         assertRefused(validateRoomCode(null));
     });

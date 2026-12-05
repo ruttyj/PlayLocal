@@ -24,7 +24,7 @@ function createTempStore(t) {
 test('without a settings file the defaults apply', (t) => {
     const { store, defaultDataDir, warnings } = createTempStore(t);
 
-    assert.deepEqual(store.load(), { preferredPort: 7100, dataDir: defaultDataDir, isDefaultDataDir: true });
+    assert.deepEqual(store.load(), { preferredPort: 7100, dataDir: defaultDataDir, isDefaultDataDir: true, roomCodeLength: 4 });
     assert.deepEqual(warnings, []);
 });
 
@@ -35,7 +35,7 @@ test('saved values are read back, and saving one keeps the other', (t) => {
     store.save({ preferredPort: 8123 });
     const saved = store.save({ dataDir: customDir });
 
-    assert.deepEqual(saved, { preferredPort: 8123, dataDir: customDir, isDefaultDataDir: false });
+    assert.deepEqual(saved, { preferredPort: 8123, dataDir: customDir, isDefaultDataDir: false, roomCodeLength: 4 });
     assert.deepEqual(store.load(), saved);
 });
 
@@ -56,7 +56,17 @@ test('bad values are refused and nothing is written', (t) => {
     assert.throws(() => store.save({ preferredPort: 70000 }), TypeError);
     assert.throws(() => store.save({ preferredPort: 8000.5 }), TypeError);
     assert.throws(() => store.save({ dataDir: 'relative/path' }), TypeError);
+    assert.throws(() => store.save({ roomCodeLength: 3 }), TypeError);
+    assert.throws(() => store.save({ roomCodeLength: 9 }), TypeError);
+    assert.throws(() => store.save({ roomCodeLength: '6' }), TypeError);
     assert.equal(fs.existsSync(filePath), false);
+});
+
+test('the room code length is saved and read back', (t) => {
+    const { store } = createTempStore(t);
+
+    assert.equal(store.save({ roomCodeLength: 6 }).roomCodeLength, 6);
+    assert.equal(store.load().roomCodeLength, 6);
 });
 
 test('a broken file falls back to the defaults with a warning', (t) => {
@@ -71,7 +81,7 @@ test('a hand-edited bad value falls back alone', (t) => {
     const { store, filePath, defaultDataDir } = createTempStore(t);
     fs.writeFileSync(filePath, JSON.stringify({ preferredPort: 9001, dataDir: 'not/absolute' }));
 
-    assert.deepEqual(store.load(), { preferredPort: 9001, dataDir: defaultDataDir, isDefaultDataDir: true });
+    assert.deepEqual(store.load(), { preferredPort: 9001, dataDir: defaultDataDir, isDefaultDataDir: true, roomCodeLength: 4 });
 });
 
 test('isValidPort takes whole numbers from 1024 to 65535', () => {

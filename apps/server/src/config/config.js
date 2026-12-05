@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { LIMITS } from '@play/protocol';
 import { toPublicOrigin } from '../lib/publicUrl.js';
 
 // The server's settings, read once from environment variables at boot. A bad value throws, so the
@@ -15,7 +16,8 @@ import { toPublicOrigin } from '../lib/publicUrl.js';
 //   STATIC_DIR         the built web client to serve (default apps/web/dist; skipped if missing)
 //   SESSION_SECRET     signs the identity cookies; generated and saved in DATA_DIR when unset
 //   HOST_TOKEN         proves the launcher's user is the server host; random per boot when unset
-//   ALLOW_GUEST_ROOMS  true lets any guest create rooms; by default only the server host can
+//   ALLOW_GUEST_ROOMS  whether any named guest may host (create) a room, wherever they play from
+//                      (default true); false keeps room creation to the server host
 //   TRUST_PROXY        Express "trust proxy" (default loopback: cloudflared, on this PC, is the
 //                      only proxy, so its X-Forwarded-* are believed and nobody else's are)
 //   STALE_ROOM_HOURS   idle hours before the sweep closes a room with nobody online (0 = never)
@@ -23,6 +25,8 @@ import { toPublicOrigin } from '../lib/publicUrl.js';
 //   PUBLIC_URL         the URL players reach the server on, for invite links; the launcher sets
 //                      it at runtime instead (PUT /api/host/public-url) once its tunnel is up
 //   SHOW_EXAMPLE_GAMES true also hosts the core's example game (Climb); off by default
+//   ROOM_CODE_LENGTH   characters in a new room's code, 4 to 8 (default 4); rooms that already
+//                      exist keep their codes
 //   REALTIME_RATE_LIMIT           WebSocket messages one socket may send per window (default 40)
 //   REALTIME_RATE_WINDOW_SECONDS  that window, in seconds (default 10)
 //   REALTIME_MAX_SOCKETS_PER_PLAYER   WebSockets one player may have open at once (default 5)
@@ -121,6 +125,25 @@ const parsePositiveInteger = (name, value, defaultValue) => {
     return number;
 };
 
+// A whole number within the protocol's room code lengths; unset gives the default.
+const parseRoomCodeLength = (value) => {
+    const trimmed = (value || '').trim();
+    if (trimmed === '') {
+        return LIMITS.ROOM_CODE_DEFAULT_LENGTH;
+    }
+
+    const length = Number(trimmed);
+    const isInRange = Number.isInteger(length)
+        && length >= LIMITS.ROOM_CODE_MIN_LENGTH
+        && length <= LIMITS.ROOM_CODE_MAX_LENGTH;
+    if (!isInRange) {
+        throw new Error(
+            `Invalid ROOM_CODE_LENGTH: "${value}" (expected a whole number from ${LIMITS.ROOM_CODE_MIN_LENGTH} to ${LIMITS.ROOM_CODE_MAX_LENGTH})`,
+        );
+    }
+    return length;
+};
+
 // An absolute http(s) URL, kept as its origin; unset gives null.
 const parsePublicUrl = (value) => {
     const trimmed = (value || '').trim();
@@ -214,12 +237,13 @@ export function loadConfig(env = process.env) {
         sessionSecret,
         sessionSecretGenerated,
         ...readHostToken(env.HOST_TOKEN),
-        allowGuestRooms: parseFlag('ALLOW_GUEST_ROOMS', env.ALLOW_GUEST_ROOMS, false),
+        allowGuestRooms: parseFlag('ALLOW_GUEST_ROOMS', env.ALLOW_GUEST_ROOMS, true),
         trustProxy: env.TRUST_PROXY || DEFAULT_TRUST_PROXY,
         staleRoomMaxIdleMs: parseStaleRoomHours(env.STALE_ROOM_HOURS),
         snapshotEvery: parsePositiveInteger('SNAPSHOT_EVERY', env.SNAPSHOT_EVERY, DEFAULT_SNAPSHOT_EVERY),
         publicUrl: parsePublicUrl(env.PUBLIC_URL),
         showExampleGames: parseFlag('SHOW_EXAMPLE_GAMES', env.SHOW_EXAMPLE_GAMES, false),
+        roomCodeLength: parseRoomCodeLength(env.ROOM_CODE_LENGTH),
         realtimeRateLimit: parseRealtimeRateLimit(env),
         realtimeConnectionLimits: parseRealtimeConnectionLimits(env),
     };

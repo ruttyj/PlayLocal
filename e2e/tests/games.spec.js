@@ -3,7 +3,7 @@
 import { expect, test } from '../support/fixtures.js';
 import { autoplay } from '../support/autoplay.js';
 import { chooseGame, openRoom, readyAndStart, waitForSameCommandCount } from '../support/lobby.js';
-import * as playCount from '../support/drivers/playcount.js';
+import * as playSkip from '../support/drivers/playskip.js';
 import * as playDeal from '../support/drivers/playdeal.js';
 import * as playFlip from '../support/drivers/playflip.js';
 
@@ -16,12 +16,12 @@ async function expectResultsEverywhere(players) {
     }
 }
 
-test('PlayCount: three players play a short match to the end', async ({ openPhone, server }) => {
+test('PlaySkip: three players play a short match to the end', async ({ openPhone, server }) => {
     const table = await openRoom(openPhone, server, { guestNames: ['Gus', 'Ida'] });
-    await chooseGame(table.host, 'playcount');
+    await chooseGame(table.host, 'playskip');
     await readyAndStart(table);
 
-    const result = await autoplay(table.players, playCount);
+    const result = await autoplay(table.players, playSkip);
 
     expect(result.finished).toBe(true);
     await expectResultsEverywhere(table.players);

@@ -126,6 +126,22 @@ export function inviteUrl(code, { publicUrl, origin }) {
     return `${base}/r/${code}`;
 }
 
+// Codes shorter than this read fine as one word.
+const SPLIT_CODE_FROM_LENGTH = 6;
+
+/**
+ * 'ABCDEFGH' -> 'ABCD-EFGH': a long code in two halves is easier to read out loud or type from
+ * a screen. Short codes ('K7Q4') are shown as they are.
+ */
+export function formatRoomCode(code) {
+    if (code.length < SPLIT_CODE_FROM_LENGTH) {
+        return code;
+    }
+
+    const half = Math.ceil(code.length / 2);
+    return `${code.slice(0, half)}-${code.slice(half)}`;
+}
+
 /** "Mia's room", from the host member. */
 export function roomTitle(room) {
     const host = room.members.find((member) => member.playerId === room.hostPlayerId);

@@ -10,11 +10,12 @@
   "main": "src/main/main.js",
   "scripts": {
     "build": "vite build",
+    "build:web": "npm run build -w @play/web",
     "dev:renderer": "vite",
     "fetch:cloudflared": "node scripts/fetch-cloudflared.mjs",
     "stage": "node scripts/stage.mjs",
     "start": "electron .",
-    "desktop": "npm run build && npm run fetch:cloudflared && npm run stage && npm start",
+    "desktop": "npm run build:web && npm run build && npm run fetch:cloudflared && npm run stage && npm start",
     "dist": "node scripts/dist.mjs",
     "test": "node --test test/"
   },

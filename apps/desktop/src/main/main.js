@@ -29,6 +29,7 @@ import { createRoomWatcher } from './roomWatcher.js';
 import { createServerProcess } from './serverProcess.js';
 import { createSettingsStore } from './settingsStore.js';
 import { createTunnelProcess } from './tunnelProcess.js';
+import { waitForPublicUrl } from './tunnelProbe.js';
 
 const APP_NAME = 'Play';
 const DESKTOP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -81,7 +82,8 @@ function createHosting() {
         onWarning: (message) => console.warn(`[launcher] ${message}`),
     });
     const keepAwake = createKeepAwake({ powerSaveBlocker, powerMonitor });
-    // Settings are read per start, so a port or folder changed in the launcher applies to the next start.
+    // Settings are read per start, so a port, folder or room code length changed in the launcher
+    // applies to the next start.
     const session = createHostingSession({
         pickPort: () => pickPort({ preferredPort: settingsStore.load().preferredPort }),
         createServer: ({ port, hostToken }) => createServerProcess({
@@ -89,12 +91,14 @@ function createHosting() {
             fetch: globalThis.fetch,
             ...serverPaths,
             dataDir: settingsStore.load().dataDir,
+            roomCodeLength: settingsStore.load().roomCodeLength,
             port,
             hostToken,
         }),
         createTunnel: ({ port }) => createTunnelProcess({ spawn, binaryPath: cloudflaredPath, port }),
         createRoomWatcher: ({ port, hostToken }) => createRoomWatcher({ fetch: globalThis.fetch, port, hostToken }),
         reportPublicUrl: (input) => reportPublicUrl({ fetch: globalThis.fetch, ...input }),
+        waitForPublicUrl,
         keepAwake,
     });
     session.on('log', ({ source, line }) => console.log(`[${source}] ${line}`));

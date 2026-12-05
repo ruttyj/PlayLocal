@@ -5,7 +5,7 @@ import { expect, test } from '../support/fixtures.js';
 import { autoplay } from '../support/autoplay.js';
 import { waitUntil } from '../support/Player.js';
 import { chooseGame, openRoom, readyAndStart, waitForMatchStart, waitForSameCommandCount } from '../support/lobby.js';
-import * as playCount from '../support/drivers/playcount.js';
+import * as playSkip from '../support/drivers/playskip.js';
 import * as playFlip from '../support/drivers/playflip.js';
 
 const PUBLIC_URL = 'https://quiet-river-1234.trycloudflare.com';
@@ -14,7 +14,7 @@ function reconnectBanner(player) {
     return player.page.getByRole('status').filter({ hasText: /Reconnecting|offline/ });
 }
 
-async function expectPlayCountTable(player) {
+async function expectPlaySkipTable(player) {
     await expect(player.page.getByRole('region', { name: 'Build piles' })).toBeVisible();
 }
 
@@ -34,26 +34,26 @@ test('results -> rematch; then back to the lobby, switch game and start', async 
     for (const player of table.players) {
         await player.waitForLobby();
     }
-    await chooseGame(table.host, 'playcount');
+    await chooseGame(table.host, 'playskip');
     await readyAndStart(table);
     for (const player of table.players) {
-        await expectPlayCountTable(player);
+        await expectPlaySkipTable(player);
     }
-    await autoplay(table.players, playCount, { maxMoves: 4 });
+    await autoplay(table.players, playSkip, { maxMoves: 4 });
 });
 
 test('a guest refreshing mid-match keeps their seat; going offline shows and clears the banner', async ({ openPhone, server }) => {
     const table = await openRoom(openPhone, server, { guestNames: ['Gus'] });
     const [guest] = table.guests;
-    await chooseGame(table.host, 'playcount');
+    await chooseGame(table.host, 'playskip');
     await readyAndStart(table);
-    await autoplay(table.players, playCount, { maxMoves: 5 });
+    await autoplay(table.players, playSkip, { maxMoves: 5 });
     const seatBefore = guest.match.seat;
 
     guest.match = null;
     await guest.page.reload();
     await guest.waitForMatch((match) => match.seat === seatBefore, 'their seat back after the refresh');
-    await expectPlayCountTable(guest);
+    await expectPlaySkipTable(guest);
     await expect(guest.page.getByLabel('Your name')).toBeHidden();
 
     await guest.context.setOffline(true);
@@ -61,14 +61,14 @@ test('a guest refreshing mid-match keeps their seat; going offline shows and cle
     await guest.context.setOffline(false);
     await expect(reconnectBanner(guest)).toBeHidden();
 
-    expect((await autoplay(table.players, playCount)).finished).toBe(true);
+    expect((await autoplay(table.players, playSkip)).finished).toBe(true);
 });
 
 test('the server restarting mid-match: everyone reconnects and the match carries on', async ({ openPhone, server }) => {
     const table = await openRoom(openPhone, server, { guestNames: ['Gus', 'Ida'] });
-    await chooseGame(table.host, 'playcount');
+    await chooseGame(table.host, 'playskip');
     await readyAndStart(table);
-    await autoplay(table.players, playCount, { maxMoves: 6 });
+    await autoplay(table.players, playSkip, { maxMoves: 6 });
     await waitForSameCommandCount(table.players);
     const commandCount = table.host.match.commandCount;
     const welcomes = table.players.map((player) => player.welcomes);
@@ -83,10 +83,10 @@ test('the server restarting mid-match: everyone reconnects and the match carries
         await waitUntil(() => player.welcomes > welcomes[index], { message: `${player.name} to reconnect`, timeout: 30_000 });
         await expect(reconnectBanner(player)).toBeHidden();
         await player.waitForMatch((match) => match.commandCount === commandCount, 'the match where it was');
-        await expectPlayCountTable(player);
+        await expectPlaySkipTable(player);
     }
 
-    expect((await autoplay(table.players, playCount)).finished).toBe(true);
+    expect((await autoplay(table.players, playSkip)).finished).toBe(true);
 });
 
 test('the host kicks a guest, who can come back by the invite link', async ({ openPhone, server }) => {
@@ -107,9 +107,9 @@ test('the host kicks a guest, who can come back by the invite link', async ({ op
     await gus.waitForLobby();
     await host.waitForRoom((room) => room.members.some((member) => member.displayName === 'Gus'), 'Gus to be back');
 
-    await chooseGame(host, 'playcount');
+    await chooseGame(host, 'playskip');
     await readyAndStart(table);
-    await expectPlayCountTable(gus);
+    await expectPlaySkipTable(gus);
 });
 
 test('invite links use the public URL once the launcher sets one', async ({ openPhone, server }) => {

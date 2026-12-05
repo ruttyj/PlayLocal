@@ -2,7 +2,8 @@
 //   build/server  apps/server/src plus its production node_modules, with better-sqlite3 rebuilt
 //                 for Electron and the @play/* workspace packages it needs copied into
 //                 node_modules/@play (real folders: no workspace links to follow)
-//   build/web     the built web client (apps/web/dist), or an empty folder until it's built
+//   build/web     the built web client (apps/web/dist), or an empty folder until it's built;
+//                 `npm run desktop` and `npm run dist` build it first (build:web)
 //
 // A copy, not links: a utility process given the repo's live apps/server resolves better-sqlite3
 // from the root node_modules, which must stay on the system Node ABI for the server tests. Only

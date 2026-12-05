@@ -3,6 +3,9 @@
 // reach it. The server, tunnel, room watcher and keep-awake come from injected factories, so
 // tests use fakes.
 //
+// The tunnel counts as up, and its URL is shown, only once the URL answers from the internet
+// (waitForPublicUrl, tunnelProbe.js), not as soon as cloudflared prints it.
+//
 // Status: idle -> starting-server -> starting-tunnel -> hosting <-> tunnel-restarting, and from
 // any of those, stopping -> idle (stop()) or stopping -> failed (a crash, a failed start, or the
 // tunnel giving up). Failed means everything is already torn down; retry() starts from scratch.
@@ -81,6 +84,10 @@ import {
  * @property {(input: { port: number, hostToken: string, publicUrl: string | null }) => Promise<void>}
  *   [reportPublicUrl]  tells the server the tunnel's URL when it comes up and null when it drops
  *   or hosting stops (hostApi.js), so invite links use it; without it the server is never told
+ * @property {(input: { url: string, signal: AbortSignal }) => Promise<boolean>} [waitForPublicUrl]
+ *   waits until a new tunnel URL answers from the internet (tunnelProbe.js): true once it does,
+ *   false when it gave up waiting; rejects with the signal's reason when aborted. Without it a
+ *   URL counts as up as soon as the tunnel reports it
  * @property {KeepAwake} keepAwake
  * @property {() => string} [createHostToken]  defaults to 24 random bytes in base64url
  * @property {RetryPolicy} [retryPolicy]  defaults to DEFAULT_RETRY_POLICY
@@ -121,6 +128,7 @@ import {
  * @property {RetryState} retryState
  * @property {string | null} lastUrl     the URL players last scanned
  * @property {(() => void) | null} cancelWait  ends a pending backoff early
+ * @property {AbortController | null} urlCheck  the wait for a new URL to answer, while it runs
  * @property {ManagedServer | null} server
  * @property {ManagedTunnel | null} tunnel
  * @property {ManagedRoomWatcher | null} roomWatcher
@@ -188,6 +196,7 @@ function createRun(hostToken) {
         retryState: initialRetryState(),
         lastUrl: null,
         cancelWait: null,
+        urlCheck: null,
         server: null,
         tunnel: null,
         roomWatcher: null,
@@ -481,6 +490,7 @@ export class HostingSession extends EventEmitter {
             let url;
             try {
                 url = await tunnel.start();
+                await this.#waitUntilUrlAnswers(run, url);
             } catch (error) {
                 if (run.aborted) {
                     return;
@@ -493,6 +503,31 @@ export class HostingSession extends EventEmitter {
                 this.#handleTunnelReady(run, url);
             }
             return;
+        }
+    }
+
+    /**
+     * Waits until `url` answers from the internet, so the link isn't shown before friends can
+     * use it. Gives up after the probe's timeout and shows the link anyway, with a log line.
+     * Rejects when the tunnel exits meanwhile (a failed start) or the run is aborted.
+     * @param {Run} run
+     * @param {string} url
+     */
+    async #waitUntilUrlAnswers(run, url) {
+        const waitForPublicUrl = this.#options.waitForPublicUrl;
+        if (!waitForPublicUrl) {
+            return;
+        }
+
+        const urlCheck = new AbortController();
+        run.urlCheck = urlCheck;
+        try {
+            const isAnswering = await waitForPublicUrl({ url, signal: urlCheck.signal });
+            if (!isAnswering) {
+                this.emit('log', { source: 'tunnel', line: `${url} is not answering yet; showing the link anyway` });
+            }
+        } finally {
+            run.urlCheck = null;
         }
     }
 
@@ -577,13 +612,20 @@ export class HostingSession extends EventEmitter {
     }
 
     /**
-     * A drop while hosting restarts the tunnel. Exits during a start are handled by the failed
-     * start() instead, and exits caused by stop() are expected.
+     * A drop while hosting restarts the tunnel. An exit while waiting for a new URL to answer
+     * fails that start, which is then retried like any failed start. Exits during start() are
+     * handled by the failed start() instead, and exits caused by stop() are expected.
      * @param {Run} run
      * @param {{ code: number | null, expected: boolean }} exit
      */
     #handleTunnelExit(run, { code, expected }) {
-        const isDrop = !expected && !run.aborted && this.#status === 'hosting';
+        const isUnexpected = !expected && !run.aborted;
+        if (isUnexpected && run.urlCheck !== null) {
+            run.urlCheck.abort(new Error(`cloudflared exited with code ${code}`));
+            return;
+        }
+
+        const isDrop = isUnexpected && this.#status === 'hosting';
         if (!isDrop) {
             return;
         }
@@ -659,6 +701,7 @@ export class HostingSession extends EventEmitter {
         if (run) {
             run.aborted = true;
             run.cancelWait?.();
+            run.urlCheck?.abort(new Error('Hosting stopped'));
         }
 
         this.#url = null;

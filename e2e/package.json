@@ -5,7 +5,8 @@
   "description": "End-to-end tests: the built web client against the real server, in mobile browsers",
   "type": "module",
   "scripts": {
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "screenshots": "playwright test -c screenshots.config.js"
   },
   "license": "ISC",
   "devDependencies": {

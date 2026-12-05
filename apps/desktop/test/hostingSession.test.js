@@ -1577,3 +1577,122 @@ test('without a signal target only the app events are watched', () => {
 
     assert.equal(app.listenerCount('before-quit'), 0);
 });
+
+// --- Waiting for the URL to answer ---------------------------------------------------------
+
+/** A waitForPublicUrl the test settles by hand; aborting rejects with the reason, as the real one. */
+function createUrlChecks() {
+    const checks = [];
+    const waitForPublicUrl = ({ url, signal }) => {
+        return new Promise((resolve, reject) => {
+            checks.push({ url, signal, resolve });
+            signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+        });
+    };
+    return { checks, waitForPublicUrl };
+}
+
+/**
+ * Starts hosting up to the tunnel reporting `url`, leaving the URL check pending. Returns the
+ * start in an object, since returning the promise itself would wait for it.
+ */
+async function startUntilUrlCheck(harness, url = URL_A) {
+    const started = harness.session.start();
+    await flush();
+    harness.servers.at(-1).succeed();
+    await flush();
+    harness.tunnels.at(-1).succeed(url);
+    await flush();
+    return { started };
+}
+
+test('the URL is shown and hosting begins only once the URL answers', async () => {
+    const urlChecks = createUrlChecks();
+    const harness = createHarness({ waitForPublicUrl: urlChecks.waitForPublicUrl });
+
+    const { started } = await startUntilUrlCheck(harness);
+
+    assert.equal(harness.session.getState().status, 'starting-tunnel');
+    assert.equal(harness.session.getState().url, null);
+    assert.equal(harness.keepAwake.active, false);
+    assert.deepEqual(urlChecks.checks.map((check) => check.url), [URL_A]);
+
+    urlChecks.checks[0].resolve(true);
+    const snapshot = await started;
+
+    assert.equal(snapshot.status, 'hosting');
+    assert.equal(snapshot.url, URL_A);
+});
+
+test('a URL that never answers is shown anyway after the check gives up, with a log line', async () => {
+    const urlChecks = createUrlChecks();
+    const harness = createHarness({ waitForPublicUrl: urlChecks.waitForPublicUrl });
+    const logs = [];
+    harness.session.on('log', (entry) => logs.push(entry));
+
+    const { started } = await startUntilUrlCheck(harness);
+    urlChecks.checks[0].resolve(false);
+    const snapshot = await started;
+
+    assert.equal(snapshot.status, 'hosting');
+    assert.equal(snapshot.url, URL_A);
+    assert.ok(logs.some((entry) => entry.source === 'tunnel' && entry.line.includes('not answering yet')));
+});
+
+test('a tunnel exit while waiting for the URL retries the tunnel instead of failing', async () => {
+    const urlChecks = createUrlChecks();
+    const harness = createHarness({ waitForPublicUrl: urlChecks.waitForPublicUrl });
+
+    const { started } = await startUntilUrlCheck(harness);
+    harness.tunnels[0].exitUnexpectedly(1);
+    await flush();
+
+    assert.equal(urlChecks.checks[0].signal.aborted, true);
+    assert.equal(harness.session.getState().status, 'starting-tunnel');
+    assert.equal(harness.session.getState().retry.attempt, 1);
+
+    harness.timers.fireAll();
+    await flush();
+    assert.equal(harness.tunnels[0].startCount, 2);
+    harness.tunnels[0].succeed(URL_B);
+    await flush();
+    urlChecks.checks[1].resolve(true);
+    const snapshot = await started;
+
+    assert.equal(snapshot.status, 'hosting');
+    assert.equal(snapshot.url, URL_B);
+});
+
+test('stop while waiting for the URL aborts the check and never reports hosting', async () => {
+    const urlChecks = createUrlChecks();
+    const harness = createHarness({ waitForPublicUrl: urlChecks.waitForPublicUrl });
+
+    const { started } = await startUntilUrlCheck(harness);
+    await harness.session.stop();
+    await started;
+
+    assert.equal(urlChecks.checks[0].signal.aborted, true);
+    assert.equal(harness.session.getState().status, 'idle');
+    assert.ok(!harness.statuses.includes('hosting'));
+});
+
+test('a restarted tunnel waits for its URL to answer before hosting again', async () => {
+    const urlChecks = createUrlChecks();
+    const harness = createHarness({ waitForPublicUrl: urlChecks.waitForPublicUrl });
+    const { started } = await startUntilUrlCheck(harness);
+    urlChecks.checks[0].resolve(true);
+    await started;
+
+    await dropTunnel(harness);
+    harness.tunnels[0].succeed(URL_B);
+    await flush();
+
+    assert.equal(harness.session.getState().status, 'tunnel-restarting');
+    assert.equal(harness.session.getState().url, null);
+
+    urlChecks.checks[1].resolve(true);
+    await flush();
+
+    assert.equal(harness.session.getState().status, 'hosting');
+    assert.equal(harness.session.getState().url, URL_B);
+});

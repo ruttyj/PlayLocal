@@ -32,6 +32,7 @@ const SERVER_CONFIG_KEYS = [
     'SNAPSHOT_EVERY',
     'PUBLIC_URL',
     'SHOW_EXAMPLE_GAMES',
+    'ROOM_CODE_LENGTH',
     'REALTIME_RATE_LIMIT',
     'REALTIME_RATE_WINDOW_SECONDS',
     'REALTIME_MAX_SOCKETS_PER_PLAYER',
@@ -182,13 +183,18 @@ function killByPid(child) {
  * loopback only: the host's own seat, the launcher and cloudflared all reach it there, and
  * other devices on the LAN can't reach it at all.
  * @param {{ baseEnv: Record<string, string | undefined>, port: number, dataDir: string,
- *   staticDir: string, hostToken: string }} input
+ *   staticDir: string, hostToken: string, roomCodeLength?: number }} input
+ *   roomCodeLength unset leaves the server's default
  * @returns {Record<string, string | undefined>}
  */
-export function buildServerEnv({ baseEnv, port, dataDir, staticDir, hostToken }) {
+export function buildServerEnv({ baseEnv, port, dataDir, staticDir, hostToken, roomCodeLength }) {
     const systemEnv = { ...baseEnv };
     for (const key of SERVER_CONFIG_KEYS) {
         delete systemEnv[key];
+    }
+
+    if (roomCodeLength !== undefined) {
+        systemEnv.ROOM_CODE_LENGTH = String(roomCodeLength);
     }
 
     return {
@@ -252,6 +258,7 @@ async function waitForHealth({ fetch, url, timeoutMs, intervalMs, exit }) {
  * @property {string} dataDir               where SQLite lives
  * @property {number} port
  * @property {string} hostToken             proves the launcher's user is the server host
+ * @property {number} [roomCodeLength]      characters in a new room's code; the server's default when unset
  * @property {Record<string, string | undefined>} [baseEnv]  defaults to process.env
  * @property {number} [healthTimeoutMs]
  * @property {number} [healthIntervalMs]
@@ -366,6 +373,7 @@ export class ServerProcess extends EventEmitter {
             dataDir: options.dataDir,
             staticDir: options.staticDir,
             hostToken: options.hostToken,
+            roomCodeLength: options.roomCodeLength,
         });
         const child = options.fork(options.entryPath, [], { env, cwd: options.serverRoot, stdio: 'pipe' });
         const current = { child, exit: trackExit(child) };

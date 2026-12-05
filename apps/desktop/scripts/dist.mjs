@@ -1,6 +1,6 @@
 // `npm run dist [-- <electron-builder args>]` (in apps/desktop, or `npm run desktop:dist` at the
 // root): packages the launcher for the OS it runs on.
-//   1. builds the launcher page (vite build)
+//   1. builds the web client (apps/web/dist) and the launcher page (vite build)
 //   2. fetches the pinned cloudflared for every target the installer ships
 //   3. stages the server, its @play packages and the web client (scripts/stage.mjs), with
 //      better-sqlite3 rebuilt for Electron on this machine's arch
@@ -50,6 +50,9 @@ function run(command, args) {
 async function main() {
     const builderArgs = process.argv.slice(2);
 
+    // The web client first: staging copies apps/web/dist, which would otherwise be whatever was
+    // built last (or missing), so the installer could ship a stale game page.
+    run('npm', ['run', 'build:web']);
     run('npm', ['run', 'build']);
     for (const target of cloudflaredTargetsFor(process.platform, process.arch)) {
         await fetchCloudflared(target);

@@ -3,14 +3,14 @@
 import { expect } from '@playwright/test';
 import { waitUntil } from './Player.js';
 
-export const GAME_NAMES = { playcount: 'PlayCount', playflip: 'PlayFlip', playdeal: 'PlayDeal' };
+export const GAME_NAMES = { playskip: 'PlaySkip', playflip: 'PlayFlip', playdeal: 'PlayDeal' };
 
 // Option taps that make each game short enough for a test, as [stepper button, taps]:
-//   PlayCount stock Auto -> 5 (the first "less" from Auto lands on the minimum)
+//   PlaySkip stock Auto -> 5 (the first "less" from Auto lands on the minimum)
 //   PlayFlip target 200 -> 50
 //   PlayDeal sets to win 3 -> 1
 export const QUICK_OPTIONS = {
-    playcount: [['Less Stock size', 1]],
+    playskip: [['Less Stock size', 1]],
     playflip: [['Less Target score', 3]],
     playdeal: [['Less Sets to win', 2]],
 };

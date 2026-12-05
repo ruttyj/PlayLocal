@@ -24,8 +24,12 @@ export const LIMITS = Object.freeze({
     // A display name, after trimming.
     DISPLAY_NAME_MIN: 1,
     DISPLAY_NAME_MAX: 24,
-    // Room codes are this many characters from ROOM_CODE_ALPHABET.
-    ROOM_CODE_LENGTH: 8,
+    // Room codes are characters from ROOM_CODE_ALPHABET. The server host picks the length of new
+    // codes (ROOM_CODE_LENGTH, default 4); any length in this range is accepted, so rooms made
+    // before the setting changed keep working with their old codes.
+    ROOM_CODE_MIN_LENGTH: 4,
+    ROOM_CODE_MAX_LENGTH: 8,
+    ROOM_CODE_DEFAULT_LENGTH: 4,
     // The most players one room holds (the game's maxPlayers is checked when starting).
     ROOM_MAX_MEMBERS: 8,
     // The largest WebSocket message the server reads, in bytes.
@@ -42,6 +46,9 @@ export const LIMITS = Object.freeze({
     MAX_REQUEST_ID_LENGTH: 64,
     // The largest number (either sign) a room's game options may hold; each must be whole.
     MAX_OPTION_NUMBER: 1_000_000,
+    // Open rooms one guest may host at once. Anyone who can reach the server may host a room, so
+    // this stops one visitor filling it with empty rooms; the server host has no cap.
+    MAX_ROOMS_HOSTED_PER_GUEST: 3,
 });
 
 // No 0/O or 1/I/L, so a code read aloud or off a phone is typed right.
@@ -142,6 +149,7 @@ export const ERROR_CODE = Object.freeze({
     NOT_HOST: 'not_host',
     ROOM_NOT_FOUND: 'room_not_found',
     ROOM_FULL: 'room_full',
+    TOO_MANY_ROOMS: 'too_many_rooms',
     WRONG_STATUS: 'wrong_status',
     PLAYER_NOT_FOUND: 'player_not_found',
     UNKNOWN_ACTION: 'unknown_action',

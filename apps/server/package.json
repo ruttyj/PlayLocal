@@ -16,7 +16,7 @@
   "dependencies": {
     "@play/core": "*",
     "@play/game-example": "*",
-    "@play/game-playcount": "*",
+    "@play/game-playskip": "*",
     "@play/game-playdeal": "*",
     "@play/game-playflip": "*",
     "@play/protocol": "*",

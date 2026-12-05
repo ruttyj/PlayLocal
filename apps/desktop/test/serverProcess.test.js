@@ -141,6 +141,7 @@ test('server config in the launcher env is dropped so only the launcher settings
             TRUST_PROXY: 'false',
             STALE_ROOM_HOURS: '1',
             SNAPSHOT_EVERY: '3',
+            ROOM_CODE_LENGTH: '8',
             NODE_ENV: 'development',
         },
         port: 7007,
@@ -160,6 +161,19 @@ test('server config in the launcher env is dropped so only the launcher settings
         HOST_TOKEN: 'host-token-0123456789',
         NODE_ENV: 'production',
     });
+});
+
+test('the room code length setting reaches the server', () => {
+    const env = buildServerEnv({
+        baseEnv: { PATH: '/bin', ROOM_CODE_LENGTH: '8' },
+        port: 7010,
+        dataDir: '/data',
+        staticDir: '/dist',
+        hostToken: 'host-token-0123456789',
+        roomCodeLength: 5,
+    });
+
+    assert.equal(env.ROOM_CODE_LENGTH, '5');
 });
 
 // --- Line log ---

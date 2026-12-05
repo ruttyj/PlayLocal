@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { errorMessage } from '../src/renderer/errorMessage.js';
-import { describeHosting, isServerUp, isSessionRunning } from '../src/renderer/hostingStatus.js';
+import { describeHosting, isServerUp, isSessionRunning, isStartingUp } from '../src/renderer/hostingStatus.js';
 import { describeRoom, describeTotals, formatRoomCode } from '../src/renderer/roomList.js';
 
 const ALL_STATUSES = ['idle', 'starting-server', 'starting-tunnel', 'hosting', 'tunnel-restarting', 'stopping', 'failed'];
@@ -34,6 +34,12 @@ test('the server is up once it answered, until the session stops', () => {
     const up = ALL_STATUSES.filter(isServerUp);
 
     assert.deepEqual(up, ['starting-tunnel', 'hosting', 'tunnel-restarting']);
+});
+
+test('hosting counts as starting up until the share link is open', () => {
+    const starting = ALL_STATUSES.filter(isStartingUp);
+
+    assert.deepEqual(starting, ['starting-server', 'starting-tunnel']);
 });
 
 // --- Rooms ---
