@@ -87,5 +87,5 @@ linux:
 publish:
   provider: github
   owner: ruttyj
-  repo: PlayDealRewrite
+  repo: PlayGames
   releaseType: draft
