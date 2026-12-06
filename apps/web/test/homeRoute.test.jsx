@@ -56,6 +56,18 @@ describe('HomeRoute hosting', () => {
         expect(createRoom).toHaveBeenCalledTimes(1);
     });
 
+    it('capitalises each word of the name as it is typed, and saves it that way', async () => {
+        renderHome();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Host a room' }));
+        const field = screen.getByLabelText('Your name');
+        fireEvent.change(field, { target: { value: 'mia de la cruz' } });
+        expect(field).toHaveValue('Mia De La Cruz');
+        fireEvent.click(screen.getByRole('button', { name: 'Create room' }));
+
+        await waitFor(() => expect(saveIdentity).toHaveBeenCalledWith({ displayName: 'Mia De La Cruz' }));
+    });
+
     it('creates the room straight away for a named guest', async () => {
         state.identity = { playerId: 'p1', displayName: 'Mia', isServerHost: false };
         renderHome();

@@ -176,6 +176,23 @@ test('the room code length setting reaches the server', () => {
     assert.equal(env.ROOM_CODE_LENGTH, '5');
 });
 
+test('the voice relay setting reaches the server, and a stray env one never does', () => {
+    const base = { port: 7010, dataDir: '/data', staticDir: '/dist', hostToken: 'host-token-0123456789' };
+    const env = buildServerEnv({
+        ...base,
+        baseEnv: { PATH: '/bin', VOICE_TURN_SECRET: 'stray' },
+        voiceRelay: { urls: 'turn:relay:3478', username: 'u', credential: 'p' },
+    });
+
+    assert.equal(env.VOICE_TURN_URLS, 'turn:relay:3478');
+    assert.equal(env.VOICE_TURN_USERNAME, 'u');
+    assert.equal(env.VOICE_TURN_CREDENTIAL, 'p');
+    assert.equal(env.VOICE_TURN_SECRET, undefined);
+
+    const withoutRelay = buildServerEnv({ ...base, baseEnv: { PATH: '/bin', VOICE_TURN_URLS: 'turn:stray' }, voiceRelay: null });
+    assert.equal(withoutRelay.VOICE_TURN_URLS, undefined);
+});
+
 // --- Line log ---
 
 test('the line splitter joins chunks split mid-line and handles CRLF', () => {

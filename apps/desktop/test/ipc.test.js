@@ -365,6 +365,15 @@ test('saveSettings saves the room code length', async () => {
     assert.deepEqual(settingsStore.saves, [{ roomCodeLength: 6 }]);
 });
 
+test('saveSettings saves the voice relay, or null to remove it', async () => {
+    const { settingsStore, invoke } = setup();
+
+    await invoke('saveSettings', { voiceRelay: { urls: 'turn:relay', username: 'u', credential: 'p' } });
+    await invoke('saveSettings', { voiceRelay: null });
+
+    assert.deepEqual(settingsStore.saves, [{ voiceRelay: { urls: 'turn:relay', username: 'u', credential: 'p' } }, { voiceRelay: null }]);
+});
+
 test('saveSettings rejects payloads that are not a settings object with a usable port', async () => {
     const { settingsStore, invoke } = setup();
     const refused = [
@@ -377,6 +386,8 @@ test('saveSettings rejects payloads that are not a settings object with a usable
         { roomCodeLength: 3 },
         { roomCodeLength: 9 },
         { roomCodeLength: '6' },
+        { voiceRelay: { urls: 'http://x', username: 'u', credential: 'p' } },
+        { voiceRelay: { urls: 'turn:x' } },
         { dataDir: '/elsewhere' },
         { somethingElse: 1 },
     ];

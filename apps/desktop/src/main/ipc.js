@@ -8,6 +8,7 @@
 // before the server is up) resolves `{ ok: false, error }` for the UI to show.
 import ipcChannels from '../shared/ipcChannels.cjs';
 import {
+    checkVoiceRelay,
     isValidPort,
     isValidRoomCodeLength,
     MAX_PORT,
@@ -19,7 +20,7 @@ import {
 const { INVOKE_CHANNELS, EVENT_CHANNELS } = ipcChannels;
 
 const MAX_URL_LENGTH = 2048;
-const SETTING_KEYS = new Set(['preferredPort', 'roomCodeLength']);
+const SETTING_KEYS = new Set(['preferredPort', 'roomCodeLength', 'voiceRelay']);
 
 /**
  * @typedef {object} IpcDependencies
@@ -55,9 +56,10 @@ function isPlainObject(value) {
 }
 
 /**
- * Accepts only `{ preferredPort }` with a port the launcher may use.
+ * Accepts only known settings with values the launcher may use: a port, a room code length and
+ * the voice relay (or null to remove it).
  * @param {unknown} changes
- * @returns {{ preferredPort?: number }}
+ * @returns {{ preferredPort?: number, roomCodeLength?: number, voiceRelay?: object | null }}
  */
 function checkSettingsChanges(changes) {
     if (!isPlainObject(changes)) {
@@ -69,7 +71,7 @@ function checkSettingsChanges(changes) {
         }
     }
 
-    /** @type {{ preferredPort?: number, roomCodeLength?: number }} */
+    /** @type {{ preferredPort?: number, roomCodeLength?: number, voiceRelay?: object | null }} */
     const checked = {};
     if ('preferredPort' in changes) {
         if (!isValidPort(changes.preferredPort)) {
@@ -82,6 +84,9 @@ function checkSettingsChanges(changes) {
             throw new TypeError(`roomCodeLength must be a whole number from ${MIN_ROOM_CODE_LENGTH} to ${MAX_ROOM_CODE_LENGTH}`);
         }
         checked.roomCodeLength = changes.roomCodeLength;
+    }
+    if ('voiceRelay' in changes) {
+        checked.voiceRelay = checkVoiceRelay(changes.voiceRelay);
     }
     return checked;
 }

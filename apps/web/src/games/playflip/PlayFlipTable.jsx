@@ -139,13 +139,15 @@ function TableHeader({ view, nameOf, finishing }) {
 
 // --- Lines --------------------------------------------------------------------------------
 
-// While you choose, the players you may pick glow and take a tap; the rest dim.
+// While you choose, the players you may pick glow and take a tap; the rest dim. Until you have
+// picked someone, the pickable lines pulse to show that picking is what the game waits on.
 function choiceTargetFor(playerId, { controls, picked, setPicked }) {
     if (!controls.choice) {
         return undefined;
     }
     const isTargetable = controls.choice.targets.some((candidate) => candidate.playerId === playerId);
-    return { isTargetable, isPicked: picked === playerId, isDimmed: !isTargetable, onPick: () => setPicked(playerId) };
+    const isPulsing = isTargetable && picked === null;
+    return { isTargetable, isPicked: picked === playerId, isPulsing, isDimmed: !isTargetable, onPick: () => setPicked(playerId) };
 }
 
 /**
@@ -213,7 +215,7 @@ function LiveTable({ match, players, sendCommand, onPlayedThrough }) {
     const moment = describeStep(current, describeContext);
     const draw = describeDraw(current, describeContext);
     // The big drawn card plays a bust or a Lucky Seven itself, so the full-screen moment only
-    // shows when it isn't up (reduced motion, or a moment that isn't a draw's).
+    // shows when it isn't up (reduced motion, someone else's draw, or a moment that isn't a draw's).
     let cinemaKind = moment?.cinema;
     if (draw && !reduced) {
         cinemaKind = undefined;

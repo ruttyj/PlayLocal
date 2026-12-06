@@ -1,7 +1,7 @@
 // One district on the table: its cards cascaded top to bottom so each band shows, with a
 // header of progress (2/3) and rent. The whole district glows when it is a target (charge rent
 // on it, build on it, take it); single cards glow when they are (steal, swap, move).
-import { cardWidths, useZoneAnchor } from '@play/ui-kit';
+import { cardWidths, dropTargetProps, useZoneAnchor } from '@play/ui-kit';
 import { cardKey, zoneKey } from '../model/targeting.js';
 import { describeCollection } from '../model/table.js';
 import { PdCard } from './PdCard.jsx';
@@ -78,6 +78,7 @@ export function CollectionStack({ collection, size, anchor = false }) {
             data-complete={info.isComplete ? '' : undefined}
             data-targetable={zoneState.targetable ? '' : undefined}
             data-chosen={zoneState.chosen ? '' : undefined}
+            {...dropTargetProps(zoneKey(zoneId))}
             style={{ '--set': info.color }}
             {...wrapperProps}
         >
@@ -96,6 +97,7 @@ export function CollectionStack({ collection, size, anchor = false }) {
                             chosen={state.chosen}
                             targetable={state.targetable}
                             className="pd-stack__card"
+                            {...dropTargetProps(cardKey(card.id))}
                             style={{ top: index * metrics.offset, visibility: hiddenIds.has(card.id) ? 'hidden' : 'visible' }}
                             onTap={(event) => handleCardTap(event, card)}
                         />

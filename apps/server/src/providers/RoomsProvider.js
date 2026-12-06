@@ -3,20 +3,23 @@ import { RoomActionRunner } from '../actions/RoomActionRunner.js';
 import { createRoomActions } from '../actions/roomActions.js';
 import { PresenceService } from '../services/PresenceService.js';
 import { RoomService } from '../services/RoomService.js';
+import { VoiceService } from '../services/VoiceService.js';
 import { BaseProvider } from './BaseProvider.js';
 
-// Rooms: the rules (RoomService), who is online (PresenceService), the room actions and the
-// runner every action goes through.
+// Rooms: the rules (RoomService), who is online (PresenceService), who is in voice chat
+// (VoiceService), the room actions and the runner every action goes through.
 
 export class RoomsProvider extends BaseProvider {
     register(app) {
         app.register('presenceService', () => new PresenceService());
+        app.register('voiceService', () => new VoiceService());
         app.register('roomService', () => {
             return new RoomService({
                 repositories: app.get('repositories'),
                 games: app.get('gameRegistry'),
                 matches: app.get('matchService'),
                 presence: app.get('presenceService'),
+                voice: app.get('voiceService'),
                 allowGuestRooms: app.get('config').allowGuestRooms,
                 roomCodeLength: app.get('config').roomCodeLength,
             });

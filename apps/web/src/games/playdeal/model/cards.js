@@ -7,10 +7,11 @@
 // rentAugment? }).
 
 // Tones for the cards that have no district of their own (A3: the band carries the colour).
+// Action cards are drawn on a dark body, so their tones are bright enough to read on ink.
 const MONEY_TONE = '#a8790f';
-const ACTION_TONE = '#3a3f5c';
-const NOPE_TONE = '#b3263a';
-const BUILDING_TONE = '#6b4f2a';
+const ACTION_TONE = '#5a64d8';
+const NOPE_TONE = '#d8344a';
+const BUILDING_TONE = '#b07a3a';
 const NO_DISTRICT_TONE = '#6d6a7c';
 
 // The super wild sits in this set until it joins a coloured collection.
@@ -197,9 +198,15 @@ export function cardDescription(view, card) {
 
 // --- Faces ---------------------------------------------------------------
 
-// A card's look for ui-kit's Card: { face, className, style }. Two-district cards (wilds and
-// rent cards) split their band with --set2, and any-district cards get a rainbow band; both are
-// drawn by playdeal.css on top of the A3 frame.
+// A card's look for ui-kit's Card: { face, className, style }. Each kind of card has its own
+// body, drawn by playdeal.css on top of the A3 frame, so the kinds tell apart at a glance and
+// even at the smallest size:
+//   pd-card--property  an ivory deed framed in its district colour
+//   pd-card--wild      the whole card in both district colours (--set and --set2); with
+//                      pd-card--rainbow, a rainbow (the super wild)
+//   pd-card--rent      a dark action card with a disc in its district colours (or a rainbow)
+//   pd-card--action    a dark card in a bright tone
+//   pd-card--money     a gold banknote
 
 function propertyLook(view, card) {
     const definition = definitionOf(view, card);
@@ -214,6 +221,7 @@ function propertyLook(view, card) {
             ladder: rentLadder(view, set),
             ariaLabel: `${definition.name}, ${name}, worth ${definition.value}`,
         },
+        className: 'pd-card--property',
     };
 }
 
@@ -221,7 +229,7 @@ function wildLook(view, card) {
     const definition = definitionOf(view, card);
     const set = currentSet(view, card);
     const other = otherSet(view, card);
-    const look = {
+    return {
         face: {
             tone: districtColor(view, set),
             band: 'Wild',
@@ -230,10 +238,9 @@ function wildLook(view, card) {
             ladder: rentLadder(view, set),
             ariaLabel: `Wild property, in ${districtName(view, set)}, can be ${districtName(view, other)}, worth ${definition.value}`,
         },
-        className: 'pd-card--split',
+        className: 'pd-card--wild',
         style: { '--set2': districtColor(view, other) },
     };
-    return look;
 }
 
 // A super wild keeps its 'ambiguous' set in the view even inside a coloured district, so the
@@ -253,7 +260,7 @@ function superWildLook(view, card, collectionSet) {
             label: 'Joins any set',
             ariaLabel: `Super wild property, ${title}, no bank value`,
         },
-        className: 'pd-card--rainbow',
+        className: 'pd-card--wild pd-card--rainbow',
     };
 }
 
@@ -278,9 +285,9 @@ function rentLook(view, card) {
     };
     if (sets.length > 2) {
         face.title = 'Any district';
-        return { face, className: 'pd-card--rainbow' };
+        return { face, className: 'pd-card--rent pd-card--rainbow' };
     }
-    return { face, className: 'pd-card--split', style: { '--set2': districtColor(view, sets[1]) } };
+    return { face, className: 'pd-card--rent', style: { '--set2': districtColor(view, sets[1]) } };
 }
 
 function actionLook(view, card) {

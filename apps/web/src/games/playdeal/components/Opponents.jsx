@@ -2,7 +2,7 @@
 // count, bank total and one pip block per district), and under it any opponent opened in full.
 // An opponent opens when tapped, or by itself when one of their cards or sets is a target
 // (C2: one-pick plays aim on the table).
-import { Avatar, useZoneAnchor } from '@play/ui-kit';
+import { Avatar, dropTargetProps, useZoneAnchor } from '@play/ui-kit';
 import { playerKey } from '../model/targeting.js';
 import { bankTotal, completeCount, describeCollection } from '../model/table.js';
 import { CollectionStack } from './CollectionStack.jsx';
@@ -72,6 +72,7 @@ function OpponentChip({ player, info, isTurn, isOpen, onToggle }) {
             data-open={isOpen ? '' : undefined}
             data-targetable={state.targetable ? '' : undefined}
             data-chosen={state.chosen ? '' : undefined}
+            {...dropTargetProps(playerKey(player.id))}
             aria-label={`${info.name}: ${player.handCount} cards in hand, bank ${total}, ${fullSetsText(completeCount(player))}`}
             aria-expanded={isOpen}
             onClick={() => input.tap(playerKey(player.id), onToggle)}

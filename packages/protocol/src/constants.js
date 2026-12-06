@@ -49,6 +49,9 @@ export const LIMITS = Object.freeze({
     // Open rooms one guest may host at once. Anyone who can reach the server may host a room, so
     // this stops one visitor filling it with empty rooms; the server host has no cap.
     MAX_ROOMS_HOSTED_PER_GUEST: 3,
+    // A voice signal's session description (SDP), in characters. ICE candidates travel inside
+    // it (no trickle ICE), so it holds every candidate the phone gathered.
+    MAX_VOICE_SDP_LENGTH: 12 * 1024,
 });
 
 // No 0/O or 1/I/L, so a code read aloud or off a phone is typed right.
@@ -95,6 +98,14 @@ export const ROOM_ACTION = Object.freeze({
     RETURN_TO_LOBBY: 'returnToLobby',
     // Sends one game command to the room's match: body { command }.
     COMMAND: 'command',
+    // Host only. body { enabled: true | false | null }: turns voice chat on or off for the room;
+    // null goes back to the game's own default (the web plugin's `voice` flag).
+    SET_VOICE: 'setVoice',
+    // Host only. body { playerId }: silences a player's voice for the whole room (a host mute),
+    // until the host unmutes them or they leave the room.
+    VOICE_MUTE: 'voiceMute',
+    // Host only. body { playerId }
+    VOICE_UNMUTE: 'voiceUnmute',
 });
 
 // --- Realtime messages --------------------------------------------------
@@ -110,6 +121,14 @@ export const CLIENT_MESSAGE = Object.freeze({
     ACTION: 'action',
     // { requestId, roomId, command }: a game command, answered by `result`.
     COMMAND: 'command',
+    // { requestId, roomId }: joins the room's voice chat from this socket, answered by `result`
+    // with { sessionId }. Joining again (another tab, a reconnect) replaces the old session.
+    VOICE_JOIN: 'voiceJoin',
+    // { roomId }: leaves the room's voice chat.
+    VOICE_LEAVE: 'voiceLeave',
+    // { roomId, to, signal }: a WebRTC signal for the voice session `to` in the same room.
+    // signal is { kind: 'offer' | 'answer', sdp }.
+    VOICE_SIGNAL: 'voiceSignal',
 });
 
 export const SERVER_MESSAGE = Object.freeze({
@@ -130,6 +149,9 @@ export const SERVER_MESSAGE = Object.freeze({
     RESULT: 'result',
     // { code, message, requestId? }: a message the server could not take.
     ERROR: 'error',
+    // { roomId, from, fromPlayerId, signal }: a voice signal from session `from`. The server
+    // stamps `from` and `fromPlayerId`, so a client can't pose as someone else.
+    VOICE_SIGNAL: 'voiceSignal',
 });
 
 // --- Error codes --------------------------------------------------------
@@ -159,5 +181,7 @@ export const ERROR_CODE = Object.freeze({
     NOT_READY: 'not_ready',
     NO_ACTIVE_MATCH: 'no_active_match',
     COMMAND_REFUSED: 'command_refused',
+    // Voice chat is off for this room.
+    VOICE_OFF: 'voice_off',
     INTERNAL: 'internal',
 });

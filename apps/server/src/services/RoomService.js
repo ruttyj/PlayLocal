@@ -15,19 +15,21 @@ export class RoomService {
     #games;
     #matches;
     #presence;
+    #voice;
     #allowGuestRooms;
     #roomCodeLength;
 
     /**
-     * `games` is the GameRegistry, `matches` the MatchService, `presence` the PresenceService.
-     * `allowGuestRooms` lets guests without the host token create rooms; `roomCodeLength` is how
-     * many characters a new room's code has.
+     * `games` is the GameRegistry, `matches` the MatchService, `presence` the PresenceService,
+     * `voice` the VoiceService. `allowGuestRooms` lets guests without the host token create
+     * rooms; `roomCodeLength` is how many characters a new room's code has.
      */
-    constructor({ repositories, games, matches, presence, allowGuestRooms, roomCodeLength = LIMITS.ROOM_CODE_DEFAULT_LENGTH }) {
+    constructor({ repositories, games, matches, presence, voice, allowGuestRooms, roomCodeLength = LIMITS.ROOM_CODE_DEFAULT_LENGTH }) {
         this.#repositories = repositories;
         this.#games = games;
         this.#matches = matches;
         this.#presence = presence;
+        this.#voice = voice;
         this.#allowGuestRooms = allowGuestRooms;
         this.#roomCodeLength = roomCodeLength;
     }
@@ -219,6 +221,40 @@ export class RoomService {
         return this.#matches.dispatch(work, member, command);
     }
 
+    // --- Voice chat -----------------------------------------------------
+
+    /**
+     * Turns voice chat on or off for the room, or back to the game's default (null). body:
+     * { enabled }. Turning it off ends everyone's voice session at once; the room published
+     * after the commit shows nobody in voice.
+     */
+    setVoice(work, { enabled }) {
+        work.updateRoom({ voiceEnabled: enabled });
+        if (enabled === false) {
+            this.#voice.endRoom(work.room.id);
+        }
+    }
+
+    /** Host-mutes or unmutes a member for the whole room. body: { playerId }; `isMuted` true mutes. */
+    setVoiceMute(work, { playerId }, isMuted) {
+        if (playerId === work.caller.playerId) {
+            throw new ActionError(400, ERROR_CODE.BAD_REQUEST, 'Use your own mic button to mute yourself');
+        }
+        const member = work.getMember(playerId);
+        if (member.voiceMuted !== isMuted) {
+            work.updateMember(playerId, { voiceMuted: isMuted });
+        }
+    }
+
+    /** Whether a member may join the room's voice now: only when the host hasn't turned it off. */
+    isVoiceAllowed(roomId) {
+        const room = this.#repositories.rooms.get({ id: roomId });
+        if (!room) {
+            return false;
+        }
+        return room.status !== ROOM_STATUS.CLOSED && room.voiceEnabled !== false;
+    }
+
     // --- Views ----------------------------------------------------------
 
     /** The room as its members see it (protocol RoomView), or null when there is no such room. */
@@ -237,6 +273,7 @@ export class RoomService {
                 role: member.role,
                 ready: member.ready,
                 online: this.#presence.isOnline(roomId, member.playerId),
+                voiceMuted: member.voiceMuted,
             });
         }
 
@@ -256,6 +293,10 @@ export class RoomService {
             version: room.version,
             members,
             match,
+            voice: {
+                enabled: room.voiceEnabled,
+                participants: this.#voice.participants(roomId),
+            },
         };
     }
 

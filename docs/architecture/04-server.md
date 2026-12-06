@@ -216,6 +216,8 @@ classDiagram
 | `rematch` | host | finished | `rematch` |
 | `returnToLobby` | host | playing, finished | `returnToLobby` |
 | `command` | member | playing | `sendCommand` (to `MatchService.dispatch`) |
+| `setVoice` | host | lobby, playing, finished | `setVoice` (`enabled: true \| false \| null`; `false` ends every voice session) |
+| `voiceMute` / `voiceUnmute` | host | lobby, playing, finished | `setVoiceMute` (not on the host themselves) |
 | *close* (sweep) | system | lobby, playing, finished | `close` |
 | *abandon* (boot) | system | playing | `abandonMatch('replay_failed')` |
 
@@ -393,6 +395,12 @@ classDiagram
     SocketHandlerRegistry o-- UnsubscribeHandler
     SocketHandlerRegistry o-- ActionHandler
     SocketHandlerRegistry o-- CommandHandler
+    SocketHandlerRegistry o-- VoiceJoinHandler
+    SocketHandlerRegistry o-- VoiceLeaveHandler
+    SocketHandlerRegistry o-- VoiceSignalHandler
+    VoiceJoinHandler --> VoiceService
+    VoiceSignalHandler --> VoiceService
+    RoomChannels --> VoiceService
     SubscribeHandler --> RoomChannels
     UnsubscribeHandler --> RoomChannels
     ActionHandler --> RoomActionRunner
@@ -451,6 +459,16 @@ sequenceDiagram
 Missed messages are **never replayed**: the snapshot is the state. A room keeps its seq while open even with nobody subscribed (dropping it would restart the numbers, and a returning client could match an old seq and miss its resync). `forgetRoom` drops it once the room is closed.
 
 **Fan-out.** `publishRoom` sends the same `RoomView` to every subscriber. `publishMatch` sends each **seated** subscriber their own `MatchUpdate`, built by `MatchService.viewFor(matchId, seat, events)`, so each seat gets its own view and its own redacted events.
+
+### Voice chat
+
+The server never carries audio. Phones talk peer to peer over WebRTC (a full mesh, at most 8 phones), and the server only does three things:
+
+- **Signaling.** `voiceSignal` forwards one offer or one answer between two sessions. ICE is not trickled: each side waits up to 3 seconds to gather candidates and sends them inside its SDP, so a connection costs two messages and stays far under the rate limit. Of each pair, the session with the smaller id makes the offer.
+- **Who is in voice.** `VoiceService` keeps, in memory like presence, one session per player per room, tied to the socket that joined. `voiceJoin` (members only, and only while voice is on for the room) replaces any older session of that player, so a second tab or a reconnect takes over. A socket closing or unsubscribing, the player leaving or being kicked, the host turning voice off, and the room closing all end sessions. The list is published in `RoomView.voice.participants`.
+- **Host mutes.** `voiceMute` sets `room_members.voice_muted`; it lasts until `voiceUnmute` or the player leaves. The server only records it: every phone drops that player's audio, and the muted phone sends silence.
+
+`voiceSignal` checks that the sender holds a session on this socket and that `to` is another live session in the same room. Voice is on for a room when the host turned it on (`rooms.voice_enabled`), or, while the host hasn't chosen, when the game's web plugin says `voice: true`; the game flag lives only in the web client, so while `voice_enabled` is null the server accepts `voiceJoin` in any game and the client decides whether to offer it.
 
 ## Identity and security
 
@@ -519,3 +537,7 @@ All settings are environment variables read once in `config/config.js`. A bad va
 | `SHOW_EXAMPLE_GAMES` | `false` | also host Climb |
 | `REALTIME_RATE_LIMIT` / `REALTIME_RATE_WINDOW_SECONDS` | `40` / `10` | per-socket message rate |
 | `REALTIME_MAX_SOCKETS_PER_PLAYER` / `..._PER_ADDRESS` | `5` / `40` | open-socket caps |
+| `VOICE_STUN_URLS` | `stun:stun.cloudflare.com:3478` | comma-separated STUN servers for voice chat; `none` for no STUN |
+| `VOICE_TURN_URLS` | unset | comma-separated `turn:`/`turns:` relay URLs, for phones that can't connect directly (some cellular networks) |
+| `VOICE_TURN_SECRET` | unset | shared secret for TURN REST credentials (coturn `use-auth-secret`): each player gets a 12-hour username and HMAC password |
+| `VOICE_TURN_USERNAME` / `VOICE_TURN_CREDENTIAL` | unset | fixed TURN credentials instead of a secret (what the launcher's relay setting sets) |

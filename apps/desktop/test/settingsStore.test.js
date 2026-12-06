@@ -24,7 +24,7 @@ function createTempStore(t) {
 test('without a settings file the defaults apply', (t) => {
     const { store, defaultDataDir, warnings } = createTempStore(t);
 
-    assert.deepEqual(store.load(), { preferredPort: 7100, dataDir: defaultDataDir, isDefaultDataDir: true, roomCodeLength: 4 });
+    assert.deepEqual(store.load(), { preferredPort: 7100, dataDir: defaultDataDir, isDefaultDataDir: true, roomCodeLength: 4, voiceRelay: null });
     assert.deepEqual(warnings, []);
 });
 
@@ -35,7 +35,7 @@ test('saved values are read back, and saving one keeps the other', (t) => {
     store.save({ preferredPort: 8123 });
     const saved = store.save({ dataDir: customDir });
 
-    assert.deepEqual(saved, { preferredPort: 8123, dataDir: customDir, isDefaultDataDir: false, roomCodeLength: 4 });
+    assert.deepEqual(saved, { preferredPort: 8123, dataDir: customDir, isDefaultDataDir: false, roomCodeLength: 4, voiceRelay: null });
     assert.deepEqual(store.load(), saved);
 });
 
@@ -62,6 +62,27 @@ test('bad values are refused and nothing is written', (t) => {
     assert.equal(fs.existsSync(filePath), false);
 });
 
+test('the voice relay is saved trimmed, read back and removed with null', (t) => {
+    const { store } = createTempStore(t);
+
+    const saved = store.save({ voiceRelay: { urls: ' turn:relay:3478, turns:relay:443 ', username: ' u ', credential: 'p' } });
+    assert.deepEqual(saved.voiceRelay, { urls: 'turn:relay:3478, turns:relay:443', username: 'u', credential: 'p' });
+    assert.deepEqual(store.load().voiceRelay, saved.voiceRelay);
+
+    assert.equal(store.save({ voiceRelay: null }).voiceRelay, null);
+});
+
+test('a bad voice relay is refused, and a broken one in the file means none', (t) => {
+    const { store, filePath } = createTempStore(t);
+
+    assert.throws(() => store.save({ voiceRelay: { urls: 'stun:x', username: 'u', credential: 'p' } }), TypeError);
+    assert.throws(() => store.save({ voiceRelay: { urls: 'turn:x', username: '', credential: 'p' } }), TypeError);
+    assert.throws(() => store.save({ voiceRelay: 'turn:x' }), TypeError);
+
+    fs.writeFileSync(filePath, JSON.stringify({ voiceRelay: { urls: 'turn:x' } }));
+    assert.equal(store.load().voiceRelay, null);
+});
+
 test('the room code length is saved and read back', (t) => {
     const { store } = createTempStore(t);
 
@@ -81,7 +102,7 @@ test('a hand-edited bad value falls back alone', (t) => {
     const { store, filePath, defaultDataDir } = createTempStore(t);
     fs.writeFileSync(filePath, JSON.stringify({ preferredPort: 9001, dataDir: 'not/absolute' }));
 
-    assert.deepEqual(store.load(), { preferredPort: 9001, dataDir: defaultDataDir, isDefaultDataDir: true, roomCodeLength: 4 });
+    assert.deepEqual(store.load(), { preferredPort: 9001, dataDir: defaultDataDir, isDefaultDataDir: true, roomCodeLength: 4, voiceRelay: null });
 });
 
 test('isValidPort takes whole numbers from 1024 to 65535', () => {

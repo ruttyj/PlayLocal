@@ -40,6 +40,18 @@ describe('public routes', () => {
     });
 });
 
+describe('voice', () => {
+    it('GET /api/voice/ice-servers needs a name, then lists the ICE servers', async () => {
+        const client = newClient();
+        assert.equal((await client.get('/api/voice/ice-servers')).status, 401);
+
+        await client.identify('Sam');
+        const response = await client.get('/api/voice/ice-servers');
+        assert.equal(response.status, 200);
+        assert.deepEqual(response.body, { iceServers: [{ urls: ['stun:stun.test:3478'] }] });
+    });
+});
+
 describe('identity', () => {
     it('is 401 before choosing a name', async () => {
         const response = await newClient().get('/api/identity');

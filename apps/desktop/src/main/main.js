@@ -82,8 +82,8 @@ function createHosting() {
         onWarning: (message) => console.warn(`[launcher] ${message}`),
     });
     const keepAwake = createKeepAwake({ powerSaveBlocker, powerMonitor });
-    // Settings are read per start, so a port, folder or room code length changed in the launcher
-    // applies to the next start.
+    // Settings are read per start, so a port, folder, room code length or voice relay changed in
+    // the launcher applies to the next start.
     const session = createHostingSession({
         pickPort: () => pickPort({ preferredPort: settingsStore.load().preferredPort }),
         createServer: ({ port, hostToken }) => createServerProcess({
@@ -92,6 +92,7 @@ function createHosting() {
             ...serverPaths,
             dataDir: settingsStore.load().dataDir,
             roomCodeLength: settingsStore.load().roomCodeLength,
+            voiceRelay: settingsStore.load().voiceRelay,
             port,
             hostToken,
         }),

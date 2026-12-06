@@ -69,6 +69,22 @@ export function createRoomActions(rooms) {
         allowedStatuses: [PLAYING],
         handle: (work, body) => rooms.sendCommand(work, body),
     });
+    // Voice chat may be switched and moderated in any open status: a match is when it matters most.
+    actions.add(ROOM_ACTION.SET_VOICE, {
+        access: 'host',
+        allowedStatuses: OPEN_STATUSES,
+        handle: (work, body) => rooms.setVoice(work, body),
+    });
+    actions.add(ROOM_ACTION.VOICE_MUTE, {
+        access: 'host',
+        allowedStatuses: OPEN_STATUSES,
+        handle: (work, body) => rooms.setVoiceMute(work, body, true),
+    });
+    actions.add(ROOM_ACTION.VOICE_UNMUTE, {
+        access: 'host',
+        allowedStatuses: OPEN_STATUSES,
+        handle: (work, body) => rooms.setVoiceMute(work, body, false),
+    });
 
     return actions;
 }

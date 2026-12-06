@@ -36,6 +36,7 @@ export function testConfig(overrides = {}) {
         showExampleGames: true,
         realtimeRateLimit: { limit: 40, windowMs: 10 * 1000 },
         realtimeConnectionLimits: { perPlayer: 5, perAddress: 40 },
+        voice: { stunUrls: ['stun:stun.test:3478'], turn: null },
         ...overrides,
     };
 }

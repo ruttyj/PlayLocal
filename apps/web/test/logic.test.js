@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { formatOptionValue, humanise, inviteUrl, lobbyAction, optionFields, roomTitle, stepValue } from '../src/lobby/lobbyLogic.js';
+import { formatOptionValue, humanise, inviteUrl, lobbyAction, optionFields, readyResetReason, roomTitle, stepValue } from '../src/lobby/lobbyLogic.js';
 import { rankPlayers, winnerHeadline } from '../src/match/ranking.js';
 import { pickableGames, playerRange } from '../src/games/registry.js';
 import { moveLabel, turnPlayerOf } from '../src/games/placeholder/PlaceholderTable.jsx';
 import { cleanRoomCode } from '../src/routes/HomeRoute.jsx';
+import { capitalizeWords } from '../src/identity/displayName.js';
 
 const member = (playerId, seat, extra = {}) => ({
     playerId,
@@ -17,6 +18,21 @@ const member = (playerId, seat, extra = {}) => ({
 
 const room = (members) => ({ id: 'r1', code: 'K7Q4ABCD', hostPlayerId: 'mia', members });
 const game = { id: 'playdeal', name: 'PlayDeal', minPlayers: 2, maxPlayers: 5 };
+
+describe('capitalizeWords', () => {
+    it('capitalises the first letter of each word and leaves the rest as typed', () => {
+        expect(capitalizeWords('mia')).toBe('Mia');
+        expect(capitalizeWords("mary-jane o'brien")).toBe("Mary-Jane O'brien");
+        expect(capitalizeWords('  jo  ann ')).toBe('  Jo  Ann ');
+        expect(capitalizeWords('McKay DJ iPhone')).toBe('McKay DJ IPhone');
+        expect(capitalizeWords('élodie')).toBe('Élodie');
+        expect(capitalizeWords('')).toBe('');
+    });
+
+    it('keeps the length, leaving a letter whose capital is longer alone', () => {
+        expect(capitalizeWords('ßa')).toBe('ßa');
+    });
+});
 
 describe('lobbyAction', () => {
     it('asks the host for more players below the minimum', () => {
@@ -45,7 +61,39 @@ describe('lobbyAction', () => {
         const members = [member('mia', 1), member('jo', 2)];
         expect(lobbyAction(room(members), 'jo', game)).toMatchObject({ label: 'Ready', action: 'ready', body: { ready: true } });
         members[1].ready = true;
-        expect(lobbyAction(room(members), 'jo', game)).toMatchObject({ label: 'Not ready', body: { ready: false } });
+        expect(lobbyAction(room(members), 'jo', game)).toMatchObject({ label: 'Not ready', body: { ready: false }, isReady: true });
+    });
+
+    it('marks only a ready player as ready', () => {
+        const members = [member('mia', 1), member('jo', 2)];
+        expect(lobbyAction(room(members), 'jo', game).isReady).toBe(false);
+        expect(lobbyAction(room(members), 'mia', game).isReady).toBeUndefined();
+    });
+});
+
+describe('readyResetReason', () => {
+    const lobbyRoom = (ready, changes = {}) => ({
+        ...room([member('mia', 1), member('jo', 2, { ready })]),
+        gameId: 'playdeal',
+        options: { startingHandSize: 5 },
+        ...changes,
+    });
+
+    it('says the game changed when the host switching games cleared my ready mark', () => {
+        expect(readyResetReason(lobbyRoom(true), lobbyRoom(false, { gameId: 'climb' }), 'jo')).toBe('game');
+    });
+
+    it('says the options changed when an option change cleared my ready mark', () => {
+        expect(readyResetReason(lobbyRoom(true), lobbyRoom(false, { options: { startingHandSize: 7 } }), 'jo')).toBe('options');
+    });
+
+    it('stays quiet when I took my own ready back, or was never ready', () => {
+        expect(readyResetReason(lobbyRoom(true), lobbyRoom(false), 'jo')).toBeNull();
+        expect(readyResetReason(lobbyRoom(false), lobbyRoom(false, { gameId: 'climb' }), 'jo')).toBeNull();
+    });
+
+    it('stays quiet on the first update', () => {
+        expect(readyResetReason(null, lobbyRoom(false), 'jo')).toBeNull();
     });
 });
 

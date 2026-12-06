@@ -83,8 +83,10 @@ function isSelected(selected, id) {
  *   size        card size ('md')
  *   zoneId?     flight anchor id (e.g. 'hand:2')
  *   hiddenIds?  a Set of ids not to draw (cards still flying in)
+ *   dragHandleProps?  (id) => props for a card's slot, or undefined when it can't be dragged
+ *               (useCardDrag's handleProps), so a card can also be dragged onto a glowing place
  */
-export function Hand({ cards, selected = null, onSelect, size = 'md', zoneId, hiddenIds, label = 'Your hand' }) {
+export function Hand({ cards, selected = null, onSelect, size = 'md', zoneId, hiddenIds, dragHandleProps, label = 'Your hand' }) {
     const [measureRef, containerWidth] = useElementWidth(360);
     const anchorRef = useZoneAnchor(zoneId);
     const { transition } = useMotionPreset();
@@ -103,6 +105,7 @@ export function Hand({ cards, selected = null, onSelect, size = 'md', zoneId, hi
             role="group"
             aria-label={label}
             data-zone-id={zoneId}
+            data-scrolls={scrolls ? '' : undefined}
             style={{ overflowX: scrolls ? 'auto' : 'visible', justifyContent: scrolls ? 'flex-start' : 'center' }}
         >
             {cards.map((card, index) => {
@@ -117,6 +120,7 @@ export function Hand({ cards, selected = null, onSelect, size = 'md', zoneId, hi
                         initial={false}
                         animate={{ rotate: slot.rotate, y: slot.y - (cardIsSelected ? SELECTED_LIFT_PX : 0) }}
                         transition={transition}
+                        {...dragHandleProps?.(card.id)}
                     >
                         <Card
                             face={card.face}

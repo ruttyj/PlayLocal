@@ -12,6 +12,7 @@ const SPEC = {
         { field: 'role', column: 'role' },
         { field: 'ready', column: 'ready', type: 'boolean' },
         { field: 'joinedAt', column: 'joined_at' },
+        { field: 'voiceMuted', column: 'voice_muted', type: 'boolean' },
     ],
 };
 

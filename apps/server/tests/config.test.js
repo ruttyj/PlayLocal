@@ -104,4 +104,23 @@ describe('loadConfig', () => {
         assert.throws(() => loadConfig({ ...base, REALTIME_MAX_SOCKETS_PER_PLAYER: '0' }), /Invalid REALTIME_MAX_SOCKETS_PER_PLAYER/);
         assert.throws(() => loadConfig({ ...base, REALTIME_MAX_SOCKETS_PER_ADDRESS: 'lots' }), /Invalid REALTIME_MAX_SOCKETS_PER_ADDRESS/);
     });
+
+    it('reads voice chat\'s STUN servers and optional TURN relay', () => {
+        dataDir = makeDataDir();
+        const base = { DATA_DIR: dataDir, SESSION_SECRET: 's' };
+
+        assert.deepEqual(loadConfig(base).voice, { stunUrls: ['stun:stun.cloudflare.com:3478'], turn: null });
+        assert.deepEqual(loadConfig({ ...base, VOICE_STUN_URLS: 'none' }).voice.stunUrls, []);
+        assert.deepEqual(loadConfig({ ...base, VOICE_STUN_URLS: 'stun:a:3478, stuns:b' }).voice.stunUrls, ['stun:a:3478', 'stuns:b']);
+
+        const withSecret = loadConfig({ ...base, VOICE_TURN_URLS: 'turn:relay:3478,turns:relay:443', VOICE_TURN_SECRET: 'k' });
+        assert.deepEqual(withSecret.voice.turn, { urls: ['turn:relay:3478', 'turns:relay:443'], secret: 'k' });
+        const withLogin = loadConfig({ ...base, VOICE_TURN_URLS: 'turn:relay', VOICE_TURN_USERNAME: 'u', VOICE_TURN_CREDENTIAL: 'p' });
+        assert.deepEqual(withLogin.voice.turn, { urls: ['turn:relay'], username: 'u', credential: 'p' });
+
+        assert.throws(() => loadConfig({ ...base, VOICE_STUN_URLS: 'http://x' }), /Invalid VOICE_STUN_URLS/);
+        assert.throws(() => loadConfig({ ...base, VOICE_TURN_URLS: 'stun:x', VOICE_TURN_SECRET: 'k' }), /Invalid VOICE_TURN_URLS/);
+        assert.throws(() => loadConfig({ ...base, VOICE_TURN_URLS: 'turn:relay', VOICE_TURN_USERNAME: 'u' }), /needs VOICE_TURN_SECRET/);
+        assert.throws(() => loadConfig({ ...base, VOICE_TURN_SECRET: 'k' }), /need VOICE_TURN_URLS/);
+    });
 });

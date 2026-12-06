@@ -149,6 +149,11 @@ export function toggleSource(selection, key) {
     if (selection.sourceKey === key) {
         return NO_SELECTION;
     }
+    return selectSource(key);
+}
+
+/** A fresh selection of the source `key`, with no places tapped yet (a drag's pick-up). */
+export function selectSource(key) {
     return { sourceKey: key, path: [] };
 }
 

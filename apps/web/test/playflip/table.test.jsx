@@ -52,6 +52,24 @@ describe('PlayFlip table', () => {
         expect(sendCommand).toHaveBeenCalledWith({ type: 'chooseTarget', requestId: 7, targetPlayerId: 3 });
     });
 
+    it('pulses the lines you can pick until you pick one', () => {
+        const view = makeView({
+            phase: 'choosing',
+            lines: { 1: [[44, 'LOCK_IN']] },
+            choice: { kind: 'lockIn', chooserId: 1, cardId: 44, requestId: 7, options: [1, 3] },
+        });
+        render(<Table match={makeMatch({ view, legalMoves: chooseMoves(1, 44, [1, 3]) })} players={PLAYERS} sendCommand={vi.fn()} readOnly={false} />);
+
+        const raf = screen.getByRole('button', { name: /^Raf:.*Pick$/ });
+        const pulsing = document.querySelectorAll('.pf-line[data-pulsing]');
+        expect(pulsing).toHaveLength(2);
+        expect(raf).toHaveAttribute('data-pulsing');
+
+        fireEvent.click(raf);
+        expect(document.querySelectorAll('.pf-line[data-pulsing]')).toHaveLength(0);
+        expect(raf).toHaveAttribute('data-picked');
+    });
+
     it('does not offer a player the moves leave out', () => {
         const view = makeView({ phase: 'choosing', lines: { 1: [[44, 'LOCK_IN']] }, choice: { kind: 'lockIn', chooserId: 1, cardId: 44 } });
         render(<Table match={makeMatch({ view, legalMoves: chooseMoves(1, 44, [1, 3]) })} players={PLAYERS} sendCommand={vi.fn()} readOnly={false} />);
@@ -172,16 +190,21 @@ describe('describeDraw', () => {
         luckySevenBonus: 15,
     };
 
-    it('shows the card a player drew, naming them', () => {
+    it('shows the card you drew', () => {
         const [mine] = planSteps([moved(5, 'deck', 'line:1')]);
-        const [theirs] = planSteps([moved(5, 'deck', 'line:3')]);
         expect(describeDraw(mine, context)).toEqual({ cardId: 5, cardKey: 'NUMBER_9', outcome: null, caption: 'You drew' });
-        expect(describeDraw(theirs, context).caption).toBe('Raf drew');
+    });
+
+    it("leaves other players' draws to their flight", () => {
+        const [theirs] = planSteps([moved(5, 'deck', 'line:3')]);
+        const [theirBust] = planSteps([moved(5, 'deck', 'line:2'), { type: 'playerBusted', playerId: 2, cardId: 5 }]);
+        expect(describeDraw(theirs, context)).toBeNull();
+        expect(describeDraw(theirBust, context)).toBeNull();
     });
 
     it('plays a bust on the card that caused it', () => {
-        const [step] = planSteps([moved(5, 'deck', 'line:2'), { type: 'playerBusted', playerId: 2, cardId: 5 }]);
-        expect(describeDraw(step, context)).toMatchObject({ outcome: 'bust', caption: 'Jo busted!' });
+        const [step] = planSteps([moved(5, 'deck', 'line:1'), { type: 'playerBusted', playerId: 1, cardId: 5 }]);
+        expect(describeDraw(step, context)).toMatchObject({ outcome: 'bust', caption: 'You busted!' });
     });
 
     it('plays a Lucky Seven with its bonus', () => {

@@ -2,7 +2,7 @@
 // 1→12 tick bar and a "next N" hint; once a card is selected, the piles it fits glow and take the
 // tap (G1). A pile that reaches 12 bursts before its cards fly back to the deck (F1 cinematic).
 import { motion } from 'framer-motion';
-import { Card, useMotionPreset, useZoneAnchor } from '@play/ui-kit';
+import { Card, dropTargetProps, useMotionPreset, useZoneAnchor } from '@play/ui-kit';
 import { TOP_NUMBER, buildPileFace, numberFace } from './faces.js';
 import { buildHint, landedCards } from './tableModel.js';
 
@@ -93,6 +93,7 @@ function BuildPile({ pile, definitions, inFlight, target, selectedIsWild, burstK
                 type="button"
                 className="pc-build__slot"
                 data-targetable=""
+                {...dropTargetProps(pile.zoneId)}
                 aria-label={`Play on build pile ${pile.pileNumber} (${hint})`}
                 onClick={() => onTapTarget(pile.zoneId)}
             >

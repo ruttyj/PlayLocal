@@ -1,7 +1,8 @@
 // Your side of the table: your stock (top card face up, count loud) and your four discard piles,
 // each with its top few cards cascaded so you can plan. The stock top and each discard top are
-// selectable when legalMoves offer them; a selected hand card makes the discard piles glow.
-import { Card, useZoneAnchor } from '@play/ui-kit';
+// selectable (or draggable) when legalMoves offer them; a selected hand card makes the discard
+// piles glow.
+import { Card, dropTargetProps, useZoneAnchor } from '@play/ui-kit';
 import { faceOf } from './faces.js';
 import { isLowStock, landedCards } from './tableModel.js';
 
@@ -14,7 +15,7 @@ function playableClass(cardId, targeting) {
     return isHinted ? 'pc-playable' : '';
 }
 
-function OwnStock({ stock, definitions, targeting }) {
+function OwnStock({ stock, definitions, targeting, dragHandleProps }) {
     const anchorRef = useZoneAnchor(stock.zoneId);
     const top = stock.top;
 
@@ -32,6 +33,7 @@ function OwnStock({ stock, definitions, targeting }) {
                 className={playableClass(top.id, targeting)}
                 selected={targeting.selectedCardId === top.id}
                 onTap={isSource ? () => targeting.tapCard(top.id) : undefined}
+                {...dragHandleProps(top.id)}
             />
         );
     }
@@ -54,7 +56,7 @@ function OwnStock({ stock, definitions, targeting }) {
     );
 }
 
-function CascadeCard({ card, index, isTop, definitions, targeting, isInteractive }) {
+function CascadeCard({ card, index, isTop, definitions, targeting, isInteractive, dragHandleProps }) {
     const canSelect = isTop && isInteractive && targeting.isSource(card.id);
     return (
         <Card
@@ -65,11 +67,12 @@ function CascadeCard({ card, index, isTop, definitions, targeting, isInteractive
             style={{ top: `calc(${index} * var(--pc-cascade))`, zIndex: index, '--w': 'var(--pc-discard-w)' }}
             selected={isTop && targeting.selectedCardId === card.id}
             onTap={canSelect ? () => targeting.tapCard(card.id) : undefined}
+            {...(canSelect ? dragHandleProps(card.id) : undefined)}
         />
     );
 }
 
-function OwnDiscardPile({ pile, definitions, inFlight, targeting }) {
+function OwnDiscardPile({ pile, definitions, inFlight, targeting, dragHandleProps }) {
     const anchorRef = useZoneAnchor(pile.zoneId);
     const cards = landedCards(pile.cards, inFlight);
     const shown = cards.slice(-MAX_CASCADE);
@@ -89,6 +92,7 @@ function OwnDiscardPile({ pile, definitions, inFlight, targeting }) {
                     definitions={definitions}
                     targeting={targeting}
                     isInteractive={!isTarget}
+                    dragHandleProps={dragHandleProps}
                 />
             ))}
             {notShown > 0 && <span className="pc-discard__more">+{notShown}</span>}
@@ -103,6 +107,7 @@ function OwnDiscardPile({ pile, definitions, inFlight, targeting }) {
                 className="pc-discard"
                 data-targetable=""
                 data-zone-id={pile.zoneId}
+                {...dropTargetProps(pile.zoneId)}
                 style={{ height }}
                 aria-label={`Discard onto pile ${pile.pileNumber} and end your turn`}
                 onClick={() => targeting.tapZone(pile.zoneId)}
@@ -118,16 +123,19 @@ function OwnDiscardPile({ pile, definitions, inFlight, targeting }) {
     );
 }
 
-/** props: board (tableModel.readOwnBoard), definitions, inFlight, targeting (useTargeting) */
-export function OwnBoard({ board, definitions, inFlight, targeting }) {
+/**
+ * props: board (tableModel.readOwnBoard), definitions, inFlight, targeting (useTargeting),
+ * dragHandleProps(cardId) (props that let a selectable card be dragged, or undefined)
+ */
+export function OwnBoard({ board, definitions, inFlight, targeting, dragHandleProps }) {
     return (
         <section className="pc-board" aria-label="Your stock and discard piles">
-            <OwnStock stock={board.stock} definitions={definitions} targeting={targeting} />
+            <OwnStock stock={board.stock} definitions={definitions} targeting={targeting} dragHandleProps={dragHandleProps} />
             <div className="pc-board__discards">
                 <span className="pc-label">Your discards</span>
                 <div className="pc-board__piles">
                     {board.discards.map((pile) => (
-                        <OwnDiscardPile key={pile.zoneId} pile={pile} definitions={definitions} inFlight={inFlight} targeting={targeting} />
+                        <OwnDiscardPile key={pile.zoneId} pile={pile} definitions={definitions} inFlight={inFlight} targeting={targeting} dragHandleProps={dragHandleProps} />
                     ))}
                 </div>
             </div>

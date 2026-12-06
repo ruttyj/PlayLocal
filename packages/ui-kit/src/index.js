@@ -37,6 +37,9 @@ export { AnimatedNumber } from './components/AnimatedNumber.jsx';
 export { MomentBanner, FullScreenMoment } from './components/Moments.jsx';
 export { useMediaQuery } from './hooks/useMediaQuery.js';
 
+// Interaction
+export { DragGhost, dropTargetAt, dropTargetProps, useCardDrag } from './interaction/cardDrag.jsx';
+
 // Motion
 export { MOTION_PRESETS, transitions, variants, useIsMotionReduced, useMotionPreset } from './motion/presets.js';
 export { planFlights, ownerOf, cardAnchorId } from './motion/planFlights.js';

@@ -15,6 +15,7 @@
 //                  view.players record until their last step)
 //   patch          { playerId: { status, roundScore? } } the beat's statuses, shown on the beat
 //   moment         the headline event of the beat, or null
+//   drawerId       the player whose line a draw or deal step's card goes to, else null
 //   tripleDraw     { playerId, index, of } when the draw is part of a Triple Draw, else null
 //   summary        the round summary (roundEnd steps), from model.roundSummaryFrom
 //   pause          the summary again when playback should wait on it (not after the last round:
@@ -27,9 +28,11 @@ import { isSweepMove } from './model.js';
 
 // How long each kind of beat holds before the next one plays (ms).
 const HOLD_MS = {
-    // Long enough to see the drawn card big in the middle (PlayFlipDrawReveal).
+    // Your own draw: long enough to see the drawn card big in the middle (PlayFlipDrawReveal).
     draw: 1100,
     tripleDraw: 1300,
+    // Someone else's draw only flies into their line (a flight, then its landing).
+    othersDraw: 650,
     deal: 300,
     event: 420,
     roundStart: 120,
@@ -99,7 +102,7 @@ function sweepIndexes(events) {
 }
 
 function newStep(kind) {
-    return { kind, events: [], flightEvents: [], arrivingCardIds: [], holds: [], moment: null, tripleDraw: null, summary: null, finishedRound: null };
+    return { kind, events: [], flightEvents: [], arrivingCardIds: [], holds: [], drawerId: null, moment: null, tripleDraw: null, summary: null, finishedRound: null };
 }
 
 function addPlayer(step, playerId) {
@@ -185,6 +188,7 @@ function addDraw(plan, event) {
     step.events.push(event);
     step.flightEvents.push(event);
     step.arrivingCardIds.push(event.cardId);
+    step.drawerId = drawnPlayerId;
     addPlayer(step, drawnPlayerId);
     tagTripleDraw(plan, step, drawnPlayerId);
 }
@@ -297,12 +301,26 @@ function endsTheMatch(step) {
     return step.events.some((event) => event.type === 'matchOver');
 }
 
-/** How long a step holds before the next one plays, in ms. */
-export function holdFor(step, { reduced = false } = {}) {
+// Only the drawer sees their card big in the middle (moments.describeDraw), so only they wait on it.
+function isOthersDraw(step, viewerId) {
+    return step.kind === 'draw'
+        && viewerId !== undefined
+        && step.drawerId !== viewerId;
+}
+
+/**
+ * How long a step holds before the next one plays, in ms. viewerId (optional): whose table this
+ * is; without it every draw holds as if it were the viewer's own.
+ */
+export function holdFor(step, { reduced = false, viewerId } = {}) {
     let hold = HOLD_MS[step.kind] ?? HOLD_MS.event;
     if (endsTheMatch(step)) {
         hold = HOLD_MS.finalRoundEnd;
     }
+    if (isOthersDraw(step, viewerId)) {
+        hold = HOLD_MS.othersDraw;
+    }
+    // A Triple Draw's cards hold longer whoever draws them: each one updates its banner's count.
     if (step.tripleDraw) {
         hold = HOLD_MS.tripleDraw;
     }

@@ -8,6 +8,7 @@ import { Avatar, GameTheme, TurnTimerRing, playCuesFor, useMotionPreset } from '
 import { TopBar } from '@/components/TopBar.jsx';
 import { useGamePlugin } from '@/games/useGamePlugin.jsx';
 import { useRoomActions } from '@/realtime/useRoomActions.js';
+import { VoiceButton } from '@/voice/VoiceButton.jsx';
 import { GameTable } from './MatchScreen.jsx';
 import { matchPlayers } from './matchPlayers.js';
 import { rankPlayers, winnerHeadline } from './ranking.js';
@@ -87,7 +88,9 @@ export function Results({ room, match, me, onLeave }) {
         return (
             <GameTheme gameId={room.gameId} className="min-h-full">
                 <main className="screen">
-                    <TopBar title="Final table" subtitle={plugin?.name} onBack={() => setIsShowingTable(false)} backLabel="Back to results" />
+                    <TopBar title="Final table" subtitle={plugin?.name} onBack={() => setIsShowingTable(false)} backLabel="Back to results">
+                        <VoiceButton room={room} me={me} />
+                    </TopBar>
                     <GameTable plugin={plugin} match={match} room={room} players={matchPlayers(room, me)} me={me} sendCommand={async () => {}} readOnly />
                 </main>
             </GameTheme>
@@ -97,6 +100,10 @@ export function Results({ room, match, me, onLeave }) {
     return (
         <GameTheme gameId={room.gameId} className="relative min-h-full overflow-hidden">
             {amWinner && !reduced && <Confetti />}
+            {/* The results have no top bar; voice chat keeps its button in the same corner. */}
+            <div className="absolute right-4 top-4 z-10">
+                <VoiceButton room={room} me={me} />
+            </div>
             <main className="screen">
                 <motion.section className="mt-6 flex flex-col items-center text-center" variants={variant('pop')} initial="hidden" animate="shown" transition={transition}>
                     <div className="text-[34px] leading-none text-acc" aria-hidden="true">

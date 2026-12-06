@@ -8,6 +8,7 @@ Two kinds of state live outside the database:
 |---|---|
 | Live `GameRuntime`s (`MatchService`'s `live` map) | a cache: rebuilt from the database by replay whenever it is missing |
 | Presence (`PresenceService`) | "online" is a fact about open sockets, which a restart closes anyway |
+| Voice sessions (`VoiceService`) | a voice session is a peer connection between open sockets, which a restart closes anyway |
 | Room sequence numbers (`RoomChannels`) | tied to the boot's epoch; a new epoch makes every client resync |
 
 ## Entity-relationship diagram
@@ -37,6 +38,7 @@ erDiagram
         TEXT options_json
         TEXT status "lobby | playing | finished | closed"
         INTEGER version "+1 per room action that changed something"
+        INTEGER voice_enabled "null follows the game, else the host's 0 or 1"
         TEXT created_at
         TEXT updated_at
     }
@@ -46,6 +48,7 @@ erDiagram
         INTEGER seat "unique per room, the player id inside a match"
         TEXT role "host | player"
         INTEGER ready
+        INTEGER voice_muted "host muted them in voice chat"
         TEXT joined_at
     }
     matches {

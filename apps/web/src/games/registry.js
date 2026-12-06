@@ -10,6 +10,10 @@
 //   RulesSheet({ open, onOpenChange })                           the rules, as a ui-kit Sheet
 //   Thumbnail()                                                  the game's picture, drawn from cards
 //
+// `voice: true` turns voice chat on by default while the room has this game picked (the host
+// can still switch it either way in the lobby). It needs nothing from the game itself: the shell
+// owns voice chat, and a table may show who's talking with useVoice() (src/voice).
+//
 // Games the server hosts but that aren't listed here (the core's example game, climb) are left
 // out of the picker.
 
@@ -20,6 +24,8 @@ export const GAME_PLUGINS = {
         length: 'about 15 min',
         pitch: 'Hit or stay; a repeat number busts you.',
         summary: 'Flip cards to score, stop before a repeat number busts you, and race to the target.',
+        // Every flip is a moment worth hearing the table react to.
+        voice: true,
         options: {
             targetScore: { label: 'Target score', min: 50, max: 500, step: 50 },
             luckySevenBonus: { label: 'Seven-card bonus', min: 0, max: 50, step: 5 },

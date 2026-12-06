@@ -81,6 +81,8 @@ export function createRoomStore({ createClient = (handlers) => new RealtimeClien
     let client = null;
     // Rooms to (re)subscribe whenever the socket opens.
     const subscriptions = new Set();
+    // Called with each voice signal: they're for the voice chat, not the room's state.
+    const voiceSignalListeners = new Set();
 
     const store = createStore((set, get) => {
         // epoch and lastSeq go together or not at all: a first subscribe has no position.
@@ -108,6 +110,12 @@ export function createRoomStore({ createClient = (handlers) => new RealtimeClien
                     }
                 },
                 onMessage: (message) => {
+                    if (message.type === SERVER_MESSAGE.VOICE_SIGNAL) {
+                        for (const listener of voiceSignalListeners) {
+                            listener(message);
+                        }
+                        return;
+                    }
                     const changes = reduceMessage(get(), message);
                     if (changes) {
                         set(changes);
@@ -150,6 +158,26 @@ export function createRoomStore({ createClient = (handlers) => new RealtimeClien
             sendCommand(roomId, command) {
                 ensureClient();
                 return client.request({ type: CLIENT_MESSAGE.COMMAND, roomId, command });
+            },
+
+            // --- Voice chat (see src/voice) ---
+
+            /** Sends a voice message that the server answers with `result` (voiceJoin). */
+            requestVoice(message) {
+                ensureClient();
+                return client.request(message);
+            },
+
+            /** Sends a voice message that gets no answer (voiceLeave, voiceSignal); returns whether it went. */
+            sendVoice(message) {
+                ensureClient();
+                return client.send(message);
+            },
+
+            /** Calls `listener(message)` with every voice signal; returns a function that stops it. */
+            addVoiceSignalListener(listener) {
+                voiceSignalListeners.add(listener);
+                return () => voiceSignalListeners.delete(listener);
             },
 
             /** Forgets a room (after leaving it). */

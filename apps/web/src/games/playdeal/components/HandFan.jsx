@@ -3,11 +3,14 @@
 // only takes a face per card (a promotion candidate: let Hand pass a look per card).
 import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { cardWidths, fanLayout, useMotionPreset, useZoneAnchor } from '@play/ui-kit';
+import { cardWidths, dropTargetProps, fanLayout, useMotionPreset, useZoneAnchor } from '@play/ui-kit';
+import { cardKey } from '../model/targeting.js';
 import { PdCard } from './PdCard.jsx';
 
 const SELECTED_LIFT_PX = 22;
 const TILT_ALLOWANCE_PX = 24;
+
+const noDrag = () => undefined;
 
 function useElementWidth(fallback) {
     const ref = useRef(null);
@@ -36,8 +39,10 @@ function useElementWidth(fallback) {
  *   stateOf(card)      { selected, targetable, dimmed } for a card
  *   onTap(card)        a tap on a card
  *   hiddenIds          card ids not to draw (still flying in)
+ *   dragHandleProps(card)  props that let the card be dragged onto a glowing place, or
+ *                      undefined when it can't be (ui-kit useCardDrag)
  */
-export function HandFan({ view, cards, size, zoneId, stateOf, onTap, hiddenIds }) {
+export function HandFan({ view, cards, size, zoneId, stateOf, onTap, hiddenIds, dragHandleProps = noDrag }) {
     const [measureRef, containerWidth] = useElementWidth(360);
     const anchorRef = useZoneAnchor(zoneId);
     const { transition } = useMotionPreset();
@@ -57,6 +62,7 @@ export function HandFan({ view, cards, size, zoneId, stateOf, onTap, hiddenIds }
             role="group"
             aria-label="Your hand"
             data-zone-id={zoneId}
+            data-scrolls={scrolls ? '' : undefined}
             style={{ overflowX: scrolls ? 'auto' : 'visible', justifyContent: scrolls ? 'flex-start' : 'center' }}
         >
             {cards.length === 0 && <p className="pd-hand__empty">No cards in hand</p>}
@@ -72,6 +78,7 @@ export function HandFan({ view, cards, size, zoneId, stateOf, onTap, hiddenIds }
                         initial={false}
                         animate={{ rotate: state.selected ? 0 : slot.rotate, y: slot.y - lift }}
                         transition={transition}
+                        {...dragHandleProps(card)}
                     >
                         <PdCard
                             view={view}
@@ -81,6 +88,7 @@ export function HandFan({ view, cards, size, zoneId, stateOf, onTap, hiddenIds }
                             targetable={state.targetable}
                             className={state.dimmed ? 'pd-dimmed' : ''}
                             onTap={() => onTap(card)}
+                            {...dropTargetProps(cardKey(card.id))}
                         />
                     </motion.div>
                 );

@@ -104,6 +104,86 @@ function RoomCodeLengthSetting({ settings, isHosting, onSave, error }) {
     );
 }
 
+// --- Voice relay ---------------------------------------------------------------------------
+
+const EMPTY_RELAY = { urls: '', username: '', credential: '' };
+
+/**
+ * The TURN relay voice chat falls back on when two phones can't reach each other directly
+ * (often on cellular). Optional: without one, voice works for most home Wi-Fi.
+ * @param {{ settings: any, isHosting: boolean, onSave: (changes: object) => Promise<void>,
+ *   error: string | null }} props
+ */
+function VoiceRelaySetting({ settings, isHosting, onSave, error }) {
+    const saved = settings.voiceRelay ?? EMPTY_RELAY;
+    const [draft, setDraft] = useState(saved);
+
+    useEffect(() => {
+        setDraft(settings.voiceRelay ?? EMPTY_RELAY);
+    }, [settings.voiceRelay]);
+
+    const isChanged = draft.urls !== saved.urls
+        || draft.username !== saved.username
+        || draft.credential !== saved.credential;
+
+    function update(field, value) {
+        setDraft((current) => ({ ...current, [field]: value }));
+    }
+
+    function handleSubmit(event) {
+        event.preventDefault();
+        onSave({ voiceRelay: draft });
+    }
+
+    return (
+        <form className="setting" onSubmit={handleSubmit}>
+            <p className="setting-label">Voice chat relay (TURN)</p>
+            <p className="muted">
+                Optional. If a friend on mobile data can&apos;t hear anyone, a TURN relay passes their voice
+                along. Paste the details your TURN provider gives you.
+            </p>
+            <label htmlFor="voice-relay-urls">Relay URLs</label>
+            <input
+                id="voice-relay-urls"
+                className="input"
+                placeholder="turn:relay.example.com:3478, turns:relay.example.com:443"
+                value={draft.urls}
+                onChange={(event) => update('urls', event.target.value)}
+            />
+            <label htmlFor="voice-relay-username">Username</label>
+            <input
+                id="voice-relay-username"
+                className="input"
+                autoComplete="off"
+                value={draft.username}
+                onChange={(event) => update('username', event.target.value)}
+            />
+            <label htmlFor="voice-relay-credential">Credential</label>
+            <input
+                id="voice-relay-credential"
+                className="input"
+                type="password"
+                autoComplete="off"
+                value={draft.credential}
+                onChange={(event) => update('credential', event.target.value)}
+            />
+            <div className="actions">
+                <button type="submit" className="button" disabled={!isChanged}>Save</button>
+                {settings.voiceRelay && (
+                    <button type="button" className="button" onClick={() => onSave({ voiceRelay: null })}>
+                        Remove the relay
+                    </button>
+                )}
+            </div>
+            <p className="muted">
+                Takes effect the next time you start hosting.
+                {isHosting && " You're hosting now: stop and start hosting to use a saved change."}
+            </p>
+            {error && <p role="alert" className="error-text">{error}</p>}
+        </form>
+    );
+}
+
 // --- Data folder ---------------------------------------------------------------------------
 
 /**
@@ -192,8 +272,8 @@ function UpdateSetting({ launcher, isHosting }) {
 // --- Screen --------------------------------------------------------------------------------
 
 /**
- * The launcher's settings: the port, the room code length, the data folder, updates and the
- * version.
+ * The launcher's settings: the port, the room code length, the voice chat relay, the data
+ * folder, updates and the version.
  * @param {{ launcher: any, isHosting: boolean }} props
  */
 export default function SettingsPanel({ launcher, isHosting }) {
@@ -202,6 +282,7 @@ export default function SettingsPanel({ launcher, isHosting }) {
     const [loadError, setLoadError] = useState(null);
     const [portError, setPortError] = useState(null);
     const [roomCodeError, setRoomCodeError] = useState(null);
+    const [voiceRelayError, setVoiceRelayError] = useState(null);
 
     useEffect(() => {
         launcher.getSettings().then(setSettings, (error) => setLoadError(errorMessage(error)));
@@ -234,6 +315,12 @@ export default function SettingsPanel({ launcher, isHosting }) {
                 isHosting={isHosting}
                 onSave={(changes) => save(changes, setRoomCodeError)}
                 error={roomCodeError}
+            />
+            <VoiceRelaySetting
+                settings={settings}
+                isHosting={isHosting}
+                onSave={(changes) => save(changes, setVoiceRelayError)}
+                error={voiceRelayError}
             />
             <DataFolderSetting launcher={launcher} settings={settings} onSettings={setSettings} />
             <UpdateSetting launcher={launcher} isHosting={isHosting} />

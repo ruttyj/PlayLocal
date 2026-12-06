@@ -239,6 +239,22 @@ const checkCommandBody = (body) => {
     return accept({ command: command.value });
 };
 
+// enabled: true or false sets voice chat on or off; null follows the game's default.
+const checkSetVoiceBody = (body) => {
+    const isChoice = body.enabled === true || body.enabled === false || body.enabled === null;
+    if (!isChoice) {
+        return refuse('setVoice needs enabled: true, false or null');
+    }
+    return accept({ enabled: body.enabled });
+};
+
+const checkVoiceMuteBody = (body) => {
+    if (!isId(body.playerId)) {
+        return refuse('A voice mute needs the playerId to mute or unmute');
+    }
+    return accept({ playerId: body.playerId });
+};
+
 const BODY_CHECKS = new Map([
     [ROOM_ACTION.CREATE, checkCreateBody],
     [ROOM_ACTION.JOIN, checkJoinBody],
@@ -251,6 +267,9 @@ const BODY_CHECKS = new Map([
     [ROOM_ACTION.REMATCH, emptyBody],
     [ROOM_ACTION.RETURN_TO_LOBBY, emptyBody],
     [ROOM_ACTION.COMMAND, checkCommandBody],
+    [ROOM_ACTION.SET_VOICE, checkSetVoiceBody],
+    [ROOM_ACTION.VOICE_MUTE, checkVoiceMuteBody],
+    [ROOM_ACTION.VOICE_UNMUTE, checkVoiceMuteBody],
 ]);
 
 // The body of room action `name`, checked and reduced to the fields the action reads. A missing
@@ -327,12 +346,58 @@ const checkCommand = (message) => {
     return accept({ type: message.type, requestId: message.requestId, roomId: message.roomId, command: command.value });
 };
 
+const checkVoiceJoin = (message) => {
+    if (!isRequestId(message.requestId)) {
+        return refuse('voiceJoin needs a requestId');
+    }
+    if (!isId(message.roomId)) {
+        return refuse('voiceJoin needs a roomId');
+    }
+    return accept({ type: message.type, requestId: message.requestId, roomId: message.roomId });
+};
+
+const checkVoiceLeave = (message) => {
+    if (!isId(message.roomId)) {
+        return refuse('voiceLeave needs a roomId');
+    }
+    return accept({ type: message.type, roomId: message.roomId });
+};
+
+const VOICE_SIGNAL_KINDS = ['offer', 'answer'];
+
+// { kind: 'offer' | 'answer', sdp }: a whole session description, candidates included.
+const isVoiceSignal = (signal) => {
+    return isPlainObject(signal)
+        && VOICE_SIGNAL_KINDS.includes(signal.kind)
+        && typeof signal.sdp === 'string'
+        && signal.sdp.length >= 1
+        && signal.sdp.length <= LIMITS.MAX_VOICE_SDP_LENGTH;
+};
+
+const checkVoiceSignal = (message) => {
+    if (!isId(message.roomId)) {
+        return refuse('voiceSignal needs a roomId');
+    }
+    if (!isId(message.to)) {
+        return refuse('voiceSignal needs the session it is for (to)');
+    }
+    if (!isVoiceSignal(message.signal)) {
+        return refuse(`voiceSignal needs a signal: { kind: offer | answer, sdp } with at most ${LIMITS.MAX_VOICE_SDP_LENGTH} characters`);
+    }
+
+    const signal = { kind: message.signal.kind, sdp: message.signal.sdp };
+    return accept({ type: message.type, roomId: message.roomId, to: message.to, signal });
+};
+
 const MESSAGE_CHECKS = new Map([
     [CLIENT_MESSAGE.PING, (message) => accept({ type: message.type })],
     [CLIENT_MESSAGE.SUBSCRIBE, checkSubscribe],
     [CLIENT_MESSAGE.UNSUBSCRIBE, checkUnsubscribe],
     [CLIENT_MESSAGE.ACTION, checkAction],
     [CLIENT_MESSAGE.COMMAND, checkCommand],
+    [CLIENT_MESSAGE.VOICE_JOIN, checkVoiceJoin],
+    [CLIENT_MESSAGE.VOICE_LEAVE, checkVoiceLeave],
+    [CLIENT_MESSAGE.VOICE_SIGNAL, checkVoiceSignal],
 ]);
 
 // A parsed realtime message from a client, checked and reduced to the fields its type reads.

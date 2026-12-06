@@ -26,7 +26,7 @@ describe('TableRepository', () => {
     });
 
     it('stores booleans as 0/1 and reads them back as booleans', () => {
-        repositories.members.insert({ roomId: 'r1', playerId: 'p1', seat: 1, role: 'host', ready: true, joinedAt: 't' });
+        repositories.members.insert({ roomId: 'r1', playerId: 'p1', seat: 1, role: 'host', ready: true, joinedAt: 't', voiceMuted: false });
         const member = repositories.members.get({ roomId: 'r1', playerId: 'p1' });
         assert.equal(member.ready, true);
         assert.equal(database.prepare('SELECT ready FROM room_members').get().ready, 1);

@@ -172,6 +172,11 @@ button.pk-card:disabled { cursor: default; }
 .pk-avatar[data-offline] { opacity: 0.4; filter: saturate(0.4); }
 .pk-avatar__badge { position: absolute; right: -3px; bottom: -3px; display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; border: 2px solid var(--ink-1); background: var(--ok); color: #05250f; font-size: 10px; font-weight: 900; }
 .pk-avatar__crown { position: absolute; top: -9px; left: 50%; transform: translateX(-50%); color: var(--acc); font-size: 13px; line-height: 1; }
+/* Voice chat: a ring while their voice is heard, a red mark while they're muted. */
+.pk-avatar[data-speaking] { box-shadow: 0 0 0 2px var(--ink-1), 0 0 0 4px var(--ok); animation: pk-speaking 0.9s ease-in-out infinite alternate; }
+.pk-avatar__muted { position: absolute; left: -3px; bottom: -3px; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--ink-1); background: var(--bad); color: #fff; font-size: 8px; font-weight: 900; }
+@keyframes pk-speaking { to { box-shadow: 0 0 0 2px var(--ink-1), 0 0 0 6px color-mix(in srgb, var(--ok) 55%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .pk-avatar[data-speaking] { animation: none; } }
 
 .pk-seat { display: flex; flex-direction: column; align-items: center; gap: 5px; width: 64px; padding: 0; border: 0; background: none; color: var(--tx-1); font: inherit; font-size: 12px; font-weight: 600; text-align: center; }
 .pk-seat__name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -217,6 +222,20 @@ button.pk-seat { cursor: pointer; }
 
 .pk-flight-layer { position: fixed; inset: 0; z-index: 30; pointer-events: none; }
 .pk-flight { position: absolute; left: 0; top: 0; will-change: transform, opacity; }
+
+/* --- Dragging a card onto a place (interaction/cardDrag.jsx) ------------------------------- */
+
+/* A draggable card mustn't select text or let the browser pan when pressed. A hand that
+   scrolls sideways keeps sideways swipes for scrolling; dragging up out of it still works. */
+[data-draggable] { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.pk-hand[data-scrolls] [data-draggable] { touch-action: pan-x; }
+/* The card left behind while its ghost travels. */
+[data-dragging] { opacity: 0.35; }
+.pk-drag-layer { position: fixed; inset: 0; z-index: 40; pointer-events: none; }
+.pk-drag-ghost { position: absolute; left: 0; top: 0; will-change: transform; filter: drop-shadow(0 16px 24px rgba(0, 0, 0, 0.55)); }
+.pk-drag-ghost > * { transform: rotate(-4deg) scale(1.06); }
+/* The glowing place the dragged card would land on if released now. */
+[data-drop-hover] { outline: 3px solid var(--acc); outline-offset: 3px; }
 
 /* A card turning face up as it flies (TurningCard): the back shows first, then a half turn. */
 .pk-turning { position: relative; transform-style: preserve-3d; animation: pk-turn 0.36s ease-out both; }

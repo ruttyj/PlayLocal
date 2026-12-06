@@ -27,10 +27,12 @@ describe('cards', () => {
         const [red, wild, cash, debt, superWild, rent] = view.hand;
 
         expect(cardLook(view, red).face).toMatchObject({ band: 'Old Town', title: 'Lantern Row', value: 3 });
-        expect(cardLook(view, wild).className).toBe('pd-card--split');
+        expect(cardLook(view, red).className).toBe('pd-card--property');
+        expect(cardLook(view, wild).className).toBe('pd-card--wild');
         expect(cardLook(view, cash).face.big).toBe('3');
         expect(cardLook(view, debt).face.label).toBe('One player pays 5');
-        expect(cardLook(view, superWild).className).toBe('pd-card--rainbow');
+        expect(cardLook(view, superWild).className).toBe('pd-card--wild pd-card--rainbow');
+        expect(cardLook(view, rent).className).toBe('pd-card--rent');
         expect(cardName(view, rent)).toBe('Rent (Old Town / Market Quarter)');
         expect(districtSize(view, 'black')).toBe(4);
         expect(cardLook(view, null).face).toBeNull();

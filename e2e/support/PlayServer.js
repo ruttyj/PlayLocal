@@ -77,6 +77,8 @@ export class PlayServer {
             HOST_TOKEN: this.hostToken,
             REALTIME_RATE_LIMIT,
             STALE_ROOM_HOURS: '0',
+            // Voice chat between local browsers needs no STUN server; keep tests off the internet.
+            VOICE_STUN_URLS: 'none',
         };
         this.#child = spawn(process.execPath, [SERVER_ENTRY], { env, stdio: ['ignore', 'pipe', 'pipe'] });
         this.#child.stdout.on('data', (chunk) => this.#log.push(chunk.toString()));

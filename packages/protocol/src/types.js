@@ -31,6 +31,23 @@
  * @property {'host'|'player'} role
  * @property {boolean} ready
  * @property {boolean} online      has a live socket subscribed to the room
+ * @property {boolean} voiceMuted  the host muted their voice for the whole room (a host mute)
+ */
+
+/**
+ * The room's voice chat.
+ * @typedef {Object} VoiceView
+ * @property {boolean|null} enabled   the host's choice; null follows the game's default
+ * @property {{playerId: string, sessionId: string}[]} participants   who is in voice now, one
+ *                                    session per player
+ */
+
+/**
+ * One ICE server for WebRTC (GET /api/voice/ice-servers answers { iceServers }).
+ * @typedef {Object} IceServerView
+ * @property {string[]} urls          stun:, stuns:, turn: or turns: URLs
+ * @property {string} [username]      TURN only
+ * @property {string} [credential]    TURN only; short-lived when the server has a TURN secret
  */
 
 /**
@@ -55,6 +72,7 @@
  * @property {number} version         goes up by one on every change
  * @property {MemberView[]} members   in seat order
  * @property {MatchSummary|null} match
+ * @property {VoiceView} voice
  */
 
 /**

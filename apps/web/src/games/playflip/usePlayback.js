@@ -68,7 +68,7 @@ export function usePlayback(match, { reduced, viewerId, onPlayedThrough }) {
             return planSteps(update.events, { summary, finishedRound: finishedRoundOf(summary, previous.view) });
         },
         recordsOf: (previous) => playersById(previous.view),
-        holdFor,
+        holdFor: (step, options) => holdFor(step, { ...options, viewerId }),
         reduced,
         onStepStart: (step) => playStepCues(step, viewerId),
         onPlayedThrough,

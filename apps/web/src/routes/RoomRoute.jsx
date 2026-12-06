@@ -15,6 +15,8 @@ import { MatchScreen } from '@/match/MatchScreen.jsx';
 import { Results } from '@/match/Results.jsx';
 import { useFinalMoment } from '@/match/useFinalMoment.js';
 import { roomStore, useRoomEntry } from '@/realtime/roomStore.js';
+import { useVoiceRoom } from '@/voice/useVoiceRoom.js';
+import { VoiceAudio } from '@/voice/VoiceAudio.jsx';
 
 // While a match is on, a newcomer can't join; the link keeps trying so they land in the lobby
 // as soon as it ends (B1).
@@ -115,6 +117,8 @@ function JoinedRoom({ code, identity }) {
     const room = entry.room ?? join.data;
     useAbandonedMatchNotice(room);
     const finalMoment = useFinalMoment(room?.status, entry.match);
+    // Joins voice chat on entering when the room has it on; out of the room means out of it too.
+    useVoiceRoom(room ?? null, identity.playerId, !entry.removed && !entry.error);
 
     const goHome = () => navigate('/');
     // Out of the room (left, kicked, closed): forget it, so opening the link again joins afresh.
@@ -139,9 +143,18 @@ function JoinedRoom({ code, identity }) {
         );
     }
 
-    // A match that just ended stays on screen for its final moment before the results.
-    if (room.status === ROOM_STATUS.PLAYING || finalMoment.isShowingFinalMoment) {
+    if (room.status === ROOM_STATUS.CLOSED) {
         return (
+            <Notice title="This room has closed" onAction={goHome}>
+                Ask the host for a new invite.
+            </Notice>
+        );
+    }
+
+    // A match that just ended stays on screen for its final moment before the results.
+    let screen = <Lobby room={room} me={identity.playerId} games={games} onLeave={leftRoom} />;
+    if (room.status === ROOM_STATUS.PLAYING || finalMoment.isShowingFinalMoment) {
+        screen = (
             <MatchScreen
                 room={room}
                 match={entry.match}
@@ -150,18 +163,18 @@ function JoinedRoom({ code, identity }) {
                 onPlayedThrough={finalMoment.onPlayedThrough}
             />
         );
+    } else if (room.status === ROOM_STATUS.FINISHED) {
+        screen = <Results room={room} match={entry.match} me={identity.playerId} onLeave={leftRoom} />;
     }
-    if (room.status === ROOM_STATUS.FINISHED) {
-        return <Results room={room} match={entry.match} me={identity.playerId} onLeave={leftRoom} />;
-    }
-    if (room.status === ROOM_STATUS.CLOSED) {
-        return (
-            <Notice title="This room has closed" onAction={goHome}>
-                Ask the host for a new invite.
-            </Notice>
-        );
-    }
-    return <Lobby room={room} me={identity.playerId} games={games} onLeave={leftRoom} />;
+
+    // VoiceAudio stays in the same place whichever screen shows, so voices don't cut out
+    // between the lobby, the match and the results.
+    return (
+        <>
+            {screen}
+            <VoiceAudio />
+        </>
+    );
 }
 
 // --- Route --------------------------------------------------------------------------

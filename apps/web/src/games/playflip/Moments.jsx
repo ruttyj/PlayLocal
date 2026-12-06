@@ -1,6 +1,7 @@
 // The headline of the beat being played, drawn with ui-kit's moments: a banner along the top of
 // the table for every moment, and a full-screen moment (F1's cinematic preset) for your own bust
-// and for any Lucky Seven. Also the card a draw brings, shown large in the middle for its beat.
+// and for any Lucky Seven. Also the card your own draw brings, shown large in the middle for its
+// beat (other players' draws only fly into their line).
 import { AnimatePresence, motion } from 'framer-motion';
 import { Card, FullScreenMoment, MomentBanner } from '@play/ui-kit';
 import { ActionGlyph, faceForKey } from './faces.jsx';
@@ -67,7 +68,7 @@ function RevealSparks() {
 }
 
 /**
- * The card just drawn, large in the middle of the screen for its beat. A bust shakes the card,
+ * The card you just drew, large in the middle of the screen for its beat. A bust shakes the card,
  * turns it red and stamps it; a Lucky Seven lights it gold with rays and sparks. Skipped under
  * reduced motion, where beats are too short to hold it (the full-screen moment shows instead).
  * props: stepKey, draw (moments.describeDraw or null), definitions, reduced

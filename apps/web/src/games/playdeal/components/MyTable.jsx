@@ -1,7 +1,7 @@
 // The viewer's own side of the table: their districts in a row (each a cascade), a "new
 // district" slot when a card can start one, cards they were paid or took waiting to be placed,
 // and their bank.
-import { useZoneAnchor } from '@play/ui-kit';
+import { dropTargetProps, useZoneAnchor } from '@play/ui-kit';
 import { areaKey, cardKey, zoneKey } from '../model/targeting.js';
 import { bankTotal, completeCount, requestsToPlace } from '../model/table.js';
 import { CollectionStack } from './CollectionStack.jsx';
@@ -15,7 +15,13 @@ function NewDistrictSlot() {
         return null;
     }
     return (
-        <button type="button" className="pd-newset" data-targetable="" onClick={() => input.tap(areaKey('newCollection'))}>
+        <button
+            type="button"
+            className="pd-newset"
+            data-targetable=""
+            {...dropTargetProps(areaKey('newCollection'))}
+            onClick={() => input.tap(areaKey('newCollection'))}
+        >
             <span aria-hidden="true">+</span>
             New district
         </button>
@@ -37,6 +43,7 @@ function Bank({ player }) {
             className="pd-bank"
             data-zone-id={zoneId}
             data-targetable={state.targetable ? '' : undefined}
+            {...dropTargetProps(zoneKey(zoneId))}
             aria-label={`Your bank, ${total}${state.targetable ? ': bank it here' : ''}`}
             onClick={() => input.tap(zoneKey(zoneId))}
         >

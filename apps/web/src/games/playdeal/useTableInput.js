@@ -1,6 +1,8 @@
 // The table's input state (G1 + C2): what is selected, which places glow, and what a tap does.
 // A tap on a glowing place goes to the selected card's move; a tap on a card that is the source
 // of a move selects it; anything else falls back (inspect a card, open an opponent).
+// A card can also be dragged onto a glowing place: picking it up selects it, and the drop is a
+// tap on the place it lands on.
 // A finished move is sent at once, waits on the confirm bar (moves aimed at other players), or
 // opens the picks sheet (Rent Hikes to add).
 import { useMemo, useState } from 'react';
@@ -10,6 +12,7 @@ import {
     NO_SELECTION,
     isSelectionLive,
     nextStep,
+    selectSource,
     sourceKeys,
     tapTarget,
     toggleSource,
@@ -136,6 +139,30 @@ export function useTableInput({ moves, ctx, send }) {
         setSelection(NO_SELECTION);
     }
 
+    /** Whether the card `key` can be picked up and dragged now. */
+    function canDrag(key) {
+        return sources.has(key) && !confirming && !picking;
+    }
+
+    /** A drag began on the card `key`: select it (a drag never deselects) so its places glow. */
+    function pickUp(key) {
+        if (canDrag(key)) {
+            setSelection(selectSource(key));
+        }
+    }
+
+    /**
+     * The dragged card was released over `key` (null: not over a glowing place). It goes where a
+     * tap on that place would send it; a move with more places to tap carries on from there.
+     */
+    function dropOn(key) {
+        if (key !== null && step.targetKeys.has(key)) {
+            selectTarget(key);
+            return;
+        }
+        setSelection(NO_SELECTION);
+    }
+
     /**
      * { selected, chosen, targetable, isSource } for one key, for drawing it. chosen marks the
      * places already tapped for the selected card (Swap's first card, rent's district).
@@ -157,6 +184,9 @@ export function useTableInput({ moves, ctx, send }) {
         picking,
         inspected,
         tap,
+        canDrag,
+        pickUp,
+        dropOn,
         stateOf,
         finish,
         sendMove,

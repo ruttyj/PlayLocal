@@ -73,6 +73,15 @@ describe('planSteps', () => {
         expect(holdFor(lucky)).toBeGreaterThan(holdFor(plain) + 2000);
         expect(holdFor(lucky, { reduced: true })).toBeLessThan(holdFor(lucky));
     });
+
+    it("holds someone else's draw only for its flight, but not a Triple Draw's cards", () => {
+        const [draw] = planSteps([moved(6, 'deck', 'line:2')]);
+        expect(draw.drawerId).toBe(2);
+        expect(holdFor(draw, { viewerId: 1 })).toBeLessThan(holdFor(draw, { viewerId: 2 }));
+
+        const steps = planSteps([{ type: 'tripleDrawStarted', playerId: 2, byPlayerId: 2, cardId: 9 }, moved(6, 'deck', 'line:2')]);
+        expect(holdFor(steps[1], { viewerId: 1 })).toBe(holdFor(steps[1], { viewerId: 2 }));
+    });
 });
 
 describe('what the queue is told', () => {

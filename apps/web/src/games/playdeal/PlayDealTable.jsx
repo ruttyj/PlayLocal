@@ -6,7 +6,7 @@
 // be selected, then that move's places glow (G1). Moves with picks open a sheet (C2), and the
 // request waiting on the viewer opens the request sheet. Nothing here decides what is legal.
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ZoneTransitionProvider, useMediaQuery, useZoneTransitions } from '@play/ui-kit';
+import { DragGhost, ZoneTransitionProvider, useCardDrag, useMediaQuery, useZoneTransitions } from '@play/ui-kit';
 import { indexCards } from './model/cards.js';
 import { isCinematicBatch } from './model/narrate.js';
 import { opponentsInTurnOrder, playerOf, requestsWaitingOn, turnInfo } from './model/table.js';
@@ -142,6 +142,33 @@ function turnButtons({ moves, turn, input, discardSheet }) {
     return buttons;
 }
 
+// --- Dragging ------------------------------------------------------------------------
+
+/**
+ * Dragging a hand card onto a glowing place, alongside tap then tap (G1). Returns the drag and
+ * dragHandleProps(card), which is undefined for a card that can't be picked up now.
+ */
+function useHandDrag(input) {
+    const drag = useCardDrag({
+        onPickUp: (cardId) => input.pickUp(cardKey(cardId)),
+        onDrop: (dropKey) => input.dropOn(dropKey),
+    });
+
+    function dragHandleProps(card) {
+        if (!input.canDrag(cardKey(card.id))) {
+            return undefined;
+        }
+        return drag.handleProps(card.id);
+    }
+
+    return { drag, dragHandleProps };
+}
+
+function renderDraggedCard(ctx, cardId, style) {
+    const card = ctx.cards.get(cardId)?.card ?? null;
+    return <PdCard view={ctx.view} card={card} size="md" style={style} />;
+}
+
 // --- Table ---------------------------------------------------------------------------
 
 function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
@@ -158,6 +185,7 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
     const ctx = useMemo(() => ({ view, cards: indexCards(view), nameOf, viewerId }), [view, nameOf, viewerId]);
     const { send, isSending } = useCommandSender(sendCommand);
     const input = useTableInput({ moves, ctx, send });
+    const { drag, dragHandleProps } = useHandDrag(input);
     const story = useTableStory(match, ctx, onPlayedThrough);
     const [isLogOpen, setIsLogOpen] = useState(false);
     const isTall = useMediaQuery('(min-height: 760px)');
@@ -229,10 +257,12 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
                             stateOf={handCardState}
                             onTap={(card) => input.tap(cardKey(card.id), () => input.inspect(card))}
                             hiddenIds={inFlight}
+                            dragHandleProps={dragHandleProps}
                         />
                     </div>
                 </div>
             </div>
+            <DragGhost drag={drag} renderCard={(cardId, style) => renderDraggedCard(ctx, cardId, style)} />
 
             {!readOnly && (
                 <>

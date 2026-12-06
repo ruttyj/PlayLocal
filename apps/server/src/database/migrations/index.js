@@ -1,4 +1,5 @@
 import * as initial from './0001_initial.js';
+import * as voice from './0002_voice.js';
 
 // Every migration, oldest first. A static list because opening the database is synchronous and
 // import() isn't. migrate.test.js checks it matches the NNNN_name.js files in this folder.
@@ -11,4 +12,5 @@ function register(fileName, migrationModule) {
 
 export const MIGRATIONS = [
     register('0001_initial.js', initial),
+    register('0002_voice.js', voice),
 ];

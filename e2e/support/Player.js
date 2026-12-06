@@ -11,7 +11,8 @@ export const MOBILE_CONTEXT = {
     hasTouch: true,
     // The tables shorten their card flights and playback when motion is reduced.
     reducedMotion: 'reduce',
-    permissions: ['clipboard-read', 'clipboard-write'],
+    // The microphone for voice chat (the voice spec launches Chromium with a fake one).
+    permissions: ['clipboard-read', 'clipboard-write', 'microphone'],
 };
 
 const WAIT_POLL_MS = 50;

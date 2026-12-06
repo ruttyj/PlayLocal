@@ -8,6 +8,7 @@ import { HostController } from '../http/controllers/HostController.js';
 import { IdentityController } from '../http/controllers/IdentityController.js';
 import { RoomsController } from '../http/controllers/RoomsController.js';
 import { StaticController } from '../http/controllers/StaticController.js';
+import { VoiceController } from '../http/controllers/VoiceController.js';
 import {
     apiNotFound,
     createErrorHandler,
@@ -40,6 +41,7 @@ function createExpressApp(app) {
     expressApp.use('/api/games', app.get('gamesController').router());
     expressApp.use('/api/identity', app.get('identityController').router());
     expressApp.use('/api/rooms', requireCaller, app.get('roomsController').router());
+    expressApp.use('/api/voice', requireCaller, app.get('voiceController').router());
     expressApp.use('/api', apiNotFound);
 
     expressApp.use(app.get('staticController').router());
@@ -94,6 +96,9 @@ export class HttpProvider extends BaseProvider {
                 rooms: app.get('roomService'),
                 matches: app.get('matchService'),
             });
+        });
+        app.register('voiceController', () => {
+            return new VoiceController({ voiceConfig: app.get('config').voice, now: app.get('now') });
         });
         app.register('staticController', () => {
             return new StaticController({ staticDir: app.get('config').staticDir, logger: app.get('logger') });

@@ -43,7 +43,7 @@ The preset gives `bg-ink-0..4`, `text-tx-0..2`, `bg-acc` / `text-acc` (with opac
 | `MomentBanner` | `moment: { key, text, tone?, icon? }` or null | A banner for a moment that belongs to one place (a bust on a line); `tone` is 'bad', 'good' or 'gold'. Absolutely placed. |
 | `FullScreenMoment` | `moment: { key, title, detail?, tone?, look?, celebrate? }` or null | A big moment over everything; `look` is 'panel' (default), 'word' or 'stamp' (a quick Nope). Never takes taps; `celebrate` adds rays and sparks (not under reduced motion). |
 | `Pile` | `zoneId?`, `top`, `count`, `size`, `label?`, `emptyLabel?`, `showCount`, `targetable`, `onTap?` | Top card + depth + count badge; `top` undefined or `count` 0 draws a dashed empty slot (still targetable). |
-| `Hand` | `cards: [{ id, face, disabled? }]`, `selected` (id, array or Set), `onSelect?(id)`, `size`, `zoneId?`, `hiddenIds?` | Fan that tightens to fit its width, then scrolls. Selected cards lift. Pure layout: `fanLayout({ count, cardWidth, containerWidth })`. |
+| `Hand` | `cards: [{ id, face, disabled? }]`, `selected` (id, array or Set), `onSelect?(id)`, `size`, `zoneId?`, `hiddenIds?`, `dragHandleProps?(id)` | Fan that tightens to fit its width, then scrolls. Selected cards lift. Pure layout: `fanLayout({ count, cardWidth, containerWidth })`. Pass `useCardDrag`'s `handleProps` (or undefined per card) to let cards be dragged. |
 | `Zone` | `zoneId?`, `label?`, `targetable`, `chosen`, `plain`, `onTap?` | A region and flight anchor; targetable zones glow and take tap/Enter (G1 "select, then tap where it goes"). |
 | `Seat` | `playerId`, `name`, `color`, `ready`, `offline`, `host`, `isMe`, `isTurn`, `turnProgress?`, `onTap?`, `caption?`, `size` | Avatar + name; registers `seat:<playerId>` as a flight anchor. |
 | `Avatar` | `name`, `color`, `size`, `ready`, `offline`, `host` | Initials on the seat colour. Helpers: `initialsOf(name)`, `seatColor(seat)`. |
@@ -51,6 +51,25 @@ The preset gives `bg-ink-0..4`, `text-tx-0..2`, `bg-acc` / `text-acc` (with opac
 | `Sheet` | `open`, `onOpenChange`, `title`, `description?`, `dismissible`, `footer?` | Radix Dialog bottom sheet; drag the handle down to close; fades under reduced motion. Takes the surrounding `GameTheme` accent although it is portalled. |
 
 `useMediaQuery(query)` follows a CSS media query (for layouts that change shape, not just style).
+
+### Dragging a card onto a place: `useCardDrag`
+
+Alongside "select, then tap where it goes", a card can be dragged onto a glowing place. The kit
+knows nothing about moves; the table says what a pick-up and a drop mean:
+
+```jsx
+const drag = useCardDrag({
+    onPickUp: (id) => select(id),                 // a press travelled 6px: select so places glow
+    onDrop: (dropKey, id) => goTo(dropKey),       // the glowing place's key, or null for elsewhere
+});
+
+<div {...drag.handleProps(card.id)}><Card … /></div>             // a draggable card's wrapper
+<button data-targetable="" {...dropTargetProps('build:1')} />   // a place (only glowing ones take drops)
+<DragGhost drag={drag} renderCard={(id, style) => <Card … style={style} />} />
+```
+
+A press that never travels stays a tap, the click after a drag is swallowed, and Escape cancels
+(a drop with null). The place under the pointer gets `data-drop-hover`.
 
 ### Faces
 

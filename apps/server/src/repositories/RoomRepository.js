@@ -16,6 +16,8 @@ const SPEC = {
         { field: 'version', column: 'version' },
         { field: 'createdAt', column: 'created_at' },
         { field: 'updatedAt', column: 'updated_at' },
+        // true, false, or null to follow the game's default.
+        { field: 'voiceEnabled', column: 'voice_enabled', type: 'boolean' },
     ],
 };
 

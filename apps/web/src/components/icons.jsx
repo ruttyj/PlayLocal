@@ -70,3 +70,30 @@ export function PlusIcon(props) {
         </Icon>
     );
 }
+
+export function MicIcon(props) {
+    return (
+        <Icon {...props}>
+            <rect x="9" y="3" width="6" height="11" rx="3" />
+            <path d="M5 11a7 7 0 0014 0M12 18v3" />
+        </Icon>
+    );
+}
+
+export function MicOffIcon(props) {
+    return (
+        <Icon {...props}>
+            <path d="M15 9.5V6a3 3 0 00-5.7-1.3M9 9v2a3 3 0 004.6 2.5" />
+            <path d="M5 11a7 7 0 0011.3 5.5M19 11a7 7 0 01-.6 2.8M12 18v3M3 3l18 18" />
+        </Icon>
+    );
+}
+
+export function HeadphonesOffIcon(props) {
+    return (
+        <Icon {...props}>
+            <path d="M4 15v-3a8 8 0 0113.7-5.6M20 12v3" />
+            <path d="M4 15h3v5H5a1 1 0 01-1-1zM20 15h-3v5h2a1 1 0 001-1zM3 3l18 18" />
+        </Icon>
+    );
+}

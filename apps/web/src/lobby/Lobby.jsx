@@ -1,8 +1,9 @@
 // B2 "Game hero" lobby: the chosen game is the star; seats are one row; game, rules, options
 // and invite open as sheets. Non-hosts see the same screen without the host controls (the
 // server enforces them anyway).
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
+import { toast } from 'sonner';
 import { MEMBER_ROLE, ROOM_ACTION } from '@play/protocol';
 import { GameTheme, Seat, seatColor, useMotionPreset } from '@play/ui-kit';
 import { TopBar } from '@/components/TopBar.jsx';
@@ -12,10 +13,13 @@ import { useServerConfig } from '@/api/queries.js';
 import { pickableGames, playerRange } from '@/games/registry.js';
 import { useGamePlugin } from '@/games/useGamePlugin.jsx';
 import { useRoomActions } from '@/realtime/useRoomActions.js';
+import { useVoice } from '@/voice/useVoice.js';
+import { VoiceButton } from '@/voice/VoiceButton.jsx';
+import { isVoiceOn } from '@/voice/voiceLogic.js';
 import { GameSheet } from './GameSheet.jsx';
 import { InviteCard } from './InviteCard.jsx';
 import { InviteSheet } from './InviteSheet.jsx';
-import { formatOptionValue, inviteUrl, lobbyAction, optionFields, roomTitle } from './lobbyLogic.js';
+import { formatOptionValue, inviteUrl, lobbyAction, optionFields, readyResetReason, roomTitle } from './lobbyLogic.js';
 
 // --- Hero -------------------------------------------------------------------
 
@@ -89,6 +93,7 @@ function GameHero({ game, room, isHost, onChangeGame, onRules }) {
 
 function SeatRow({ room, me, isHost, maxSeats, onKick, onInvite }) {
     const openSeats = Math.max(0, maxSeats - room.members.length);
+    const { speakingIds, mutedIds, hostMutedIds } = useVoice();
     return (
         <section aria-label="Players">
             <div className="tiny mb-2">
@@ -108,6 +113,8 @@ function SeatRow({ room, me, isHost, maxSeats, onKick, onInvite }) {
                             offline={!member.online}
                             host={member.role === MEMBER_ROLE.HOST}
                             isMe={isMe}
+                            speaking={speakingIds.has(member.playerId)}
+                            voiceMuted={mutedIds.has(member.playerId) || hostMutedIds.has(member.playerId)}
                             onTap={canKick ? () => onKick(member) : undefined}
                         />
                     );
@@ -127,11 +134,28 @@ function SeatRow({ room, me, isHost, maxSeats, onKick, onInvite }) {
 
 // --- Bottom button --------------------------------------------------------------
 
+/** The unmistakable "you're ready" state above the button, so the button alone needn't say it. */
+function ReadyBanner() {
+    return (
+        <div className="ready-banner" role="status">
+            <span className="ready-banner__check" aria-hidden="true">
+                ✓
+            </span>
+            <span className="min-w-0 flex-1">
+                <b className="block text-base">You&apos;re ready</b>
+                <span className="text-xs text-tx-1">Waiting for the host to start</span>
+            </span>
+        </div>
+    );
+}
+
 function LobbyButton({ action, busy, onRun }) {
     const isDisabled = action.action === null || busy !== null;
-    const isPrimary = action.action !== null;
+    // Taking ready back is the secondary choice: the primary look is for moving the room forward.
+    const isPrimary = action.action !== null && !action.isReady;
     return (
         <div className="sticky bottom-0 mt-auto flex flex-col gap-1.5 pt-2" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
+            {action.isReady && <ReadyBanner />}
             {action.hint && <p className="text-center text-xs text-tx-2">{action.hint}</p>}
             <button
                 type="button"
@@ -143,6 +167,26 @@ function LobbyButton({ action, busy, onRun }) {
             </button>
         </div>
     );
+}
+
+// --- Ready reset notice ---------------------------------------------------------
+
+/**
+ * Toasts when the host's change of game or options clears `me`'s ready mark. Without it the
+ * button just flips back to Ready, and a player who looked away thinks they're still ready
+ * while the host waits on them.
+ */
+function useReadyResetNotice(room, me, gameName) {
+    const previousRoomRef = useRef(null);
+    useEffect(() => {
+        const reason = readyResetReason(previousRoomRef.current, room, me);
+        previousRoomRef.current = room;
+        if (reason === 'game') {
+            toast(`The host switched to ${gameName ?? 'another game'}. Tap Ready again.`);
+        } else if (reason === 'options') {
+            toast('The host changed the options. Tap Ready again.');
+        }
+    }, [room, me, gameName]);
 }
 
 // --- Lobby --------------------------------------------------------------------
@@ -167,6 +211,7 @@ export function Lobby({ room, me, games, onLeave }) {
     const maxSeats = Math.max(game?.maxPlayers ?? room.members.length, room.members.length);
     const hasOpenSeats = room.members.length < maxSeats;
     const RulesSheet = plugin?.RulesSheet;
+    useReadyResetNotice(room, me, game?.name);
 
     async function kick() {
         const isKicked = await run(ROOM_ACTION.KICK, { playerId: kickTarget.playerId });
@@ -188,6 +233,11 @@ export function Lobby({ room, me, games, onLeave }) {
         setSheet('invite');
     }
 
+    // The host's switch: an explicit on or off, stored on the room; the game's default otherwise.
+    function setVoice(enabled) {
+        run(ROOM_ACTION.SET_VOICE, { enabled });
+    }
+
     function chooseGame(gameId) {
         if (gameId !== room.gameId) {
             run(ROOM_ACTION.SET_GAME, { gameId });
@@ -198,6 +248,7 @@ export function Lobby({ room, me, games, onLeave }) {
         <GameTheme gameId={room.gameId} className="min-h-full">
             <main className="screen">
                 <TopBar title={title} subtitle={`Room ${room.code} · ${room.members.length} of ${maxSeats} seats`} onBack={() => setSheet('leave')} backLabel="Leave room">
+                    <VoiceButton room={room} me={me} />
                     <button type="button" className="icon-btn" aria-label="Invite friends" onClick={openInvite}>
                         <ShareIcon />
                     </button>
@@ -219,6 +270,8 @@ export function Lobby({ room, me, games, onLeave }) {
                     isBusy={busy !== null}
                     onChooseGame={chooseGame}
                     onChangeOption={(key, value) => run(ROOM_ACTION.SET_OPTIONS, { options: { [key]: value } })}
+                    isVoiceOn={isVoiceOn(room, plugin)}
+                    onChangeVoice={setVoice}
                 />
             )}
             {RulesSheet && sheet === 'rules' && (

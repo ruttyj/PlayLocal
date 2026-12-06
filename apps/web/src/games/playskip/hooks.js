@@ -155,6 +155,7 @@ export function useCommandSender(sendCommand) {
  *   buildable        Set of card ids that can go onto a build pile
  *   targets          Map zoneId -> move for the selected card
  *   tapCard(id), tapZone(zoneId), clear()
+ *   pickUp(id), dropOn(zoneId | null)   the same, by dragging a card onto a pile
  * A selection that the new legalMoves no longer offer is dropped.
  */
 export function useTargeting(legalMoves, send, isBusy) {
@@ -180,6 +181,23 @@ export function useTargeting(legalMoves, send, isBusy) {
         send(move.command);
     }
 
+    /** A drag began on the card: select it (not toggle) so its places glow. */
+    function pickUp(cardId) {
+        if (isBusy || !bySource.has(cardId)) {
+            return;
+        }
+        setSelected(cardId);
+    }
+
+    /** The dragged card was released over zoneId (null: not over a glowing pile). */
+    function dropOn(zoneId) {
+        if (zoneId !== null && targets.has(zoneId)) {
+            tapZone(zoneId);
+            return;
+        }
+        setSelected(null);
+    }
+
     return {
         selectedCardId,
         isSource: (cardId) => bySource.has(cardId),
@@ -187,6 +205,8 @@ export function useTargeting(legalMoves, send, isBusy) {
         targets,
         tapCard,
         tapZone,
+        pickUp,
+        dropOn,
         clear: () => setSelected(null),
     };
 }

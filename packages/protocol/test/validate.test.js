@@ -137,3 +137,40 @@ describe('validateClientMessage', () => {
         assertRefused(validateClientMessage({ type: CLIENT_MESSAGE.COMMAND, requestId: '1', roomId: 'r' }));
     });
 });
+
+describe('voice messages', () => {
+    it('accepts join, leave and a signal, keeping only the fields they read', () => {
+        const join = validateClientMessage({ type: CLIENT_MESSAGE.VOICE_JOIN, requestId: '1', roomId: 'r', extra: 1 });
+        assert.deepEqual(join.value, { type: 'voiceJoin', requestId: '1', roomId: 'r' });
+
+        const leave = validateClientMessage({ type: CLIENT_MESSAGE.VOICE_LEAVE, roomId: 'r' });
+        assert.deepEqual(leave.value, { type: 'voiceLeave', roomId: 'r' });
+
+        const signal = validateClientMessage({
+            type: CLIENT_MESSAGE.VOICE_SIGNAL,
+            roomId: 'r',
+            to: 's2',
+            signal: { kind: 'offer', sdp: 'v=0', from: 'forged' },
+        });
+        assert.deepEqual(signal.value, { type: 'voiceSignal', roomId: 'r', to: 's2', signal: { kind: 'offer', sdp: 'v=0' } });
+    });
+
+    it('refuses a join without a requestId and signals of the wrong kind or size', () => {
+        assertRefused(validateClientMessage({ type: CLIENT_MESSAGE.VOICE_JOIN, roomId: 'r' }));
+        assertRefused(validateClientMessage({ type: CLIENT_MESSAGE.VOICE_SIGNAL, roomId: 'r', to: 's', signal: { kind: 'candidate', sdp: 'x' } }));
+        assertRefused(validateClientMessage({ type: CLIENT_MESSAGE.VOICE_SIGNAL, roomId: 'r', signal: { kind: 'offer', sdp: 'x' } }));
+
+        const tooLong = 'x'.repeat(LIMITS.MAX_VOICE_SDP_LENGTH + 1);
+        assertRefused(validateClientMessage({ type: CLIENT_MESSAGE.VOICE_SIGNAL, roomId: 'r', to: 's', signal: { kind: 'answer', sdp: tooLong } }));
+    });
+
+    it('checks the voice room actions', () => {
+        assert.deepEqual(validateActionBody(ROOM_ACTION.SET_VOICE, { enabled: null }).value, { enabled: null });
+        assert.deepEqual(validateActionBody(ROOM_ACTION.SET_VOICE, { enabled: false }).value, { enabled: false });
+        assertRefused(validateActionBody(ROOM_ACTION.SET_VOICE, { enabled: 'yes' }));
+        assertRefused(validateActionBody(ROOM_ACTION.SET_VOICE, {}));
+
+        assert.deepEqual(validateActionBody(ROOM_ACTION.VOICE_MUTE, { playerId: 'p1' }).value, { playerId: 'p1' });
+        assertRefused(validateActionBody(ROOM_ACTION.VOICE_UNMUTE, {}));
+    });
+});

@@ -1,4 +1,4 @@
-// The live match: a top bar (game, sound, menu) and the game plugin's Table. Plays the cues for
+// The live match: a top bar (game, voice chat, sound, menu) and the game plugin's Table. Plays the cues for
 // each batch of events (F2) and the turn cue when this seat gets moves to make.
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { ROOM_ACTION } from '@play/protocol';
@@ -10,6 +10,7 @@ import { TableSkeleton } from '@/components/Skeletons.jsx';
 import { MenuIcon } from '@/components/icons.jsx';
 import { useGamePlugin } from '@/games/useGamePlugin.jsx';
 import { useRoomActions } from '@/realtime/useRoomActions.js';
+import { VoiceButton } from '@/voice/VoiceButton.jsx';
 import { matchPlayers } from './matchPlayers.js';
 
 /**
@@ -105,6 +106,7 @@ export function MatchScreen({ room, match, me, onLeave, onPlayedThrough }) {
         <GameTheme gameId={room.gameId} className="min-h-full">
             <main className="screen">
                 <TopBar title={plugin?.name ?? room.gameId} subtitle={`Room ${room.code}`}>
+                    <VoiceButton room={room} me={me} />
                     <SoundButton />
                     <button type="button" className="icon-btn" aria-label="Menu" onClick={() => setSheet('menu')}>
                         <MenuIcon />

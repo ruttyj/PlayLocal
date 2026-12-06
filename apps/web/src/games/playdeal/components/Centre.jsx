@@ -2,7 +2,7 @@
 // (the latest play: its action card, any Rent Hikes and the Nopes answering it; also the target
 // for cards aimed at nobody or everyone), the discard pile, and the last thing that happened
 // (tap for the whole log).
-import { CardRow, Pile, useZoneAnchor } from '@play/ui-kit';
+import { CardRow, Pile, dropTargetProps, useZoneAnchor } from '@play/ui-kit';
 import { cardLook } from '../model/cards.js';
 import { areaKey } from '../model/targeting.js';
 import { PdCard } from './PdCard.jsx';
@@ -29,7 +29,14 @@ function PlayArea() {
     }
 
     return (
-        <div ref={anchorRef} className="pd-play" data-zone-id="active" data-targetable={state.targetable ? '' : undefined} {...props}>
+        <div
+            ref={anchorRef}
+            className="pd-play"
+            data-zone-id="active"
+            data-targetable={state.targetable ? '' : undefined}
+            {...dropTargetProps(areaKey('play'))}
+            {...props}
+        >
             {cards.length === 0 && <span className="pd-play__label">{state.targetable ? 'Play here' : 'Play area'}</span>}
             {/* The play overlaps only when it outgrows the area (a long Nope chain). */}
             {cards.length > 0 && (

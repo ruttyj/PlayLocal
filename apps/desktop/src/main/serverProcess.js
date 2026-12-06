@@ -37,6 +37,11 @@ const SERVER_CONFIG_KEYS = [
     'REALTIME_RATE_WINDOW_SECONDS',
     'REALTIME_MAX_SOCKETS_PER_PLAYER',
     'REALTIME_MAX_SOCKETS_PER_ADDRESS',
+    'VOICE_STUN_URLS',
+    'VOICE_TURN_URLS',
+    'VOICE_TURN_SECRET',
+    'VOICE_TURN_USERNAME',
+    'VOICE_TURN_CREDENTIAL',
     'NODE_ENV',
 ];
 
@@ -183,11 +188,12 @@ function killByPid(child) {
  * loopback only: the host's own seat, the launcher and cloudflared all reach it there, and
  * other devices on the LAN can't reach it at all.
  * @param {{ baseEnv: Record<string, string | undefined>, port: number, dataDir: string,
- *   staticDir: string, hostToken: string, roomCodeLength?: number }} input
- *   roomCodeLength unset leaves the server's default
+ *   staticDir: string, hostToken: string, roomCodeLength?: number,
+ *   voiceRelay?: { urls: string, username: string, credential: string } | null }} input
+ *   roomCodeLength unset leaves the server's default; voiceRelay unset or null means no TURN relay
  * @returns {Record<string, string | undefined>}
  */
-export function buildServerEnv({ baseEnv, port, dataDir, staticDir, hostToken, roomCodeLength }) {
+export function buildServerEnv({ baseEnv, port, dataDir, staticDir, hostToken, roomCodeLength, voiceRelay }) {
     const systemEnv = { ...baseEnv };
     for (const key of SERVER_CONFIG_KEYS) {
         delete systemEnv[key];
@@ -195,6 +201,11 @@ export function buildServerEnv({ baseEnv, port, dataDir, staticDir, hostToken, r
 
     if (roomCodeLength !== undefined) {
         systemEnv.ROOM_CODE_LENGTH = String(roomCodeLength);
+    }
+    if (voiceRelay) {
+        systemEnv.VOICE_TURN_URLS = voiceRelay.urls;
+        systemEnv.VOICE_TURN_USERNAME = voiceRelay.username;
+        systemEnv.VOICE_TURN_CREDENTIAL = voiceRelay.credential;
     }
 
     return {
@@ -259,6 +270,8 @@ async function waitForHealth({ fetch, url, timeoutMs, intervalMs, exit }) {
  * @property {number} port
  * @property {string} hostToken             proves the launcher's user is the server host
  * @property {number} [roomCodeLength]      characters in a new room's code; the server's default when unset
+ * @property {{ urls: string, username: string, credential: string } | null} [voiceRelay]  the TURN
+ *   relay for voice chat; none when unset
  * @property {Record<string, string | undefined>} [baseEnv]  defaults to process.env
  * @property {number} [healthTimeoutMs]
  * @property {number} [healthIntervalMs]
@@ -374,6 +387,7 @@ export class ServerProcess extends EventEmitter {
             staticDir: options.staticDir,
             hostToken: options.hostToken,
             roomCodeLength: options.roomCodeLength,
+            voiceRelay: options.voiceRelay,
         });
         const child = options.fork(options.entryPath, [], { env, cwd: options.serverRoot, stdio: 'pipe' });
         const current = { child, exit: trackExit(child) };

@@ -20,12 +20,17 @@ export class RoomChannels {
     #rooms;
     #matches;
     #presence;
+    #voice;
 
-    /** `rooms` is the RoomService, `matches` the MatchService, `presence` the PresenceService. */
-    constructor({ rooms, matches, presence, epoch }) {
+    /**
+     * `rooms` is the RoomService, `matches` the MatchService, `presence` the PresenceService and
+     * `voice` the VoiceService: a socket that stops hearing a room leaves its voice chat too.
+     */
+    constructor({ rooms, matches, presence, voice, epoch }) {
         this.#rooms = rooms;
         this.#matches = matches;
         this.#presence = presence;
+        this.#voice = voice;
         this.epoch = epoch;
     }
 
@@ -61,20 +66,30 @@ export class RoomChannels {
         }
     }
 
-    /** Stops the socket hearing the room. Its player going offline is published. */
+    /**
+     * Stops the socket hearing the room, and ends any voice session it holds there. Its player
+     * going offline or leaving voice is published.
+     */
     unsubscribe(socket, roomId) {
-        if (!this.#detach(socket, roomId)) {
-            return;
-        }
-        if (this.#presence.remove(roomId, socket.caller.playerId)) {
+        const playerId = socket.caller.playerId;
+        const hasLeftVoice = this.#voice.leave(roomId, playerId, socket);
+        const wasSubscribed = this.#detach(socket, roomId);
+        const hasGoneOffline = wasSubscribed && this.#presence.remove(roomId, playerId);
+        if (hasLeftVoice || hasGoneOffline) {
             this.publishRoom(roomId);
         }
     }
 
-    /** Unsubscribes the socket from every room (it closed). */
+    /**
+     * Unsubscribes the socket from every room (it closed). A voice session can be held in a room
+     * the socket never subscribed to (voiceJoin may arrive first), so those end here as well.
+     */
     unsubscribeAll(socket) {
         for (const roomId of [...socket.rooms]) {
             this.unsubscribe(socket, roomId);
+        }
+        for (const roomId of this.#voice.leaveAll(socket)) {
+            this.publishRoom(roomId);
         }
     }
 
@@ -113,8 +128,15 @@ export class RoomChannels {
         }
     }
 
-    /** Tells the players' sockets they're out of the room (left, kicked, closed) and unsubscribes them. */
+    /**
+     * Ends the players' voice sessions, tells their sockets they're out of the room (left, kicked,
+     * closed) and unsubscribes them. The caller publishes the room afterwards.
+     */
     removePlayers(roomId, playerIds) {
+        for (const playerId of playerIds) {
+            this.#voice.removePlayer(roomId, playerId);
+        }
+
         const subscribers = this.#subscribers.get(roomId);
         if (!subscribers || playerIds.length === 0) {
             return;
@@ -141,6 +163,7 @@ export class RoomChannels {
      */
     forgetRoom(roomId) {
         this.#seqs.delete(roomId);
+        this.#voice.endRoom(roomId);
     }
 
     /** Whether a sequence number is still kept for the room (tests check closed rooms are let go). */

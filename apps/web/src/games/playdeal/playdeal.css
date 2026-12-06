@@ -7,18 +7,201 @@
 
 /* --- Card touches on the A3 frame ---------------------------------------------------------- */
 
-/* Two-district cards (wilds, rent): the band is split between both district colours. */
-.pd-card--split .pk-card__band {
-    background: linear-gradient(105deg, var(--set) 0 52%, var(--set2, var(--set)) 52% 100%);
-}
+/*
+ * Every kind of card has its own body so the kinds tell apart at a glance, even at xs where the
+ * kit hides the words (cards.js lists the kinds):
+ *   property  ivory deed, coloured band and a frame in its district colour
+ *   wild      the whole card in its two district colours (or a rainbow) round an ivory panel
+ *   rent      dark card with a big disc in its district colours
+ *   action    dark card in a bright tone
+ *   money     gold banknote
+ * The frames, panel and disc are ::after layers so the kit's state rings (box-shadow) and the
+ * chosen tick (::before) stay untouched. Text sits above them with z-index.
+ */
 
-/* Any-district cards (the super wild, the any-district rent card). */
-.pd-card--rainbow .pk-card__band {
-    background: linear-gradient(90deg, #a50c0c, #ff7100, #e8c700, #049004, #00b3d6, #134bbf, #940194);
-}
-
+.pd-card--property,
+.pd-card--wild,
+.pd-card--rent,
+.pd-card--action,
 .pd-card--money {
-    background: radial-gradient(120% 90% at 50% 40%, #fffaf0, var(--paper) 60%, #efe3c4);
+    --pd-rainbow: #a50c0c, #ff7100, #e8c700, #049004, #00b3d6, #134bbf, #940194;
+}
+
+.pd-card--property > *,
+.pd-card--wild > *,
+.pd-card--rent > *,
+.pd-card--action > *,
+.pd-card--money > * {
+    position: relative;
+    z-index: 1;
+}
+.pd-card--property > .pk-card__ladder,
+.pd-card--wild > .pk-card__ladder,
+.pd-card--wild > .pk-card__big,
+.pd-card--wild > .pk-card__label,
+.pd-card--rent > .pk-card__label,
+.pd-card--action > .pk-card__big,
+.pd-card--action > .pk-card__label,
+.pd-card--money > .pk-card__big,
+.pd-card--money > .pk-card__corner,
+.pd-card--money > .pk-card__label {
+    position: absolute;
+}
+
+/* Property: a deed. A frame in the district colour joins the band round the whole card. */
+.pd-card--property::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border: calc(var(--w) * 0.045) solid var(--set);
+    border-radius: inherit;
+    pointer-events: none;
+}
+
+/* Wild: both district colours fill the card, the active one on top; an ivory panel carries the
+   district name and its rent. */
+.pd-card--wild {
+    background: linear-gradient(162deg, var(--set) 0 48%, var(--set2, var(--set)) 52% 100%);
+}
+.pd-card--wild .pk-card__band {
+    background: transparent;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+.pd-card--wild::after {
+    content: '';
+    position: absolute;
+    left: 9%;
+    right: 9%;
+    top: 30%;
+    bottom: 6%;
+    border-radius: calc(var(--w) * 0.06);
+    background: var(--paper);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+.pd-card--wild .pk-card__title {
+    padding: 6% 15% 0;
+}
+.pd-card--wild .pk-card__ladder {
+    left: 15%;
+    right: 15%;
+    bottom: 10%;
+}
+/* At xs the words are hidden; the panel would only cover the colours that name the card. */
+.pk-card[data-size='xs'].pd-card--wild::after {
+    display: none;
+}
+
+/* Super wild: a rainbow card; its star sits in the panel under the district it joins. */
+.pd-card--wild.pd-card--rainbow {
+    background: linear-gradient(162deg, var(--pd-rainbow));
+}
+.pd-card--wild.pd-card--rainbow .pk-card__big {
+    top: 48%;
+    bottom: 18%;
+    inset-inline: 0;
+    font-size: 2.2em;
+    color: var(--set);
+}
+.pd-card--wild.pd-card--rainbow .pk-card__label {
+    bottom: 10%;
+}
+.pk-card[data-size='xs'].pd-card--wild.pd-card--rainbow .pk-card__big {
+    inset: 0;
+    color: #fff;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+
+/* Action cards (rent included) are dark, so they never pass for a property. */
+.pd-card--action,
+.pd-card--rent {
+    background:
+        radial-gradient(120% 70% at 50% 0%, color-mix(in srgb, var(--set) 22%, transparent), transparent 70%),
+        linear-gradient(165deg, #252c46, #121726);
+    color: var(--tx-0);
+}
+.pd-card--action::after {
+    content: '';
+    position: absolute;
+    inset: calc(var(--w) * 0.04);
+    border: 1px solid color-mix(in srgb, var(--set) 55%, transparent);
+    border-radius: calc(var(--w) * 0.07);
+    pointer-events: none;
+}
+.pd-card--action .pk-card__label,
+.pd-card--rent .pk-card__label {
+    color: var(--tx-1);
+}
+.pd-card--action .pk-card__big {
+    top: 40%;
+    bottom: 18%;
+    inset-inline: 0;
+    color: color-mix(in srgb, var(--set) 70%, #fff);
+}
+.pk-card[data-size='xs'].pd-card--action .pk-card__big {
+    inset: 30% 0 0;
+}
+
+/* Rent: a disc in the districts it charges for, split for two and a rainbow for any. */
+.pd-card--rent .pk-card__band {
+    background: transparent;
+    color: #ffd76a;
+}
+.pd-card--rent .pk-card__title {
+    padding-top: 3%;
+    font-size: 0.7em;
+    color: var(--tx-1);
+}
+.pd-card--rent .pk-card__label {
+    bottom: 5%;
+}
+.pd-card--rent::after {
+    content: 'RENT';
+    position: absolute;
+    left: 50%;
+    bottom: 16%;
+    display: grid;
+    place-items: center;
+    width: 40%;
+    aspect-ratio: 1;
+    transform: translateX(-50%);
+    border-radius: 50%;
+    background:
+        radial-gradient(circle, #121726 0 42%, transparent 43%),
+        conic-gradient(var(--set) 0 50%, var(--set2, var(--set)) 50% 100%);
+    box-shadow: 0 0 0 calc(var(--w) * 0.02) rgba(255, 255, 255, 0.85), 0 2px 8px rgba(0, 0, 0, 0.5);
+    color: #fff;
+    font-size: 0.62em;
+    letter-spacing: 0.04em;
+}
+.pd-card--rent.pd-card--rainbow::after {
+    background:
+        radial-gradient(circle, #121726 0 42%, transparent 43%),
+        conic-gradient(var(--pd-rainbow), #a50c0c);
+}
+/* The disc's word only fits on the large cards. */
+.pk-card[data-size='md'].pd-card--rent::after,
+.pk-card[data-size='sm'].pd-card--rent::after {
+    content: '';
+}
+.pk-card[data-size='xs'].pd-card--rent::after {
+    bottom: 14%;
+    width: 66%;
+    content: '';
+}
+
+/* Money: a gold banknote with an engraved inner border. */
+.pd-card--money {
+    background:
+        repeating-radial-gradient(circle at 50% 46%, transparent 0 3px, rgba(168, 121, 15, 0.07) 3px 4px),
+        radial-gradient(120% 90% at 50% 40%, #fff6d8, #f3e2ac 65%, #e2c677);
+}
+.pd-card--money::after {
+    content: '';
+    position: absolute;
+    inset: calc(var(--w) * 0.05);
+    border: calc(var(--w) * 0.015) double rgba(140, 98, 8, 0.7);
+    border-radius: calc(var(--w) * 0.06);
+    pointer-events: none;
 }
 /* A card that can't be played now, while it is the viewer's turn to play. */
 .pd-dimmed {

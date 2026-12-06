@@ -7,7 +7,18 @@
 // where match is this seat's MatchUpdate { seat, events, view, legalMoves, outcome, ... } and
 // players are [{ seat, playerId, name, color, online, isMe }].
 import { motion } from 'framer-motion';
-import { Avatar, Card, Hand, ZoneTransitionProvider, useMediaQuery, useMotionPreset, useZoneAnchor, useZoneTransitions } from '@play/ui-kit';
+import {
+    Avatar,
+    Card,
+    DragGhost,
+    Hand,
+    ZoneTransitionProvider,
+    useCardDrag,
+    useMediaQuery,
+    useMotionPreset,
+    useZoneAnchor,
+    useZoneTransitions,
+} from '@play/ui-kit';
 import { faceOf, isWildCard } from './faces.js';
 import { isBigMoment } from './events.js';
 import {
@@ -107,7 +118,7 @@ function ActionBar({ targeting, endTurn, isMyTurn, isSending, waitingFor, onSend
 
     return (
         <div className="pc-actions">
-            <span className="pc-actions__hint">Tap a card, then where it goes. Discard one to end your turn.</span>
+            <span className="pc-actions__hint">Tap a card, then where it goes, or drag it there. Discard one to end your turn.</span>
         </div>
     );
 }
@@ -155,7 +166,7 @@ function OutcomeBanner({ summary }) {
 
 // --- Hand -----------------------------------------------------------------------
 
-function HandArea({ cards, definitions, mySeat, inFlight, targeting, isMyTurn, isCompact }) {
+function HandArea({ cards, definitions, mySeat, inFlight, targeting, isMyTurn, isCompact, dragHandleProps }) {
     const handCards = cards.map((card) => ({ id: card.id, face: faceOf(card, definitions) }));
     return (
         <div className="pc-hand">
@@ -166,6 +177,7 @@ function HandArea({ cards, definitions, mySeat, inFlight, targeting, isMyTurn, i
                 size={isCompact ? 'md' : 'lg'}
                 zoneId={handZoneId(mySeat)}
                 hiddenIds={inFlight}
+                dragHandleProps={dragHandleProps}
             />
             {cards.length === 0 && <div className="pc-hand__empty">Your hand is empty</div>}
         </div>
@@ -178,6 +190,27 @@ function HandArea({ cards, definitions, mySeat, inFlight, targeting, isMyTurn, i
 function flightCard(flight, size, seenCards, definitions) {
     const card = flight.cardId === null ? null : seenCards.get(flight.cardId);
     return <Card face={faceOf(card, definitions)} size={size} />;
+}
+
+/**
+ * Dragging a card onto a glowing pile, alongside tap then tap: picking it up selects it, and
+ * releasing it anywhere but a glowing pile drops the selection. Returns the drag and
+ * dragHandleProps(cardId), which is undefined for a card that can't be played now.
+ */
+function useCardDragging(targeting, canPlay) {
+    const drag = useCardDrag({
+        onPickUp: targeting.pickUp,
+        onDrop: targeting.dropOn,
+    });
+
+    function dragHandleProps(cardId) {
+        if (!canPlay || !targeting.isSource(cardId)) {
+            return undefined;
+        }
+        return drag.handleProps(cardId);
+    }
+
+    return { drag, dragHandleProps };
 }
 
 /** Tapping the bare table (not a card, pile or button) drops the selection (G1). */
@@ -199,6 +232,7 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
 
     const { send, isSending } = useCommandSender(sendCommand);
     const targeting = useTargeting(legalMoves, send, isSending);
+    const { drag, dragHandleProps } = useCardDragging(targeting, isMyTurn && !isSending);
     const seenCards = useSeenCards(view);
     const segment = useEventSegments(match, onPlayedThrough);
     const bursts = useClearBursts(segment);
@@ -237,7 +271,7 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
                 />
             </div>
             <div className="pc-right">
-                <OwnBoard board={board} definitions={definitions} inFlight={inFlight} targeting={targeting} />
+                <OwnBoard board={board} definitions={definitions} inFlight={inFlight} targeting={targeting} dragHandleProps={dragHandleProps} />
                 <HandArea
                     cards={board.hand}
                     definitions={definitions}
@@ -246,6 +280,7 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
                     targeting={targeting}
                     isMyTurn={isMyTurn}
                     isCompact={isCompact}
+                    dragHandleProps={dragHandleProps}
                 />
                 <ActionBar
                     targeting={targeting}
@@ -256,6 +291,10 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
                     onSend={send}
                 />
             </div>
+            <DragGhost
+                drag={drag}
+                renderCard={(cardId, style) => <Card face={faceOf(seenCards.get(cardId), definitions)} size="md" style={style} />}
+            />
         </div>
     );
 }

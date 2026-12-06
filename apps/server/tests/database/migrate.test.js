@@ -20,6 +20,14 @@ afterEach(() => {
     }
 });
 
+// Test migrations go after the real ones, whichever version those have reached.
+const LATEST_VERSION = MIGRATIONS.at(-1).version;
+const ALL_VERSIONS = MIGRATIONS.map((migration) => migration.version);
+
+const columnNames = (connection, table) => {
+    return connection.prepare(`PRAGMA table_info(${table})`).all().map((column) => column.name);
+};
+
 const tableNames = (connection) => {
     const rows = connection.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all();
     return rows.map((row) => row.name);
@@ -46,8 +54,16 @@ describe('migrations', () => {
 
     it('runs nothing the second time', () => {
         const connection = new SqliteConnection(':memory:');
-        assert.deepEqual(runMigrations(connection, MIGRATIONS), [1]);
+        assert.deepEqual(runMigrations(connection, MIGRATIONS), ALL_VERSIONS);
         assert.deepEqual(runMigrations(connection, MIGRATIONS), []);
+        connection.close();
+    });
+
+    it('adds the voice chat columns: a room\'s choice and a member\'s host mute', () => {
+        const connection = new SqliteConnection(':memory:');
+        runMigrations(connection, MIGRATIONS);
+        assert.ok(columnNames(connection, 'rooms').includes('voice_enabled'));
+        assert.ok(columnNames(connection, 'room_members').includes('voice_muted'));
         connection.close();
     });
 
@@ -64,8 +80,8 @@ describe('migrations', () => {
         const connection = new SqliteConnection(':memory:');
         const failing = [
             ...MIGRATIONS,
-            { version: 2, name: 'broken', up: (db) => db.exec('CREATE TABLE half (id TEXT); SELECT * FROM missing;') },
-            { version: 3, name: 'after', up: (db) => db.exec('CREATE TABLE after_table (id TEXT)') },
+            { version: LATEST_VERSION + 1, name: 'broken', up: (db) => db.exec('CREATE TABLE half (id TEXT); SELECT * FROM missing;') },
+            { version: LATEST_VERSION + 2, name: 'after', up: (db) => db.exec('CREATE TABLE after_table (id TEXT)') },
         ];
 
         assert.throws(() => runMigrations(connection, failing));
@@ -80,12 +96,13 @@ describe('migrations', () => {
         const connection = new SqliteConnection(path.join(dataDir, DATABASE_FILE));
         connection.prepare("INSERT INTO players VALUES ('p1', 'Sam', 'hash', 'now', 'now')").run();
 
-        const next = [...MIGRATIONS, { version: 2, name: 'next', up: (db) => db.exec('CREATE TABLE extra (id TEXT)') }];
+        const nextVersion = LATEST_VERSION + 1;
+        const next = [...MIGRATIONS, { version: nextVersion, name: 'next', up: (db) => db.exec('CREATE TABLE extra (id TEXT)') }];
         runMigrations(connection, next, { snapshotDir: path.join(dataDir, 'backups') });
         connection.close();
 
         const backups = fs.readdirSync(path.join(dataDir, 'backups'));
         assert.equal(backups.length, 1);
-        assert.match(backups[0], /^pre-migration-1-to-2-/);
+        assert.match(backups[0], new RegExp(`^pre-migration-${LATEST_VERSION}-to-${nextVersion}-`));
     });
 });

@@ -1,6 +1,7 @@
 // The players' lines (E1 option A "Everyone's line"): one compact line per opponent, and your own
 // line big above the buttons with your round score, the Lucky Seven meter and the bust risk.
 import { AnimatedNumber, Avatar, useZoneAnchor } from '@play/ui-kit';
+import { useVoice } from '@/voice/useVoice.js';
 import { ActionGlyph } from './faces.jsx';
 import { LUCKY_SEVEN_COUNT, PlayerStatus, lineZoneId } from './model.js';
 import { LineCards } from './LineCards.jsx';
@@ -46,9 +47,21 @@ function RaceBar({ total, roundScore, targetScore }) {
 }
 
 // No turn ring around the avatar: there is no turn deadline to count down, and the line's own
-// border already shows whose turn it is.
+// border already shows whose turn it is. The ring it can have is voice chat's: who is reacting
+// to the flip right now.
 function PlayerAvatar({ player, size }) {
-    return <Avatar name={player.name} color={player.color} size={size} offline={!player.online} />;
+    const { speakingIds, mutedIds, hostMutedIds } = useVoice();
+    const isVoiceMuted = mutedIds.has(player.playerId) || hostMutedIds.has(player.playerId);
+    return (
+        <Avatar
+            name={player.name}
+            color={player.color}
+            size={size}
+            offline={!player.online}
+            speaking={speakingIds.has(player.playerId)}
+            voiceMuted={isVoiceMuted}
+        />
+    );
 }
 
 function LifelineChip() {
@@ -73,6 +86,7 @@ function LineFrame({ playerId, className, status, isTurn, target, moment, label,
         'data-turn': isTurn ? '' : undefined,
         'data-targetable': target?.isTargetable ? '' : undefined,
         'data-picked': target?.isPicked ? '' : undefined,
+        'data-pulsing': target?.isPulsing ? '' : undefined,
         'data-dimmed': target?.isDimmed ? '' : undefined,
         'data-moment': moment ?? undefined,
     };
@@ -121,7 +135,7 @@ function BustStamp({ show }) {
  * One compact line.
  * props: player (the room's { name, color, online }), record (view.players entry to draw),
  *   status (model.lineStatus), cards, definitions, hidden, cardSize, isTurn, target?
- *   ({ isTargetable, isPicked, isDimmed, onPick }), moment ('bust' | 'lucky' | 'lock' | 'life'),
+ *   ({ isTargetable, isPicked, isPulsing, isDimmed, onPick }), moment ('bust' | 'lucky' | 'lock' | 'life'),
  *   sourceCardId, targetScore
  */
 export function OpponentLine({ player, record, status, cards, definitions, hidden, cardSize, isTurn, target, moment, sourceCardId, targetScore }) {

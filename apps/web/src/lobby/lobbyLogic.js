@@ -7,7 +7,9 @@ import { MEMBER_ROLE, ROOM_ACTION } from '@play/protocol';
 /**
  * What the lobby's bottom button says and does for `me` (a playerId).
  * `game` is the room's GameSummary (for the player range), or undefined while loading.
- * Returns { label, action, body?, hint? }; action null means a disabled button.
+ * Returns { label, action, body?, hint?, isReady? }; action null means a disabled button.
+ * isReady true means `me` is ready: the lobby shows that plainly, and the button that takes it
+ * back is a secondary one.
  * The host's Start is their ready (B2); everyone else must be ready first, as the server checks.
  */
 export function lobbyAction(room, me, game) {
@@ -42,9 +44,42 @@ export function lobbyAction(room, me, game) {
 
 function readyToggle(mine) {
     if (mine.ready) {
-        return { label: 'Not ready', action: ROOM_ACTION.READY, body: { ready: false }, hint: 'Waiting for the host to start' };
+        return { label: 'Not ready', action: ROOM_ACTION.READY, body: { ready: false }, isReady: true };
     }
-    return { label: 'Ready', action: ROOM_ACTION.READY, body: { ready: true } };
+    return { label: 'Ready', action: ROOM_ACTION.READY, body: { ready: true }, hint: "The host can start once you're ready", isReady: false };
+}
+
+// --- Ready marks cleared by the host ------------------------------------------
+
+/**
+ * Why `me`'s ready mark was just cleared by the host, comparing the room before and after one
+ * update: 'game' (another game was chosen), 'options' (an option changed), or null when it
+ * wasn't cleared, or was cleared by `me` themselves. The server clears every ready mark on
+ * either change, so players need telling: their button just flips back without a word.
+ * `previousRoom` is null before the first update.
+ */
+export function readyResetReason(previousRoom, room, me) {
+    if (!previousRoom) {
+        return null;
+    }
+
+    const wasReady = memberOf(previousRoom, me)?.ready === true;
+    const isReady = memberOf(room, me)?.ready === true;
+    if (!wasReady || isReady) {
+        return null;
+    }
+
+    if (previousRoom.gameId !== room.gameId) {
+        return 'game';
+    }
+    if (JSON.stringify(previousRoom.options) !== JSON.stringify(room.options)) {
+        return 'options';
+    }
+    return null;
+}
+
+function memberOf(room, playerId) {
+    return room.members.find((member) => member.playerId === playerId);
 }
 
 // --- Options (generated from defaultOptions) --------------------------------

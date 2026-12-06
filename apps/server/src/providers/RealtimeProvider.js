@@ -9,6 +9,7 @@ import {
     SubscribeHandler,
     UnsubscribeHandler,
 } from '../realtime/handlers/index.js';
+import { VoiceJoinHandler, VoiceLeaveHandler, VoiceSignalHandler } from '../realtime/handlers/voice.js';
 import { BaseProvider } from './BaseProvider.js';
 
 // The WebSocket endpoint on /api/realtime, the room channels it publishes through, and the
@@ -21,6 +22,7 @@ export class RealtimeProvider extends BaseProvider {
                 rooms: app.get('roomService'),
                 matches: app.get('matchService'),
                 presence: app.get('presenceService'),
+                voice: app.get('voiceService'),
                 // A new epoch per boot tells reconnecting clients their seq is from before.
                 epoch: app.options.epoch ?? crypto.randomBytes(8).toString('hex'),
             });
@@ -28,12 +30,17 @@ export class RealtimeProvider extends BaseProvider {
         app.register('socketHandlers', () => {
             const channels = app.get('roomChannels');
             const runner = app.get('roomActionRunner');
+            const rooms = app.get('roomService');
+            const voice = app.get('voiceService');
             return new SocketHandlerRegistry([
                 new PingHandler(),
                 new SubscribeHandler({ channels }),
                 new UnsubscribeHandler({ channels }),
                 new ActionHandler({ runner }),
                 new CommandHandler({ runner }),
+                new VoiceJoinHandler({ rooms, voice, channels }),
+                new VoiceLeaveHandler({ voice, channels }),
+                new VoiceSignalHandler({ voice }),
             ]);
         });
         app.register('realtimeServer', () => {

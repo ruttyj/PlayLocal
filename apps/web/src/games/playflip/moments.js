@@ -123,9 +123,9 @@ function drawOutcome(step, playerId) {
     return null;
 }
 
-function drawCaption(outcome, subject, luckySevenBonus) {
+function drawCaption(outcome, luckySevenBonus) {
     if (outcome === 'bust') {
-        return `${subject} busted!`;
+        return 'You busted!';
     }
     if (outcome === 'lucky' && luckySevenBonus > 0) {
         return `Lucky Seven! +${luckySevenBonus}`;
@@ -133,19 +133,21 @@ function drawCaption(outcome, subject, luckySevenBonus) {
     if (outcome === 'lucky') {
         return 'Lucky Seven!';
     }
-    return `${subject} drew`;
+    return 'You drew';
 }
 
 /**
- * The card a draw beat shows big in the middle of the table, or null. Only for draws in play
- * (not the deal); a card the client can't name has nothing to show. Returns {
+ * The card a draw beat shows big in the middle of the table, or null. Only for your own draws in
+ * play (not the deal): everyone else just watches the card fly into the drawer's line. A card the
+ * client can't name has nothing to show. Returns {
  *   cardId, cardKey
  *   outcome   'bust' | 'lucky' | null: the effect the card plays
- *   caption   'You drew', 'Mia busted!', 'Lucky Seven! +15'
+ *   caption   'You drew', 'You busted!', 'Lucky Seven! +15'
  * }
  */
 export function describeDraw(step, context) {
-    if (step?.kind !== 'draw') {
+    const isMyDraw = step?.kind === 'draw' && step.drawerId === context.viewerId;
+    if (!isMyDraw) {
         return null;
     }
 
@@ -155,11 +157,8 @@ export function describeDraw(step, context) {
         return null;
     }
 
-    const drawEvent = step.events.find((event) => event.cardId === cardId);
-    const playerId = Number(drawEvent.to.slice('line:'.length));
-    const subject = playerId === context.viewerId ? 'You' : context.nameOf(playerId);
-    const outcome = drawOutcome(step, playerId);
-    return { cardId, cardKey, outcome, caption: drawCaption(outcome, subject, context.luckySevenBonus) };
+    const outcome = drawOutcome(step, step.drawerId);
+    return { cardId, cardKey, outcome, caption: drawCaption(outcome, context.luckySevenBonus) };
 }
 
 export function describeStep(step, context) {

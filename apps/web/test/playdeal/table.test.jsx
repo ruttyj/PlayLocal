@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { describe, expect, it, vi } from 'vitest';
 import { PlayDealTable } from '@/games/playdeal/PlayDealTable.jsx';
 import { buildMatch, cardIdIn, matchUpdate, playersFor } from './fixture.js';
+import { dragCard } from '../dragCard.js';
 
 // --- Harness ------------------------------------------------------------------------
 
@@ -81,6 +82,28 @@ describe('PlayDeal table', () => {
 
         expect(table.sent).toEqual([{ type: 'bankCard', playerId: 1, cardId: cardIdIn(state, 'bank:1', 'CASH_3') }]);
         expect(screen.getByRole('button', { name: /Your bank, 3/ })).toBeInTheDocument();
+    });
+
+    it('banks a card dragged onto the glowing bank', async () => {
+        const { runtime, state } = buildMatch({ drawn: true, hands: { 1: ['CASH_3', 'NOPE'] } });
+        const table = renderTable(runtime, 1);
+
+        // On the first move the table hasn't redrawn the pick-up yet, so the bank isn't glowing.
+        await dragCard(handCard('Money 3'), () => screen.queryByRole('button', { name: /Your bank, 0: bank it here/ }));
+
+        expect(table.sent).toEqual([{ type: 'bankCard', playerId: 1, cardId: cardIdIn(state, 'bank:1', 'CASH_3') }]);
+        expect(screen.getByRole('button', { name: /Your bank, 3/ })).toBeInTheDocument();
+    });
+
+    it('puts a card dropped away from any glowing place back, unselected and unsent', async () => {
+        const { runtime } = buildMatch({ drawn: true, hands: { 1: ['CASH_3', 'NOPE'] } });
+        const table = renderTable(runtime, 1);
+
+        await dragCard(handCard('Money 3'), () => null);
+
+        expect(table.sent).toEqual([]);
+        expect(handCard('Money 3')).toHaveAttribute('aria-pressed', 'false');
+        expect(screen.getByRole('button', { name: /Your bank, 0$/ })).toBeInTheDocument();
     });
 
     it('draws from the turn bar', async () => {

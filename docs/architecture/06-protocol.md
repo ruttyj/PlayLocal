@@ -49,6 +49,7 @@ flowchart LR
 | `POST /api/rooms/:roomId/actions/:name` | cookie | action body | `{ room, ...extra }` |
 | `GET /api/host/rooms` | `Bearer <host token>` | | `{ rooms: HostRoomSummary[] }` |
 | `PUT /api/host/public-url` | `Bearer <host token>` | `{ publicUrl: string \| null }` | `{ publicUrl }` (origin only) |
+| `GET /api/voice/ice-servers` | cookie | | `{ iceServers: IceServerView[] }` for voice chat: STUN, plus TURN with short-lived credentials when configured. `Cache-Control: no-store` |
 | `GET /*` | none | | the built web client, with SPA fallback |
 
 Errors always use the `ErrorBody` shape: `{ code, message, gameError? }`.
@@ -66,6 +67,9 @@ Endpoint: `ws(s)://<page host>/api/realtime`. It's relative to the page, so it w
 | `unsubscribe` | `roomId` | none |
 | `action` | `requestId, roomId, name, body?` | `result` |
 | `command` | `requestId, roomId, command` | `result` |
+| `voiceJoin` | `requestId, roomId` | `result` with `{ sessionId }`; the room's `voice.participants` then lists it |
+| `voiceLeave` | `roomId` | none (the next `room` drops the session) |
+| `voiceSignal` | `roomId, to, signal: { kind: offer\|answer, sdp }` | none; forwarded to the session `to` |
 
 ### Server to client (`SERVER_MESSAGE`)
 
@@ -78,7 +82,8 @@ Endpoint: `ws(s)://<page host>/api/realtime`. It's relative to the page, so it w
 | `room` | `roomId, epoch, seq, room` | the room as it is now (`RoomView`) |
 | `match` | `roomId, epoch, seq, match` | the match as this seat sees it (`MatchUpdate`) |
 | `removed` | `roomId` | no longer hears the room (left, kicked, closed) |
-| `result` | `requestId, ok, body? \| error?` | the answer to an `action` or `command` |
+| `result` | `requestId, ok, body? \| error?` | the answer to an `action`, `command` or `voiceJoin` |
+| `voiceSignal` | `roomId, from, fromPlayerId, signal` | a voice chat offer or answer from another phone's session |
 | `error` | `code, message, requestId?, roomId?` | a message the server couldn't take |
 
 ### Request/response over the socket
@@ -163,6 +168,11 @@ classDiagram
         +number version
         +MemberView[] members
         +MatchSummary|null match
+        +VoiceView voice
+    }
+    class VoiceView {
+        +bool|null enabled  the host's choice, null follows the game
+        +participants  playerId and sessionId pairs
     }
     class MemberView {
         +string playerId
@@ -171,6 +181,7 @@ classDiagram
         +role host|player
         +bool ready
         +bool online
+        +bool voiceMuted  muted for everyone by the host
     }
     class MatchSummary {
         +string id
@@ -215,6 +226,7 @@ Two different ids name a player: `playerId` is the guest's UUID, used for rooms 
 | `requestId` | at most 64 characters |
 | Option numbers | whole, absolute value at most 1,000,000 |
 | Open rooms per guest host | 3 (the server host has no cap) |
+| Voice SDP (`MAX_VOICE_SDP_LENGTH`) | 12 KiB |
 
 `validateGameCommand` also refuses a command that carries `playerId`: the server sets it from the sender's seat, so a client can't act for another seat.
 
@@ -238,6 +250,7 @@ Two different ids name a player: `playerId` is the guest's UUID, used for rooms 
 | `player_not_found` | 404 | kick target isn't in the room |
 | `unknown_action` | 404 | no such room action |
 | `unknown_game` | 409 | server doesn't host that game |
+| `voice_off` | 409 | `voiceJoin` while voice chat is off for the room |
 | `bad_options` | 409 | the game refused the options |
 | `wrong_player_count` | 409 | too few or too many players for the game |
 | `not_ready` | 409 | someone isn't ready |

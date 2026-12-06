@@ -106,6 +106,7 @@ export class RoomUnitOfWork {
             role,
             ready: false,
             joinedAt: this.timestamp(),
+            voiceMuted: false,
         });
         this.#changed = true;
     }

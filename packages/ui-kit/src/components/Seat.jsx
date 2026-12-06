@@ -24,25 +24,28 @@ export function seatColor(seat) {
 }
 
 /**
- * props: name, color, size ('sm' | 'md' | 'lg'), ready, offline, host
+ * props: name, color, size ('sm' | 'md' | 'lg'), ready, offline, host,
+ *   speaking (a ring while their voice is heard), voiceMuted (a crossed-out mic mark)
  */
-export function Avatar({ name, color, size = 'md', ready = false, offline = false, host = false }) {
+export function Avatar({ name, color, size = 'md', ready = false, offline = false, host = false, speaking = false, voiceMuted = false }) {
     return (
         <span
             className="pk-avatar"
             data-size={size}
             data-offline={offline ? '' : undefined}
+            data-speaking={speaking ? '' : undefined}
             style={{ '--av': color }}
             aria-hidden="true"
         >
             {initialsOf(name)}
             {host && <span className="pk-avatar__crown">♛</span>}
             {ready && <span className="pk-avatar__badge">✓</span>}
+            {voiceMuted && <span className="pk-avatar__muted">✕</span>}
         </span>
     );
 }
 
-function seatDescription({ name, isMe, ready, offline, host, isTurn }) {
+function seatDescription({ name, isMe, ready, offline, host, isTurn, speaking, voiceMuted }) {
     const parts = [isMe ? `${name} (you)` : name];
     if (host) {
         parts.push('host');
@@ -56,6 +59,12 @@ function seatDescription({ name, isMe, ready, offline, host, isTurn }) {
     if (isTurn) {
         parts.push('their turn');
     }
+    if (speaking) {
+        parts.push('talking');
+    }
+    if (voiceMuted) {
+        parts.push('voice muted');
+    }
     return parts.join(', ');
 }
 
@@ -68,6 +77,7 @@ function seatDescription({ name, isMe, ready, offline, host, isTurn }) {
  *   turnProgress  0..1 of the turn time left (with isTurn); omitted = a full ring
  *   onTap?        makes the seat a button (the host's kick sheet)
  *   caption?      replaces the name under the avatar
+ *   speaking, voiceMuted   voice chat marks on the avatar (see Avatar)
  */
 export function Seat({
     playerId,
@@ -82,16 +92,20 @@ export function Seat({
     onTap,
     caption,
     size = 'md',
+    speaking = false,
+    voiceMuted = false,
 }) {
     const anchorRef = useZoneAnchor(playerId === undefined ? undefined : `seat:${playerId}`);
-    const avatar = <Avatar name={name} color={color} size={size} ready={ready} offline={offline} host={host} />;
+    const avatar = (
+        <Avatar name={name} color={color} size={size} ready={ready} offline={offline} host={host} speaking={speaking} voiceMuted={voiceMuted} />
+    );
     const content = (
         <>
             {isTurn ? <TurnTimerRing progress={turnProgress ?? 1}>{avatar}</TurnTimerRing> : avatar}
             <span className="pk-seat__name">{caption ?? (isMe ? 'You' : name)}</span>
         </>
     );
-    const label = seatDescription({ name, isMe, ready, offline, host, isTurn });
+    const label = seatDescription({ name, isMe, ready, offline, host, isTurn, speaking, voiceMuted });
 
     if (onTap) {
         return (

@@ -9,6 +9,7 @@ import { buildableCardIds, movesBySource, nextSelection, sourcelessMove, targets
 import { clearedPiles, isBigMoment, splitAtClears } from '../src/games/playskip/events.js';
 import { PlaySkipTable } from '../src/games/playskip/PlaySkipTable.jsx';
 import { useEventSegments } from '../src/games/playskip/hooks.js';
+import { dragCard } from './dragCard.js';
 
 const DEFINITIONS = { NUMBER_5: { number: 5 }, NUMBER_12: { number: 12 }, WILD: { tags: ['wild'] } };
 
@@ -214,7 +215,10 @@ async function letFlightsLand() {
 }
 
 describe('PlaySkip table', () => {
-    it('plays a whole match by tapping cards and the places they go', async () => {
+    it.each([
+        ['tapping cards and the places they go', selectAndTarget],
+        ['dragging cards onto the places they go', dragOntoTarget],
+    ])('plays a whole match by %s', async (_, playMove) => {
         const wasSkippingAnimations = MotionGlobalConfig.skipAnimations;
         MotionGlobalConfig.skipAnimations = true;
         onTestFinished(() => {
@@ -243,7 +247,7 @@ describe('PlaySkip table', () => {
 
             sent.length = 0;
             // Each fireEvent is its own act, so the selection redraws between the two taps.
-            selectAndTarget(container, move, runtime.view(seat));
+            await playMove(container, move, runtime.view(seat));
             await act(async () => {});
             expect(sent).toEqual([move.command]);
 
@@ -274,6 +278,16 @@ function selectAndTarget(container, move, view) {
         return;
     }
     fireEvent.click(container.querySelector('button.btn-primary'));
+}
+
+/** Drags the move's card onto the place it goes (End turn has no card, so it is tapped). */
+async function dragOntoTarget(container, move, view) {
+    if (!move.source) {
+        selectAndTarget(container, move, view);
+        return;
+    }
+    const findTarget = () => container.querySelector(`[data-drop-key="${move.targets[0].zoneId}"]`);
+    await dragCard(sourceButton(container, move.source, view), findTarget);
 }
 
 // The ui-kit Hand draws its cards in the view's order without ids, so a hand card is found by

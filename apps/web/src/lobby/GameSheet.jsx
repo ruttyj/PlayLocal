@@ -1,5 +1,5 @@
 // The host's "Change game" sheet (B2): a tile per game with its thumbnail, player range, length
-// and pitch, then the chosen game's options.
+// and pitch, then the chosen game's options and the room's voice chat switch.
 import { Suspense } from 'react';
 import { GameTheme, Sheet } from '@play/ui-kit';
 import { playerRange } from '@/games/registry.js';
@@ -38,11 +38,24 @@ function GameTile({ game, isChosen, onChoose, disabled }) {
     );
 }
 
+/** The room's voice chat switch: on or off for everyone, whatever the game's default. */
+function VoiceSwitch({ isOn, disabled, onChange }) {
+    return (
+        <label className="mt-[18px] flex items-center gap-3 rounded-lg border border-hair bg-ink-3 p-3">
+            <span className="min-w-0 flex-1">
+                <b className="block text-sm">Voice chat</b>
+                <span className="text-xs text-tx-2">Players can talk to each other while they play.</span>
+            </span>
+            <input type="checkbox" className="h-5 w-5 accent-acc" checked={isOn} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
+        </label>
+    );
+}
+
 /**
  * props: open, onOpenChange, games (pickable, with plugin), room, onChooseGame(id),
- * onChangeOption(key, value), isBusy
+ * onChangeOption(key, value), isBusy, isVoiceOn, onChangeVoice(enabled)
  */
-export function GameSheet({ open, onOpenChange, games, room, onChooseGame, onChangeOption, isBusy }) {
+export function GameSheet({ open, onOpenChange, games, room, onChooseGame, onChangeOption, isBusy, isVoiceOn, onChangeVoice }) {
     const chosen = games.find((game) => game.id === room.gameId);
     return (
         <Sheet
@@ -72,6 +85,7 @@ export function GameSheet({ open, onOpenChange, games, room, onChooseGame, onCha
                     <OptionsForm game={chosen} options={room.options} editable disabled={isBusy} onChange={onChangeOption} />
                 </>
             )}
+            <VoiceSwitch isOn={isVoiceOn} disabled={isBusy} onChange={onChangeVoice} />
             <p className="mt-3 text-xs text-tx-2">Ready marks reset when the game or an option changes.</p>
         </Sheet>
     );

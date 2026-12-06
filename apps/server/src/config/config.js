@@ -31,6 +31,15 @@ import { toPublicOrigin } from '../lib/publicUrl.js';
 //   REALTIME_RATE_WINDOW_SECONDS  that window, in seconds (default 10)
 //   REALTIME_MAX_SOCKETS_PER_PLAYER   WebSockets one player may have open at once (default 5)
 //   REALTIME_MAX_SOCKETS_PER_ADDRESS  WebSockets one address may have open at once (default 40)
+//   VOICE_STUN_URLS    comma-separated stun: URLs voice chat finds routes with (default
+//                      stun:stun.cloudflare.com:3478); "none" uses no STUN server at all
+//   VOICE_TURN_URLS    comma-separated turn:/turns: URLs of a TURN relay, for phones that can't
+//                      reach each other directly (cellular, strict NATs); unset means no relay.
+//                      Needs either:
+//   VOICE_TURN_SECRET      the relay's shared secret (coturn's static-auth-secret): each player
+//                          gets their own credential, valid for 12 hours
+//   VOICE_TURN_USERNAME    or a fixed username and credential from the TURN provider, handed
+//   VOICE_TURN_CREDENTIAL  to every player as they are
 
 // apps/server/, so relative defaults don't depend on the working directory.
 const SERVER_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -48,6 +57,8 @@ const DEFAULT_REALTIME_RATE_WINDOW_SECONDS = 10;
 const DEFAULT_MAX_SOCKETS_PER_PLAYER = 5;
 const DEFAULT_MAX_SOCKETS_PER_ADDRESS = 40;
 const HOUR_MS = 60 * 60 * 1000;
+// The host already shares the server through Cloudflare, so its public STUN server is the default.
+const DEFAULT_VOICE_STUN_URLS = ['stun:stun.cloudflare.com:3478'];
 
 // --- Parsing helpers ----------------------------------------------------
 
@@ -183,6 +194,67 @@ const parseRealtimeConnectionLimits = (env) => {
     };
 };
 
+// --- Voice chat ICE servers ---------------------------------------------
+
+// "stun:a:3478, stun:b" -> ['stun:a:3478', 'stun:b']; every URL must use one of `schemes`.
+const parseIceUrls = (name, value, schemes) => {
+    const urls = [];
+    for (const part of value.split(',')) {
+        const url = part.trim();
+        if (url === '') {
+            continue;
+        }
+        const scheme = url.split(':')[0].toLowerCase();
+        const hasAddress = url.length > scheme.length + 1;
+        if (!schemes.includes(scheme) || !hasAddress) {
+            throw new Error(`Invalid ${name}: "${url}" (expected ${schemes.map((each) => `${each}:`).join(' or ')} URLs)`);
+        }
+        urls.push(url);
+    }
+    return urls;
+};
+
+const parseStunUrls = (value) => {
+    const trimmed = (value || '').trim();
+    if (trimmed === '') {
+        return DEFAULT_VOICE_STUN_URLS;
+    }
+    if (trimmed.toLowerCase() === 'none') {
+        return [];
+    }
+    return parseIceUrls('VOICE_STUN_URLS', trimmed, ['stun', 'stuns']);
+};
+
+/**
+ * The TURN relay: null when there is none, else { urls, secret } (short-lived credentials made
+ * per player) or { urls, username, credential } (one fixed credential for everyone).
+ */
+const parseTurnRelay = (env) => {
+    const urlsText = (env.VOICE_TURN_URLS || '').trim();
+    const secret = (env.VOICE_TURN_SECRET || '').trim();
+    const username = (env.VOICE_TURN_USERNAME || '').trim();
+    const credential = (env.VOICE_TURN_CREDENTIAL || '').trim();
+    if (urlsText === '') {
+        if (secret !== '' || username !== '' || credential !== '') {
+            throw new Error('VOICE_TURN_SECRET, VOICE_TURN_USERNAME and VOICE_TURN_CREDENTIAL need VOICE_TURN_URLS');
+        }
+        return null;
+    }
+
+    const urls = parseIceUrls('VOICE_TURN_URLS', urlsText, ['turn', 'turns']);
+    if (secret !== '') {
+        return { urls, secret };
+    }
+    if (username === '' || credential === '') {
+        throw new Error('VOICE_TURN_URLS needs VOICE_TURN_SECRET, or both VOICE_TURN_USERNAME and VOICE_TURN_CREDENTIAL');
+    }
+    return { urls, username, credential };
+};
+
+const parseVoiceConfig = (env) => {
+    return { stunUrls: parseStunUrls(env.VOICE_STUN_URLS), turn: parseTurnRelay(env) };
+};
+
 // Reads the session secret saved in DATA_DIR, creating it on first boot. Keeping it on disk means
 // a restart doesn't sign everyone out.
 const readOrCreateSessionSecret = (dataDir) => {
@@ -246,5 +318,6 @@ export function loadConfig(env = process.env) {
         roomCodeLength: parseRoomCodeLength(env.ROOM_CODE_LENGTH),
         realtimeRateLimit: parseRealtimeRateLimit(env),
         realtimeConnectionLimits: parseRealtimeConnectionLimits(env),
+        voice: parseVoiceConfig(env),
     };
 }

@@ -5,7 +5,24 @@ import { LIMITS } from '@play/protocol';
 import { Sheet } from '@play/ui-kit';
 import { errorMessage } from '@/api/http.js';
 import { useSaveIdentity } from '@/api/queries.js';
+import { capitalizeWords } from '@/identity/displayName.js';
 import { clearPendingHostToken, getPendingHostToken } from '@/identity/hostToken.js';
+
+/**
+ * Capitalises each word of the field's text and returns it. autoCapitalize only asks phone
+ * keyboards to do this; desktop browsers ignore it. The field is updated here, with the caret
+ * put back, because when React sets a new value it moves the caret to the end, and that would
+ * jump while someone fixes an earlier letter.
+ */
+function capitalizeInPlace(input) {
+    const capitalized = capitalizeWords(input.value);
+    if (capitalized !== input.value) {
+        const { selectionStart, selectionEnd } = input;
+        input.value = capitalized;
+        input.setSelectionRange(selectionStart, selectionEnd);
+    }
+    return capitalized;
+}
 
 /**
  * props:
@@ -72,7 +89,7 @@ export function NameSheet({
                 <input
                     className="field"
                     value={name}
-                    onChange={(event) => setName(event.target.value)}
+                    onChange={(event) => setName(capitalizeInPlace(event.target))}
                     placeholder="Your name"
                     aria-label="Your name"
                     maxLength={LIMITS.DISPLAY_NAME_MAX}

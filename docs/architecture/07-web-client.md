@@ -17,6 +17,7 @@ apps/web/src/
   lobby/                Lobby, GameSheet, OptionsForm, InviteSheet, lobbyLogic
   match/                MatchScreen, Results, ranking, useFinalMoment, matchPlayers
   games/                registry.js, useGamePlugin.jsx, one folder per game table
+  voice/                voice chat: voiceStore, VoiceMesh (WebRTC), SpeakingMeter, useVoice, VoiceButton, VoiceSheet, VoiceAudio
   components/           NameSheet, ReconnectBanner, TopBar, Skeletons, ErrorBoundary, ...
 ```
 
@@ -201,6 +202,27 @@ flowchart LR
 - **`model/picks.js` mirrors one server rule** (the payment total) so the sheet can explain a problem before sending. The server still decides.
 
 PlaySkip and PlayFlip follow the same pattern with their own model, hooks and components.
+
+## Voice chat
+
+Voice chat belongs to the room, not to a game, so it lives in the shell (`src/voice/`) and carries on between the lobby, the match and the results. A game opts in with one flag in its registry entry, `voice: true` (PlayFlip has it). The host can override the flag either way with the "Voice chat" switch in the game sheet (`setVoice`). The rule is `isVoiceOn(room, plugin)` in `voiceLogic.js`.
+
+```mermaid
+flowchart LR
+    RR["RoomRoute<br/>useVoiceRoom(room)<br/>VoiceAudio"] --> VS["voiceStore (Zustand)<br/>status, session, mic, deafen,<br/>local mutes, speaking, peers"]
+    VB["VoiceButton + VoiceSheet<br/>(top bars)"] --> VS
+    VS --> Mesh["VoiceMesh<br/>one RTCPeerConnection per other phone"]
+    VS --> Meter["SpeakingMeter<br/>Web Audio levels"]
+    VS -- "voiceJoin / voiceLeave / voiceSignal" --> RS["roomStore socket"]
+    T["a game table"] -- "useVoice()" --> VS
+```
+
+- **Joining is opt-in** (the mic button, "Join voice chat (mic on)"), then the mic is open. The store gets the mic and `GET /api/voice/ice-servers` together, takes a session with `voiceJoin`, and connects to every other session in `room.voice.participants`. Mic and deafen reset on every join; the players this phone muted are remembered per player id in `localStorage` (`play.voice`).
+- **Muting.** "Mute my mic" and "Deafen" (which also mutes the mic) are this phone's. "Mute" next to a player silences them on this phone only. The host also gets "Mute for all" (`voiceMute`), which every phone obeys: the muted phone disables its mic track and the others mute that player's `<audio>`.
+- **Reconnects.** When the socket comes back from reconnecting, the store takes a fresh session and rebuilds the mesh. If the room stops listing this phone's session (voice turned off, a newer tab took over), voice ends here with a toast.
+- **Tables.** `useVoice()` returns `{ isOn, speakingIds, mutedIds, hostMutedIds }`. A table may ring whoever is talking (PlayFlip passes `speaking` and `voiceMuted` to ui-kit's `Avatar`); it doesn't have to, since the lobby seats and the voice sheet show the same.
+
+To add voice to another game: set `voice: true` in its registry entry, and optionally read `useVoice()` in its table.
 
 ## `@play/ui-kit`
 
