@@ -47,7 +47,7 @@ export { ZoneTransitionProvider, useCardAnchor, useZoneAnchor, useZoneTransition
 export { LAND_MS, usePlaybackQueue } from './motion/usePlaybackQueue.js';
 
 // Feedback
-export { SHELL_CUES, cueFor, playCue, playCuesFor, playSound, vibrate } from './feedback/cues.js';
+export { SHELL_CUES, cueFor, playCue, playCuesFor, playFeedbackSound, playSound, preloadSounds, registerSounds, vibrate } from './feedback/cues.js';
 export {
     DEFAULT_FEEDBACK_SETTINGS,
     getFeedbackSettings,

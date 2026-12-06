@@ -2,7 +2,7 @@
 // each batch of events (F2) and the turn cue when this seat gets moves to make.
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { ROOM_ACTION } from '@play/protocol';
-import { GameTheme, Sheet, playCuesFor } from '@play/ui-kit';
+import { GameTheme, SHELL_CUES, Sheet, playCuesFor } from '@play/ui-kit';
 import { TopBar } from '@/components/TopBar.jsx';
 import { SoundButton } from '@/components/SoundButton.jsx';
 import { ErrorBoundary } from '@/components/ErrorBoundary.jsx';
@@ -16,8 +16,9 @@ import { matchPlayers } from './matchPlayers.js';
 /**
  * Plays event cues for every new update, and the turn cue when moves become available. Whether
  * the seat had moves is remembered per match, so a new match's first turn always chimes.
+ * cues: the shell's rows with the game's own (registry.js `cues`) merged over them.
  */
-function useMatchCues(match) {
+function useMatchCues(match, cues) {
     const lastSeenRef = useRef({ matchId: null, hadMoves: false });
     useEffect(() => {
         if (!match) {
@@ -32,8 +33,21 @@ function useMatchCues(match) {
             events.push({ type: 'turnStarted', playerId: match.seat });
         }
         lastSeenRef.current = { matchId: match.matchId, hadMoves: hasMoves };
-        playCuesFor(events, match.seat);
-    }, [match]);
+        playCuesFor(events, match.seat, cues, match.view);
+    }, [match, cues]);
+}
+
+const cuesByGame = new Map();
+
+/** The cue table for a game: SHELL_CUES with its plugin's rows over them, made once per game. */
+function cuesForGame(plugin) {
+    if (!plugin?.cues) {
+        return SHELL_CUES;
+    }
+    if (!cuesByGame.has(plugin.id)) {
+        cuesByGame.set(plugin.id, { ...SHELL_CUES, ...plugin.cues });
+    }
+    return cuesByGame.get(plugin.id);
 }
 
 function MatchMenu({ open, onOpenChange, isHost, onRules, onEndMatch, onLeave }) {
@@ -86,7 +100,7 @@ export function MatchScreen({ room, match, me, onLeave, onPlayedThrough }) {
     const { run, sendCommand } = useRoomActions(room.id);
     const isHost = room.hostPlayerId === me;
     const players = matchPlayers(room, me);
-    useMatchCues(match);
+    useMatchCues(match, cuesForGame(plugin));
 
     async function endMatch() {
         setSheet(null);

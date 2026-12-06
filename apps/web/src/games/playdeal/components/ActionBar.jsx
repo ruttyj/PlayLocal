@@ -2,7 +2,7 @@
 //   confirm    a move aimed at other players, named in full: "Steal Lantern Row from Mia?"
 //   selected   the selected card, what to tap next, and verb chips for moves with no place
 //              (flip a wild, say Nope) or for several moves ending on the same place
-//   turn       whose turn it is, plays left, and the turn's buttons (Draw, Discard, End turn)
+//   turn       whose turn it is and plays left (the turn's buttons are PhaseButtons)
 import { motion } from 'framer-motion';
 import { Avatar, useMotionPreset } from '@play/ui-kit';
 import { cardName } from '../model/cards.js';
@@ -100,11 +100,11 @@ function turnText(ctx, turn) {
 }
 
 /**
- * props (turn mode): turn (turnInfo), turnPlayer ({ name, color }), buttons: [{ label, onClick,
- * primary }]
+ * props (turn mode): turn (turnInfo), turnPlayer ({ name, color }). The turn's own buttons are
+ * the round ones beside the hand (PhaseButtons).
  */
-function TurnBar({ turn, turnPlayer, buttons }) {
-    const { ctx, isSending } = useTable();
+function TurnBar({ turn, turnPlayer }) {
+    const { ctx } = useTable();
     const isMine = turn?.playerId === ctx.viewerId;
     return (
         <div className="pd-bar pd-bar--turn" data-mine={isMine ? '' : undefined}>
@@ -112,29 +112,16 @@ function TurnBar({ turn, turnPlayer, buttons }) {
             <p className="pd-bar__text pd-bar__turn" aria-live="polite">
                 {turnText(ctx, turn)}
             </p>
-            <div className="pd-bar__buttons">
-                {buttons.map((button) => (
-                    <button
-                        key={button.label}
-                        type="button"
-                        className={button.primary ? 'btn-primary btn-sm' : 'btn-ghost btn-sm'}
-                        disabled={isSending}
-                        onClick={button.onClick}
-                    >
-                        {button.label}
-                    </button>
-                ))}
-            </div>
         </div>
     );
 }
 
-export function ActionBar({ turn, turnPlayer, buttons }) {
+export function ActionBar({ turn, turnPlayer }) {
     const { input } = useTable();
     const { variant, transition } = useMotionPreset();
 
     let mode = 'turn';
-    let content = <TurnBar turn={turn} turnPlayer={turnPlayer} buttons={buttons} />;
+    let content = <TurnBar turn={turn} turnPlayer={turnPlayer} />;
     if (input.confirming) {
         mode = 'confirm';
         content = <ConfirmBar />;

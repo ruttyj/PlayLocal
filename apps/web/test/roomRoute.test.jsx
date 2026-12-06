@@ -183,7 +183,7 @@ describe('the room screen across matches', () => {
             expect(events).not.toContainEqual(finalEvent);
         }
         // The new match's first turn still chimes.
-        expect(playCuesFor).toHaveBeenCalledWith([{ type: 'turnStarted', playerId: 1 }], 1);
+        expect(playCuesFor).toHaveBeenCalledWith([{ type: 'turnStarted', playerId: 1 }], 1, expect.any(Object), expect.any(Object));
     });
 });
 

@@ -61,24 +61,34 @@ function Bank({ player }) {
 }
 
 function PendingTray({ request, cards }) {
-    const { ctx, input } = useTable();
+    const { ctx, input, dragHandleProps } = useTable();
     const anchorRef = useZoneAnchor(`pending:${request.id}`);
+    // The tray pulses to say "these are yours to place" until the viewer picks one up; then the
+    // places it can go take over the highlighting.
+    const isPlacingOne = cards.some((card) => input.stateOf(cardKey(card.id)).selected);
     return (
-        <div ref={anchorRef} className="pd-pending" data-zone-id={`pending:${request.id}`}>
+        <div
+            ref={anchorRef}
+            className="pd-pending"
+            data-zone-id={`pending:${request.id}`}
+            data-waiting={isPlacingOne ? undefined : ''}
+        >
             <span className="pd-pending__label">From {ctx.nameOf(request.targetId)} · tap to place</span>
             <div className="pd-pending__cards">
                 {cards.map((card) => {
                     const state = input.stateOf(cardKey(card.id));
+                    // Dragged like a hand card: picking it up selects it and its places glow.
                     return (
-                        <PdCard
-                            key={card.id}
-                            view={ctx.view}
-                            card={card}
-                            size="sm"
-                            selected={state.selected}
-                            className={state.isSource ? 'pd-glow-soft' : ''}
-                            onTap={() => input.tap(cardKey(card.id), () => input.inspect(card))}
-                        />
+                        <div key={card.id} className="pd-pending__slot" {...dragHandleProps(card)}>
+                            <PdCard
+                                view={ctx.view}
+                                card={card}
+                                size="sm"
+                                selected={state.selected}
+                                className={state.isSource ? 'pd-glow-soft' : ''}
+                                onTap={() => input.tap(cardKey(card.id), () => input.inspect(card))}
+                            />
+                        </div>
                     );
                 })}
             </div>

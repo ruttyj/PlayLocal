@@ -21,8 +21,11 @@ export async function handCard(page, handZoneId, index, handSize) {
     return slots.nth(index).locator('button.pk-card');
 }
 
-/** Taps a card and checks the table took it as the selection. */
-export async function selectCard(card) {
-    await card.tap();
+/**
+ * Taps a card and checks the table took it as the selection. tapOptions go to Playwright's tap
+ * (a position for a card partly covered by the next one in a fan).
+ */
+export async function selectCard(card, tapOptions = {}) {
+    await card.tap(tapOptions);
     await expect(card).toHaveAttribute('aria-pressed', 'true');
 }

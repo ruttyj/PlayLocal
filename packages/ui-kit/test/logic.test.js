@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { colorVariables, accentFor, hexToRgbChannels } from '../src/tokens.js';
 import { planFlights, ownerOf } from '../src/motion/planFlights.js';
 import { MOTION_PRESETS } from '../src/motion/presets.js';
@@ -104,6 +104,26 @@ describe('cueFor', () => {
 
     it('ignores events with no cue', () => {
         expect(cueFor({ type: 'somethingElse' }, 1, SHELL_CUES, settings)).toBeNull();
+    });
+
+    it('works out a row\'s sound and haptic per event when they are functions, with the view', () => {
+        const cues = {
+            cardMoved: {
+                who: 'all',
+                haptic: (event, viewerId) => (event.to === `hand:${viewerId}` ? [10] : null),
+                sound: (event, viewerId, view) => `${view.name}:${event.to}`,
+            },
+        };
+        const event = { type: 'cardMoved', to: 'hand:2' };
+        expect(cueFor(event, 2, cues, settings, { name: 'v' })).toEqual({ haptic: [10], sound: 'v:hand:2', volume: 0.7 });
+        expect(cueFor(event, 3, cues, settings, { name: 'v' })).toEqual({ haptic: null, sound: 'v:hand:2', volume: 0.7 });
+    });
+
+    it('doesn\'t ask a sound function when muted', () => {
+        const sound = vi.fn(() => 'x');
+        const cue = cueFor({ type: 'any' }, 1, { any: { who: 'all', haptic: null, sound } }, { ...settings, muted: true });
+        expect(cue.sound).toBeNull();
+        expect(sound).not.toHaveBeenCalled();
     });
 });
 

@@ -106,6 +106,55 @@ describe('PlayDeal table', () => {
         expect(screen.getByRole('button', { name: /Your bank, 0$/ })).toBeInTheDocument();
     });
 
+    it('draws from the pulsing phase ring', async () => {
+        const { runtime } = buildMatch({ hands: { 1: ['CASH_1'] } });
+        renderTable(runtime, 1);
+        expect(screen.getByRole('button', { name: 'Draw' })).toHaveAttribute('data-pulse');
+    });
+
+    it('ends the turn by itself once the plays run out', async () => {
+        localStorage.removeItem('playdeal.autoEndTurn');
+        const { runtime, state } = buildMatch({ drawn: true, options: { actionsPerTurn: 1 }, hands: { 1: ['CASH_3', 'CASH_1'] } });
+        const table = renderTable(runtime, 1);
+
+        await tap(handCard('Money 3'));
+        await tap(screen.getByRole('button', { name: /Your bank, 0: bank it here/ }));
+
+        expect(table.sent).toEqual([{ type: 'bankCard', playerId: 1, cardId: cardIdIn(state, 'bank:1', 'CASH_3') }]);
+        await waitFor(() => expect(table.sent[1]).toMatchObject({ type: 'endTurn' }), { timeout: 2000 });
+        expect(runtime.view(1).turn.playerId).toBe(2);
+    });
+
+    it('keeps the turn open with auto-end off, and the End turn ring pulses instead', async () => {
+        localStorage.removeItem('playdeal.autoEndTurn');
+        const { runtime } = buildMatch({ drawn: true, options: { actionsPerTurn: 1 }, hands: { 1: ['CASH_3', 'CASH_1'] } });
+        const table = renderTable(runtime, 1);
+
+        const toggle = screen.getByRole('button', { name: 'Auto-end turn' });
+        expect(toggle).toHaveAttribute('aria-pressed', 'true');
+        await tap(toggle);
+        expect(toggle).toHaveAttribute('aria-pressed', 'false');
+        expect(localStorage.getItem('playdeal.autoEndTurn')).toBe('off');
+
+        await tap(handCard('Money 3'));
+        await tap(screen.getByRole('button', { name: /Your bank, 0: bank it here/ }));
+        await act(() => new Promise((resolve) => setTimeout(resolve, 1000)));
+
+        expect(table.sent).toHaveLength(1);
+        expect(screen.getByRole('button', { name: 'End turn' })).toHaveAttribute('data-pulse');
+        localStorage.removeItem('playdeal.autoEndTurn');
+    });
+
+    it('dims the phase ring out of turn, and a tap on it sends nothing', async () => {
+        const { runtime } = buildMatch({ hands: { 2: ['CASH_1'] } });
+        const table = renderTable(runtime, 2);
+
+        const ring = screen.getByRole('button', { name: 'Waiting on Jo' });
+        expect(ring).toHaveAttribute('aria-disabled', 'true');
+        await tap(ring);
+        expect(table.sent).toEqual([]);
+    });
+
     it('draws from the turn bar', async () => {
         const { runtime } = buildMatch({ hands: { 1: ['CASH_1'] } });
         const table = renderTable(runtime, 1);
@@ -182,6 +231,30 @@ describe('PlayDeal table', () => {
         await tap(screen.getByRole('button', { name: /New district/ }));
         expect(table.sent.map((command) => command.type)).toEqual(['playAction', 'sayNo', 'sayNo', 'giveIn', 'placeProperty']);
         expect(runtime.view(1).players[0].collections).toHaveLength(1);
+    });
+
+    it('pulses the received cards until one is picked up, and places one dragged to a new district', async () => {
+        const { runtime } = buildMatch({
+            drawn: true,
+            hands: { 1: ['STEAL_PROPERTY'], 2: [] },
+            collections: { 2: [['PROPERTY_GREEN_1']] },
+        });
+        const table = renderTable(runtime, 1);
+        await tap(handCard('Steal Property'));
+        await tap(screen.getByRole('button', { name: /Fernwood Estate/ }));
+        await tap(screen.getByRole('button', { name: 'Steal it' }));
+        table.show(2);
+        await tap(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Let it happen' }));
+        table.show(1);
+
+        const tray = screen.getByText(/From Mia · tap to place/).parentElement;
+        expect(tray).toHaveAttribute('data-waiting');
+        const received = within(tray).getByRole('button', { name: /Fernwood Estate/ });
+        await dragCard(received, () => screen.queryByRole('button', { name: /New district/ }));
+
+        expect(table.sent.map((command) => command.type)).toEqual(['playAction', 'giveIn', 'placeProperty']);
+        expect(runtime.view(1).players[0].collections).toHaveLength(1);
+        expect(screen.queryByText(/From Mia · tap to place/)).not.toBeInTheDocument();
     });
 
     it('swaps in two taps, flips a wild from a verb chip, and builds a house', async () => {

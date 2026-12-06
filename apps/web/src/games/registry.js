@@ -10,12 +10,19 @@
 //   RulesSheet({ open, onOpenChange })                           the rules, as a ui-kit Sheet
 //   Thumbnail()                                                  the game's picture, drawn from cards
 //
+// `cues` (optional) are the game's rows for the F2 cue table, merged over the shell's
+// SHELL_CUES when the shell plays each update's cues, so a game can give its events their own
+// sounds. They are here rather than in the lazy module because the first update's cues play
+// before the table has loaded; a cues module only holds sound URLs, not the sounds themselves.
+//
 // `voice: true` turns voice chat on by default while the room has this game picked (the host
 // can still switch it either way in the lobby). It needs nothing from the game itself: the shell
 // owns voice chat, and a table may show who's talking with useVoice() (src/voice).
 //
 // Games the server hosts but that aren't listed here (the core's example game, climb) are left
 // out of the picker.
+
+import { PLAYDEAL_EVENT_CUES } from './playdeal/cues.js';
 
 export const GAME_PLUGINS = {
     playflip: {
@@ -58,6 +65,7 @@ export const GAME_PLUGINS = {
             maxHandSize: { label: 'Hand limit', min: 1, max: 15 },
             setsToWin: { label: 'Sets to win', min: 1, max: 6 },
         },
+        cues: PLAYDEAL_EVENT_CUES,
         load: () => import('./playdeal/index.jsx'),
     },
 };

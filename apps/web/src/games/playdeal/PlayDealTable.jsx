@@ -1,12 +1,13 @@
 // PlayDeal's table (C1 option A "stacked bands"): opponents, the centre, any open request, the
-// viewer's districts and bank, the action bar and the hand, in that order down a portrait
-// phone; side by side in landscape and on desktop (playdeal.css).
+// viewer's districts and bank, the action bar and the hand with the turn's round buttons beside
+// it, in that order down a portrait phone; side by side in landscape and on desktop
+// (playdeal.css). The viewer's own area sits against the bottom of the screen.
 //
 // Everything the player can do comes from match.legalMoves: cards that are a move's source can
 // be selected, then that move's places glow (G1). Moves with picks open a sheet (C2), and the
 // request waiting on the viewer opens the request sheet. Nothing here decides what is legal.
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { DragGhost, ZoneTransitionProvider, useCardDrag, useMediaQuery, useZoneTransitions } from '@play/ui-kit';
+import { DragGhost, ZoneTransitionProvider, preloadSounds, useCardDrag, useMediaQuery, useZoneTransitions } from '@play/ui-kit';
 import { indexCards } from './model/cards.js';
 import { isCinematicBatch } from './model/narrate.js';
 import { opponentsInTurnOrder, playerOf, requestsWaitingOn, turnInfo } from './model/table.js';
@@ -19,7 +20,9 @@ import { MyTable } from './components/MyTable.jsx';
 import { Opponents } from './components/Opponents.jsx';
 import { PlayDealMoment, RequestBanner } from './components/Overlays.jsx';
 import { PdCard } from './components/PdCard.jsx';
+import { PhaseButtons } from './components/PhaseButtons.jsx';
 import { TableContext } from './components/TableContext.js';
+import { isOutOfPlays, useAutoEndChoice, useAutoEndTurn } from './useAutoEndTurn.js';
 import { useCommandSender, useTableInput } from './useTableInput.js';
 import { useTableStory } from './useTableStory.js';
 import './playdeal.css';
@@ -124,31 +127,55 @@ function useDiscardSheet(discardMove) {
 
 // --- Turn buttons ------------------------------------------------------------------
 
-function turnButtons({ moves, turn, input, discardSheet }) {
-    const buttons = [];
+const NOTHING_TO_DO = () => {};
+
+/** The big phase ring when the viewer has no turn move: why it is dimmed. */
+function waitingAction({ turn, viewerId, nameOf }) {
+    if (!turn) {
+        return { kind: 'waiting', label: 'Waiting', title: 'Waiting for the deal', disabled: true, onClick: NOTHING_TO_DO };
+    }
+    if (turn.playerId === viewerId) {
+        // Their own turn with no turn move is the responses phase: requests still open.
+        return { kind: 'endTurn', label: 'End turn', title: 'Wait until every request is settled', disabled: true, onClick: NOTHING_TO_DO };
+    }
+    const name = nameOf(turn.playerId);
+    return { kind: 'waiting', label: `Waiting on ${name}`, title: `Waiting for ${name} to finish their turn`, disabled: true, onClick: NOTHING_TO_DO };
+}
+
+/**
+ * The big phase ring's action (PhaseButtons): Draw, Discard or End turn when that move is legal,
+ * pulsing when it is the only thing left to do; otherwise a dimmed waiting ring.
+ */
+function phaseAction({ moves, turn, viewerId, nameOf, input, discardSheet }) {
     const drawMove = moveOfType(moves, 'drawCards');
     const discardMove = moveOfType(moves, 'discard');
     const endTurnMove = moveOfType(moves, 'endTurn');
     if (drawMove) {
-        buttons.push({ label: 'Draw', primary: true, onClick: () => input.sendMove(drawMove.command) });
+        return { kind: 'draw', label: 'Draw', title: 'Draw your cards', pulse: true, onClick: () => input.sendMove(drawMove.command) };
     }
     if (discardMove) {
-        buttons.push({ label: 'Discard', primary: true, onClick: discardSheet.reopen });
+        return { kind: 'discard', label: 'Discard', title: 'Too many cards: discard', pulse: true, onClick: discardSheet.reopen };
     }
     if (endTurnMove) {
-        const isOutOfPlays = turn?.playsLeft === 0;
-        buttons.push({ label: 'End turn', primary: isOutOfPlays, onClick: () => input.sendMove(endTurnMove.command) });
+        return {
+            kind: 'endTurn',
+            label: 'End turn',
+            title: "Proceed to the next person's turn",
+            pulse: isOutOfPlays(turn, viewerId),
+            onClick: () => input.sendMove(endTurnMove.command),
+        };
     }
-    return buttons;
+    return waitingAction({ turn, viewerId, nameOf });
 }
 
 // --- Dragging ------------------------------------------------------------------------
 
 /**
- * Dragging a hand card onto a glowing place, alongside tap then tap (G1). Returns the drag and
- * dragHandleProps(card), which is undefined for a card that can't be picked up now.
+ * Dragging a hand card, or a received card waiting to be placed, onto a glowing place, alongside
+ * tap then tap (G1). Returns the drag and dragHandleProps(card), which is undefined for a card
+ * that can't be picked up now.
  */
-function useHandDrag(input) {
+function useTableDrag(input) {
     const drag = useCardDrag({
         onPickUp: (cardId) => input.pickUp(cardKey(cardId)),
         onDrop: (dropKey) => input.dropOn(dropKey),
@@ -185,7 +212,7 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
     const ctx = useMemo(() => ({ view, cards: indexCards(view), nameOf, viewerId }), [view, nameOf, viewerId]);
     const { send, isSending } = useCommandSender(sendCommand);
     const input = useTableInput({ moves, ctx, send });
-    const { drag, dragHandleProps } = useHandDrag(input);
+    const { drag, dragHandleProps } = useTableDrag(input);
     const story = useTableStory(match, ctx, onPlayedThrough);
     const [isLogOpen, setIsLogOpen] = useState(false);
     const isTall = useMediaQuery('(min-height: 760px)');
@@ -212,9 +239,27 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
     const discardSheet = useDiscardSheet(discardMove);
     const opponents = useOpenOpponents(input.step, viewerId);
     const isMyActionPhase = turn?.playerId === viewerId && turn?.phase === 'action';
+    const [isAutoEndOn, toggleAutoEnd] = useAutoEndChoice();
+    useAutoEndTurn({
+        turn,
+        viewerId,
+        endTurnMove: moveOfType(moves, 'endTurn'),
+        isOn: isAutoEndOn,
+        isHolding: input.hasSelection || Boolean(input.confirming),
+        isSending,
+        sendMove: input.sendMove,
+    });
+    useEffect(() => {
+        preloadSounds();
+    }, []);
+
+    let autoEnd = null;
+    if (!readOnly && turn) {
+        autoEnd = { isOn: isAutoEndOn, onToggle: toggleAutoEnd };
+    }
 
     // Cards still flying in are drawn once they land (a flight that never runs ends on a timer).
-    const table = { ctx, input, hiddenIds: inFlight, moves, isSending };
+    const table = { ctx, input, hiddenIds: inFlight, moves, isSending, dragHandleProps };
 
     function handCardState(card) {
         const state = input.stateOf(cardKey(card.id));
@@ -248,17 +293,24 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
                 <div className="pd-table__me">
                     {me && <MyTable player={me} />}
                     <div className="pd-dock">
-                        <ActionBar turn={turn} turnPlayer={turn ? infoOf(turn.playerId) : null} buttons={turnButtons({ moves, turn, input, discardSheet })} />
-                        <HandFan
-                            view={view}
-                            cards={view.hand}
-                            size={isTall ? 'lg' : 'md'}
-                            zoneId={`hand:${viewerId}`}
-                            stateOf={handCardState}
-                            onTap={(card) => input.tap(cardKey(card.id), () => input.inspect(card))}
-                            hiddenIds={inFlight}
-                            dragHandleProps={dragHandleProps}
-                        />
+                        <ActionBar turn={turn} turnPlayer={turn ? infoOf(turn.playerId) : null} />
+                        <div className="pd-dock__row">
+                            <HandFan
+                                view={view}
+                                cards={view.hand}
+                                size={isTall ? 'lg' : 'md'}
+                                zoneId={`hand:${viewerId}`}
+                                stateOf={handCardState}
+                                onTap={(card) => input.tap(cardKey(card.id), () => input.inspect(card))}
+                                hiddenIds={inFlight}
+                                dragHandleProps={dragHandleProps}
+                            />
+                            <PhaseButtons
+                                action={phaseAction({ moves, turn, viewerId, nameOf, input, discardSheet })}
+                                autoEnd={autoEnd}
+                                isSending={isSending}
+                            />
+                        </div>
                     </div>
                 </div>
             </div>

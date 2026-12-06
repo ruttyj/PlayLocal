@@ -48,15 +48,21 @@ export function chooseMove(moves) {
 
 // --- Taps ------------------------------------------------------------------------
 
-function barButton(page, name) {
-    return page.locator('.pd-bar').getByRole('button', { name, exact: true });
+// The turn's moves are the round phase ring beside the hand; its accessible name is the move.
+function phaseRing(page, name) {
+    return page.locator('.pd-phase').getByRole('button', { name, exact: true });
 }
+
+// Each card in the fan lies under the next one's left side, so a player taps the strip showing
+// on its left; the centre may be covered when the hand is long.
+const VISIBLE_STRIP_TAP = { x: 14 };
 
 async function tapHandCard(player, cardId) {
     const { view } = player.match;
     const index = view.hand.findIndex((card) => card.id === cardId);
     const card = await handCard(player.page, `hand:${view.viewerId}`, index, view.hand.length);
-    await selectCard(card);
+    const box = await card.boundingBox();
+    await selectCard(card, { position: { x: VISIBLE_STRIP_TAP.x, y: box.height / 2 } });
 }
 
 function targetFor(page, target) {
@@ -71,21 +77,30 @@ function targetFor(page, target) {
 async function discard(page) {
     const dialog = page.getByRole('dialog', { name: 'Too many cards' });
     if (!(await dialog.isVisible())) {
-        await barButton(page, 'Discard').tap();
+        await phaseRing(page, 'Discard').tap();
     }
     await dialog.locator('.btn-primary').tap();
 }
 
-/** Makes one move for `player` by tapping; returns the move. */
+function isOutOfPlays(view) {
+    return view.turn.actionsUsed >= view.settings.actionsPerTurn;
+}
+
+/**
+ * Makes one move for `player` by tapping; returns the move. A player out of plays doesn't tap
+ * End turn: the table's auto-end (on by default) sends it, and the caller waits for it to land.
+ */
 export async function playOneMove(player) {
     const move = chooseMove(player.legalMoves);
     const { page } = player;
     const { type } = move.command;
 
     if (type === 'drawCards') {
-        await barButton(page, 'Draw').tap();
+        await phaseRing(page, 'Draw').tap();
     } else if (type === 'endTurn') {
-        await barButton(page, 'End turn').tap();
+        if (!isOutOfPlays(player.match.view)) {
+            await phaseRing(page, 'End turn').tap();
+        }
     } else if (type === 'discard') {
         await discard(page);
     } else {
