@@ -1079,6 +1079,15 @@ test('the host seat link is the local server with the host token, once the serve
     assert.equal(harness.session.getHostSeatUrl(), null);
 });
 
+test('with a client port, the tunnel and the host seat go there and the server keeps its own', async () => {
+    const harness = createHarness({ clientPort: 5173 });
+    await startHosting(harness);
+
+    assert.equal(harness.servers[0].port, 7007);
+    assert.equal(harness.tunnels[0].port, 5173);
+    assert.equal(harness.session.getHostSeatUrl(), 'http://localhost:5173/?hostToken=host-token-1');
+});
+
 test('buildHostSeatUrl escapes the token for the query string', () => {
     assert.equal(buildHostSeatUrl(7100, 'a+b/c'), 'http://localhost:7100/?hostToken=a%2Bb%2Fc');
 });

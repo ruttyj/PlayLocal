@@ -147,3 +147,24 @@ export async function pickPort(options = {}) {
     }
     return askForFreePort(options.host);
 }
+
+/**
+ * One port for each preferred port, all different: the preferred one when it is free, otherwise
+ * any free port. Nothing is bound in between, so without the check the OS could offer the same
+ * port twice.
+ * @param {number[]} preferredPorts
+ * @param {Omit<PickPortOptions, 'preferredPort'>} [options]
+ * @returns {Promise<number[]>}
+ */
+export async function pickDistinctPorts(preferredPorts, options = {}) {
+    const askForFreePort = options.findFreePort ?? findFreePort;
+    const ports = [];
+    for (const preferredPort of preferredPorts) {
+        let port = await pickPort({ ...options, preferredPort });
+        while (ports.includes(port)) {
+            port = await askForFreePort(options.host);
+        }
+        ports.push(port);
+    }
+    return ports;
+}

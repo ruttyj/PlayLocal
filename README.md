@@ -101,6 +101,12 @@ Needs Node 20 or newer. From the repository root:
 
     npm run desktop
 
+**The launcher, for development**, with live reload for everyone playing:
+
+    npm run dev
+
+Press "Start hosting" as usual. Edits to the web client show up at once on every connected device, through the tunnel too, and edits to the server or a game's rules restart the server, which matches survive. It keeps its own settings and data, apart from an installed launcher's. While hosting this way, anyone with the link can read the web client's source. Changes to `apps/desktop/src/main` need a restart.
+
 **Server and client separately**, for development:
 
     npm run build -w @play/web     # the client, served by the server from apps/web/dist

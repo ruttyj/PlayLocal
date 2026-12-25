@@ -14,6 +14,7 @@
   },
   "scripts": {
     "test": "npm test --workspaces --if-present",
+    "dev": "npm run dev -w @play/desktop --",
     "desktop": "npm run desktop -w @play/desktop",
     "desktop:dist": "npm run dist -w @play/desktop --",
     "e2e": "npm run e2e -w @play/e2e --",

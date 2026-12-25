@@ -19,6 +19,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createAppUpdater, inAppInstallSupport } from './appUpdater.js';
 import { resolveCloudflaredPath, resolveServerPaths } from './binaries.js';
+import { createDevFork, readDevMode, reportUrlAfterRestart } from './devMode.js';
 import { reportPublicUrl } from './hostApi.js';
 import { createHostingSession, installQuitCleanup } from './hostingSession.js';
 import { createSenderCheck, registerIpcHandlers } from './ipc.js';
@@ -40,6 +41,8 @@ const RENDERER_FILE = path.join(DESKTOP_ROOT, 'dist-renderer', 'index.html');
 const ICON_PATH = path.join(DESKTOP_ROOT, 'build-resources', 'icon.png');
 // Running from source with the renderer's Vite dev server, e.g. http://localhost:5174.
 const RENDERER_DEV_URL = process.env.PLAY_LAUNCHER_RENDERER_URL;
+// Set by `npm run dev`; null in a normal run.
+const DEV_MODE = readDevMode({ env: process.env, isPackaged: app.isPackaged, desktopRoot: DESKTOP_ROOT });
 // Matches --surface in src/renderer/launcher.css, so the window shows it, not a white flash,
 // while the page loads.
 const BACKGROUND_COLOR = '#14161f';
@@ -73,7 +76,8 @@ function forkUtility(modulePath, args, options) {
 function createHosting() {
     const appDataDir = app.getPath('userData');
     const layout = { isPackaged: app.isPackaged, resourcesPath: process.resourcesPath, desktopRoot: DESKTOP_ROOT };
-    const serverPaths = resolveServerPaths(layout);
+    const serverPaths = DEV_MODE?.serverPaths ?? resolveServerPaths(layout);
+    const fork = DEV_MODE ? createDevFork(DEV_MODE) : forkUtility;
     const cloudflaredPath = resolveCloudflaredPath({ ...layout, platform: process.platform, arch: process.arch });
 
     const settingsStore = createSettingsStore({
@@ -82,12 +86,21 @@ function createHosting() {
         onWarning: (message) => console.warn(`[launcher] ${message}`),
     });
     const keepAwake = createKeepAwake({ powerSaveBlocker, powerMonitor });
+    // The last thing the server was told about its URL, repeated when dev mode restarts it.
+    let lastReport = null;
     // Settings are read per start, so a port, folder, room code length or voice relay changed in
     // the launcher applies to the next start.
     const session = createHostingSession({
-        pickPort: () => pickPort({ preferredPort: settingsStore.load().preferredPort }),
+        pickPort: async () => {
+            // In dev, Vite already proxies to a port chosen when it started.
+            if (DEV_MODE) {
+                return DEV_MODE.serverPort;
+            }
+            return pickPort({ preferredPort: settingsStore.load().preferredPort });
+        },
+        clientPort: DEV_MODE?.clientPort,
         createServer: ({ port, hostToken }) => createServerProcess({
-            fork: forkUtility,
+            fork,
             fetch: globalThis.fetch,
             ...serverPaths,
             dataDir: settingsStore.load().dataDir,
@@ -98,10 +111,16 @@ function createHosting() {
         }),
         createTunnel: ({ port }) => createTunnelProcess({ spawn, binaryPath: cloudflaredPath, port }),
         createRoomWatcher: ({ port, hostToken }) => createRoomWatcher({ fetch: globalThis.fetch, port, hostToken }),
-        reportPublicUrl: (input) => reportPublicUrl({ fetch: globalThis.fetch, ...input }),
+        reportPublicUrl: (input) => {
+            lastReport = input;
+            return reportPublicUrl({ fetch: globalThis.fetch, ...input });
+        },
         waitForPublicUrl,
         keepAwake,
     });
+    if (DEV_MODE) {
+        reportUrlAfterRestart(session, (publicUrl) => reportPublicUrl({ fetch: globalThis.fetch, ...lastReport, publicUrl }));
+    }
     session.on('log', ({ source, line }) => console.log(`[${source}] ${line}`));
     session.on('state', (snapshot) => console.log(`[launcher] ${snapshot.status}`));
 
@@ -318,6 +337,12 @@ function focusMainWindow() {
         mainWindow.restore();
     }
     mainWindow.focus();
+}
+
+// Dev has its own settings, data and single-instance lock, so it runs beside an installed launcher
+// and never touches its rooms.
+if (DEV_MODE) {
+    app.setPath('userData', `${app.getPath('userData')}-dev`);
 }
 
 // One launcher per user: a second copy would fight over the port and the data folder.

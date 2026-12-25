@@ -15,10 +15,10 @@ function scriptedCheck(answers) {
     return { check, calls };
 }
 
-test('resolves true as soon as the URL answers', async () => {
+test('resolves true at the first answer when one is enough', async () => {
     const { check, calls } = scriptedCheck([true]);
 
-    const isAnswering = await waitForPublicUrl({ url: URL_A, signal: new AbortController().signal, check });
+    const isAnswering = await waitForPublicUrl({ url: URL_A, signal: new AbortController().signal, check, settleMs: 0, requiredAnswers: 1 });
 
     assert.equal(isAnswering, true);
     assert.deepEqual(calls, [URL_A]);
@@ -31,11 +31,29 @@ test('keeps checking until the URL answers', async () => {
         url: URL_A,
         signal: new AbortController().signal,
         check,
+        settleMs: 0,
         intervalMs: 1,
+        requiredAnswers: 1,
     });
 
     assert.equal(isAnswering, true);
     assert.equal(calls.length, 3);
+});
+
+test('a failed check restarts the count of answers in a row', async () => {
+    const { check, calls } = scriptedCheck([true, true, false, true]);
+
+    const isAnswering = await waitForPublicUrl({
+        url: URL_A,
+        signal: new AbortController().signal,
+        check,
+        settleMs: 0,
+        intervalMs: 1,
+        requiredAnswers: 3,
+    });
+
+    assert.equal(isAnswering, true);
+    assert.equal(calls.length, 6);
 });
 
 test('gives up with false once the timeout has passed', async () => {
@@ -51,6 +69,7 @@ test('gives up with false once the timeout has passed', async () => {
         signal: new AbortController().signal,
         check: advancingCheck,
         now: () => clock.now,
+        settleMs: 0,
         intervalMs: 1,
         timeoutMs: 1000,
     });
@@ -63,11 +82,23 @@ test('aborting while waiting between checks rejects with the reason', async () =
     const controller = new AbortController();
     const reason = new Error('cloudflared exited with code 1');
 
-    const waiting = waitForPublicUrl({ url: URL_A, signal: controller.signal, check, intervalMs: 60 * 1000, timeoutMs: 10 * 60 * 1000 });
-    await new Promise((resolve) => setImmediate(resolve));
+    const waiting = waitForPublicUrl({ url: URL_A, signal: controller.signal, check, settleMs: 0, intervalMs: 60 * 1000, timeoutMs: 10 * 60 * 1000 });
+    await new Promise((resolve) => setTimeout(resolve, 20));
     controller.abort(reason);
 
     await assert.rejects(waiting, (error) => error === reason);
+});
+
+test('aborting before the first check rejects without asking for the URL', async () => {
+    const { check, calls } = scriptedCheck([true]);
+    const controller = new AbortController();
+    const reason = new Error('Hosting stopped');
+
+    const waiting = waitForPublicUrl({ url: URL_A, signal: controller.signal, check, settleMs: 60 * 1000 });
+    controller.abort(reason);
+
+    await assert.rejects(waiting, (error) => error === reason);
+    assert.equal(calls.length, 0);
 });
 
 test('aborting during a check rejects even if the check then succeeds', async () => {
@@ -78,5 +109,5 @@ test('aborting during a check rejects even if the check then succeeds', async ()
         return true;
     };
 
-    await assert.rejects(waitForPublicUrl({ url: URL_A, signal: controller.signal, check }), (error) => error === reason);
+    await assert.rejects(waitForPublicUrl({ url: URL_A, signal: controller.signal, check, settleMs: 0 }), (error) => error === reason);
 });

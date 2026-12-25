@@ -81,16 +81,18 @@ function isSelected(selected, id) {
  *   selected    the selected id, or an array / Set of ids
  *   onSelect?   (id) => void, called on tap; without it the hand is read-only
  *   size        card size ('md')
+ *   cardWidth?  the cards' width in px, instead of the size's own
  *   zoneId?     flight anchor id (e.g. 'hand:2')
  *   hiddenIds?  a Set of ids not to draw (cards still flying in)
  *   dragHandleProps?  (id) => props for a card's slot, or undefined when it can't be dragged
  *               (useCardDrag's handleProps), so a card can also be dragged onto a glowing place
  */
-export function Hand({ cards, selected = null, onSelect, size = 'md', zoneId, hiddenIds, dragHandleProps, label = 'Your hand' }) {
+export function Hand({ cards, selected = null, onSelect, size = 'md', cardWidth: customWidth, zoneId, hiddenIds, dragHandleProps, label = 'Your hand' }) {
     const [measureRef, containerWidth] = useElementWidth(360);
     const anchorRef = useZoneAnchor(zoneId);
     const { transition } = useMotionPreset();
-    const cardWidth = cardWidths[size];
+    const cardWidth = customWidth ?? cardWidths[size];
+    const cardStyle = customWidth ? { '--w': `${customWidth}px` } : undefined;
     const { slots, scrolls } = fanLayout({ count: cards.length, cardWidth, containerWidth });
 
     const setRefs = (element) => {
@@ -125,6 +127,7 @@ export function Hand({ cards, selected = null, onSelect, size = 'md', zoneId, hi
                         <Card
                             face={card.face}
                             size={size}
+                            style={cardStyle}
                             selected={cardIsSelected}
                             disabled={card.disabled}
                             onTap={onSelect ? () => onSelect(card.id) : undefined}

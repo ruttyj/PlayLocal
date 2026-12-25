@@ -3,12 +3,29 @@ import { act, fireEvent, render, renderHook } from '@testing-library/react';
 import { MotionGlobalConfig } from 'framer-motion';
 import { GameRuntime } from '@play/core';
 import { playSkip } from '@play/game-playskip';
-import { buildPileFace, faceOf, wildFace } from '../src/games/playskip/faces.js';
-import { buildHint, landedCards, outcomeSummary, readBuildPiles, readOpponents, seatsAfter } from '../src/games/playskip/tableModel.js';
+import { ZoneTransitionProvider, paper } from '@play/ui-kit';
+import { buildPileFace, cascadeFace, faceOf, numberFace, wildFace } from '../src/games/playskip/faces.js';
+import { buildHint, cascadeOf, landedCards, outcomeSummary, readBuildPiles, readOpponents, seatsAfter } from '../src/games/playskip/tableModel.js';
 import { buildableCardIds, movesBySource, nextSelection, sourcelessMove, targetsFor } from '../src/games/playskip/targeting.js';
 import { clearedPiles, isBigMoment, splitAtClears } from '../src/games/playskip/events.js';
 import { PlaySkipTable } from '../src/games/playskip/PlaySkipTable.jsx';
-import { useEventSegments } from '../src/games/playskip/hooks.js';
+import {
+    useCallouts,
+    useClearBursts,
+    useEventSegments,
+    useHasMoved,
+    useLowStock,
+    useStreak,
+    useTurnNudge,
+    useTurnStartCount,
+    useTurnTitle,
+} from '../src/games/playskip/hooks.js';
+import { CALLOUT, withCallout, withoutKind } from '../src/games/playskip/callouts.js';
+import { lowStockAlerts, stackDepths, stockHeat } from '../src/games/playskip/stockPile.js';
+import { NO_STOCK_RUN, isMilestone, isStreak, milestoneMoment, stockRunAfter } from '../src/games/playskip/moments.js';
+import { OpponentStrip } from '../src/games/playskip/Opponents.jsx';
+import { StreakBadge } from '../src/games/playskip/StreakBadge.jsx';
+import { wideLayout } from '../src/games/playskip/wideLayout.js';
 import { dragCard } from './dragCard.js';
 
 const DEFINITIONS = { NUMBER_5: { number: 5 }, NUMBER_12: { number: 12 }, WILD: { tags: ['wild'] } };
@@ -25,13 +42,41 @@ const discard = (cardId, pile) => ({
 });
 const moved = (cardId, from, to) => ({ type: 'cardMoved', cardId, from, to });
 
+/** The WCAG relative luminance of '#rrggbb'. */
+function luminance(hex) {
+    const [red, green, blue] = [1, 3, 5].map((start) => {
+        const channel = parseInt(hex.slice(start, start + 2), 16) / 255;
+        return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+}
+
+/** The WCAG contrast ratio of a colour on a lighter background. */
+function contrast(color, background) {
+    return (luminance(background) + 0.05) / (luminance(color) + 0.05);
+}
+
 describe('PlaySkip faces', () => {
-    it('draws numbers teal and wilds as a star, or the number they were played as', () => {
+    it('draws numbers, and wilds as a star, or the number they were played as', () => {
         expect(faceOf({ id: 1, key: 'NUMBER_5' }, DEFINITIONS)).toMatchObject({ big: '5', corner: '5' });
         expect(faceOf({ id: 2, key: 'WILD', playedAs: null }, DEFINITIONS)).toMatchObject({ big: '★', label: 'Wild' });
         expect(faceOf({ id: 2, key: 'WILD', playedAs: 7 }, DEFINITIONS)).toEqual(wildFace(7));
         expect(wildFace(7)).toMatchObject({ big: '7', corner: '★', ariaLabel: 'Wild, played as 7' });
         expect(faceOf(null, DEFINITIONS)).toBeNull();
+        expect(cascadeFace({ id: 2, key: 'WILD', playedAs: null }, DEFINITIONS)).toMatchObject({ big: '★', corner: '★' });
+        expect(cascadeFace({ id: 1, key: 'NUMBER_5' }, DEFINITIONS)).toEqual(numberFace(5));
+    });
+
+    it('gives every number its own colour, readable on the card, and wilds one of their own', () => {
+        const tones = [];
+        for (let number = 1; number <= 12; number += 1) {
+            tones.push(numberFace(number).tone);
+        }
+        expect(new Set([...tones, wildFace().tone]).size).toBe(13);
+        for (const tone of tones) {
+            expect(contrast(tone, paper.face)).toBeGreaterThan(3.5);
+        }
+        expect(wildFace(10).tone).toBe(wildFace().tone);
     });
 
     it('gives a build pile top the 1→12 tick bar', () => {
@@ -173,6 +218,284 @@ describe('PlaySkip events', () => {
         } finally {
             vi.useRealTimers();
         }
+    });
+});
+
+describe('PlaySkip desktop layout', () => {
+    it('keeps the phone layout in small windows', () => {
+        expect(wideLayout({ width: 390, height: 844, opponentCount: 1 })).toBeNull();
+        expect(wideLayout({ width: 1280, height: 500, opponentCount: 1 })).toBeNull();
+    });
+
+    it('grows the cards with the window, held back by its shorter side', () => {
+        const laptop = wideLayout({ width: 1280, height: 720, opponentCount: 1 });
+        const monitor = wideLayout({ width: 1920, height: 1080, opponentCount: 1 });
+        const tallAndNarrow = wideLayout({ width: 1000, height: 1400, opponentCount: 1 });
+        expect(monitor.build).toBeGreaterThan(laptop.build);
+        expect(monitor.hand).toBeLessThan(monitor.build);
+        expect(tallAndNarrow.build).toBeLessThan(monitor.build);
+        expect(monitor.isStacked).toBe(false);
+        expect(tallAndNarrow.isStacked).toBe(true);
+    });
+
+    it('shrinks the opponents to fit five side by side', () => {
+        const one = wideLayout({ width: 1280, height: 720, opponentCount: 1 });
+        const five = wideLayout({ width: 1280, height: 720, opponentCount: 5 });
+        expect(five.build).toBe(one.build);
+        expect(five.opponent).toBeLessThan(one.opponent);
+    });
+});
+
+describe('PlaySkip discard piles', () => {
+    const CARDS = [
+        { id: 1, key: 'NUMBER_12' },
+        { id: 2, key: 'NUMBER_12' },
+        { id: 3, key: 'NUMBER_5' },
+        { id: 4, key: 'WILD', playedAs: null },
+        { id: 5, key: 'NUMBER_12' },
+    ];
+
+    function opponentWith(seat, cards) {
+        const discards = [1, 2, 3, 4].map((pileNumber) => ({ pileNumber, zoneId: `discard:${seat}:${pileNumber}`, cards: pileNumber === 1 ? cards : [] }));
+        return { seat, name: `P${seat}`, online: true, handCount: 5, stock: { zoneId: `stock:${seat}`, count: 0, top: null }, discards };
+    }
+
+    function renderStrip(opponents, inFlight = new Set()) {
+        return render(
+            <ZoneTransitionProvider>
+                <OpponentStrip opponents={opponents} turnSeat={1} definitions={DEFINITIONS} inFlight={inFlight} isWide={false} run={NO_STOCK_RUN} />
+            </ZoneTransitionProvider>,
+        );
+    }
+
+    it('cascades the top three cards and counts the rest', () => {
+        expect(cascadeOf([])).toEqual({ shown: [], notShown: 0 });
+        expect(cascadeOf(CARDS.slice(0, 3))).toEqual({ shown: CARDS.slice(0, 3), notShown: 0 });
+        expect(cascadeOf(CARDS)).toEqual({ shown: CARDS.slice(2), notShown: 2 });
+    });
+
+    it("shows a lone opponent's cards cascaded, the top one last", () => {
+        const { getByLabelText } = renderStrip([opponentWith(2, CARDS)]);
+        const pile = getByLabelText('Discard 1: 12, on Wild, 5 and 2 more');
+        const faces = [...pile.querySelectorAll('.pk-card__big')].map((face) => face.textContent);
+        expect(faces).toEqual(['5', '★', '12']);
+        expect(pile.textContent).toContain('+2');
+        expect(getByLabelText('Discard 2: empty')).toBeTruthy();
+    });
+
+    it('cascades the small tiles of several opponents too', () => {
+        const { getByLabelText } = renderStrip([opponentWith(2, CARDS), opponentWith(3, [])]);
+        const pile = getByLabelText('Discard 1: 12, on Wild, 5 and 2 more');
+        const tiles = [...pile.querySelectorAll('.pc-mini')];
+        expect(tiles.map((tile) => tile.textContent)).toEqual(['5', '★', '12']);
+        expect(tiles.map((tile) => tile.hasAttribute('data-buried'))).toEqual([true, true, false]);
+    });
+
+    it('leaves out a card that is still flying there', () => {
+        const { getByLabelText } = renderStrip([opponentWith(2, CARDS.slice(0, 3))], new Set([3]));
+        expect(getByLabelText('Discard 1: 12, on 12')).toBeTruthy();
+    });
+});
+
+describe('PlaySkip stock piles', () => {
+    it('gets thinner with every card played, down to a single card', () => {
+        expect(stackDepths(1)).toEqual([]);
+        for (let count = 2; count <= 30; count += 1) {
+            const deepest = stackDepths(count).at(-1);
+            expect(deepest).toBeGreaterThan(stackDepths(count - 1).at(-1) ?? 0);
+            expect(deepest).toBeLessThanOrEqual(1);
+        }
+    });
+
+    it('heats up over the last three cards', () => {
+        expect([0, 1, 2, 3, 4, 30].map(stockHeat)).toEqual([0, 3, 2, 1, 0, 0]);
+    });
+
+    it('alerts when a stock runs low and at its last card, and at nothing else', () => {
+        const alertsFor = (before, after) => lowStockAlerts({ 1: before }, { 1: after });
+        expect(alertsFor(4, 3)).toEqual([{ seat: 1, count: 3 }]);
+        expect(alertsFor(3, 2)).toEqual([]);
+        expect(alertsFor(2, 1)).toEqual([{ seat: 1, count: 1 }]);
+        expect(alertsFor(1, 0)).toEqual([]);
+        expect(lowStockAlerts({}, { 1: 3 })).toEqual([]);
+    });
+
+    it('stays quiet for a small starting stock, a repeated update and a finished match', () => {
+        const onLow = vi.fn();
+        const update = (mine, theirs, outcome = null) => ({
+            outcome,
+            view: { players: [1, 2], zones: { 'stock:1': { count: mine }, 'stock:2': { count: theirs } } },
+        });
+        const { rerender } = renderHook(({ match }) => useLowStock(match, 1, onLow), { initialProps: { match: update(3, 4) } });
+        expect(onLow).not.toHaveBeenCalled();
+        rerender({ match: update(3, 3) });
+        rerender({ match: update(3, 3) });
+        expect(onLow.mock.calls).toEqual([[{ seat: 2, count: 3 }]]);
+        rerender({ match: update(1, 3, { winners: [2] }) });
+        expect(onLow).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('PlaySkip callouts', () => {
+    const callout = (kind, name = kind) => ({ kind, moment: { key: name }, holdMs: 1000 });
+    const names = (queue) => queue.map((entry) => entry.moment.key);
+
+    it('lets the showing one finish, then goes by priority', () => {
+        let queue = [];
+        for (const kind of [CALLOUT.STREAK, CALLOUT.STREAK, CALLOUT.LOW_STOCK, CALLOUT.TURN]) {
+            queue = withCallout(queue, callout(kind));
+        }
+        expect(names(queue)).toEqual(['streak', 'turn', 'lowStock', 'streak']);
+        expect(names(withoutKind(queue, CALLOUT.TURN))).toEqual(['streak', 'lowStock', 'streak']);
+        expect(withoutKind([], CALLOUT.TURN)).toEqual([]);
+    });
+
+    it('shows them one at a time with a gap, losing none', () => {
+        vi.useFakeTimers();
+        onTestFinished(() => vi.useRealTimers());
+        const { result } = renderHook(() => useCallouts());
+        act(() => {
+            result.current.add(callout(CALLOUT.LOW_STOCK));
+            result.current.add(callout(CALLOUT.STREAK));
+        });
+        expect(result.current.moment.key).toBe('lowStock');
+        act(() => vi.advanceTimersByTime(1000));
+        expect(result.current.moment).toBeNull();
+        act(() => vi.advanceTimersByTime(300));
+        expect(result.current.moment.key).toBe('streak');
+        act(() => vi.advanceTimersByTime(1300));
+        expect(result.current.moment).toBeNull();
+    });
+});
+
+describe('PlaySkip turn alerts', () => {
+    it('nudges after 20 seconds, then every 40, until the player does something', () => {
+        vi.useFakeTimers();
+        onTestFinished(() => vi.useRealTimers());
+        const onNudge = vi.fn();
+        const { rerender } = renderHook(({ isWaiting, activity }) => useTurnNudge(isWaiting, activity, onNudge), {
+            initialProps: { isWaiting: true, activity: 'a' },
+        });
+        vi.advanceTimersByTime(19_900);
+        expect(onNudge).toHaveBeenCalledTimes(0);
+        vi.advanceTimersByTime(200);
+        expect(onNudge).toHaveBeenCalledTimes(1);
+        vi.advanceTimersByTime(40_000);
+        expect(onNudge).toHaveBeenCalledTimes(2);
+
+        rerender({ isWaiting: true, activity: 'b' });
+        vi.advanceTimersByTime(19_900);
+        expect(onNudge).toHaveBeenCalledTimes(2);
+        rerender({ isWaiting: false, activity: 'b' });
+        vi.advanceTimersByTime(60_000);
+        expect(onNudge).toHaveBeenCalledTimes(2);
+    });
+
+    it('knows when the player has made their first move of the turn', () => {
+        const { result, rerender } = renderHook(({ isMyTurn, count }) => useHasMoved(isMyTurn, count), { initialProps: { isMyTurn: false, count: 4 } });
+        rerender({ isMyTurn: true, count: 5 });
+        expect(result.current).toBe(false);
+        rerender({ isMyTurn: true, count: 6 });
+        expect(result.current).toBe(true);
+        rerender({ isMyTurn: false, count: 7 });
+        rerender({ isMyTurn: true, count: 8 });
+        expect(result.current).toBe(false);
+    });
+
+    it('says so in the tab title, and puts the title back', () => {
+        document.title = 'Play';
+        const { rerender, unmount } = renderHook(({ isMyTurn }) => useTurnTitle(isMyTurn), { initialProps: { isMyTurn: true } });
+        expect(document.title).toBe('Your turn!');
+        rerender({ isMyTurn: false });
+        expect(document.title).toBe('Play');
+        rerender({ isMyTurn: true });
+        unmount();
+        expect(document.title).toBe('Play');
+    });
+});
+
+describe('PlaySkip moments', () => {
+    const stockPlay = (seat) => moved(7, `stock:${seat}`, 'build:1');
+
+    it('counts the stock cards one player plays in a turn', () => {
+        const one = stockRunAfter(NO_STOCK_RUN, [stockPlay(1)]);
+        expect(isStreak(one)).toBe(false);
+        // Hand cards in between neither add to the run nor end it.
+        const two = stockRunAfter(one, [moved(8, 'hand:1', 'build:2'), stockPlay(1)]);
+        expect(two).toEqual({ seat: 1, count: 2 });
+        expect(isStreak(two)).toBe(true);
+        expect(stockRunAfter(two, [{ type: 'turnStarted', playerId: 2 }])).toEqual(NO_STOCK_RUN);
+    });
+
+    it('calls out every fifth card, naming the player', () => {
+        const milestones = [1, 2, 3, 4, 5, 6, 9, 10, 15].filter((count) => isMilestone({ seat: 1, count }));
+        expect(milestones).toEqual([5, 10, 15]);
+        expect(isMilestone(NO_STOCK_RUN)).toBe(false);
+
+        const players = [{ seat: 2, name: 'Jo' }];
+        expect(milestoneMoment({ seat: 1, count: 5 }, players, 1)).toMatchObject({ title: "You're on fire!", detail: 'You · 5 stock cards this turn' });
+        expect(milestoneMoment({ seat: 2, count: 5 }, players, 1)).toMatchObject({ title: 'On fire!', detail: 'Jo · 5 stock cards this turn' });
+        expect(milestoneMoment({ seat: 2, count: 10 }, players, 1)).toMatchObject({ title: 'Unstoppable!' });
+    });
+
+    it('counts a streak until the turn ends, and reports a milestone once', () => {
+        const onMilestone = vi.fn();
+        const update = (commandCount, events) => ({ commandCount, events, outcome: null });
+        const { result, rerender } = renderHook(({ match }) => useStreak(match, 1, onMilestone), { initialProps: { match: update(0, []) } });
+
+        for (let count = 1; count <= 4; count += 1) {
+            rerender({ match: update(count, [stockPlay(2)]) });
+            expect(result.current).toEqual({ seat: 2, count });
+        }
+        expect(onMilestone).not.toHaveBeenCalled();
+        rerender({ match: update(5, [stockPlay(2)]) });
+        rerender({ match: update(5, [stockPlay(2)]) });
+        expect(onMilestone.mock.calls).toEqual([[{ seat: 2, count: 5 }]]);
+
+        rerender({ match: update(6, [{ type: 'turnStarted', playerId: 1 }]) });
+        expect(result.current).toEqual(NO_STOCK_RUN);
+    });
+
+    it('starts counting afresh after missed updates', () => {
+        const update = (commandCount) => ({ commandCount, events: [stockPlay(2)], outcome: null });
+        const { result, rerender } = renderHook(({ match }) => useStreak(match, 1, () => {}), { initialProps: { match: update(0) } });
+        rerender({ match: update(1) });
+        rerender({ match: update(2) });
+        expect(result.current.count).toBe(2);
+        rerender({ match: update(5) });
+        expect(result.current.count).toBe(1);
+    });
+
+    it('shows the counter only on the pile of the player on the streak', () => {
+        const { container, rerender } = render(<StreakBadge run={{ seat: 2, count: 3 }} seat={2} />);
+        expect(container.textContent).toBe('×3');
+        rerender(<StreakBadge run={{ seat: 2, count: 3 }} seat={1} />);
+        expect(container.textContent).toBe('');
+        rerender(<StreakBadge run={{ seat: 2, count: 1 }} seat={2} />);
+        expect(container.textContent).toBe('');
+    });
+
+    it('removes a clear burst even though its segment ends first', () => {
+        vi.useFakeTimers();
+        onTestFinished(() => vi.useRealTimers());
+        const { result, rerender } = renderHook(({ events }) => useClearBursts(events), {
+            initialProps: { events: [{ type: 'buildPileCleared', pileNumber: 2 }] },
+        });
+        expect([...result.current.keys()]).toEqual([2]);
+        rerender({ events: [] });
+        act(() => {
+            vi.advanceTimersByTime(1400);
+        });
+        expect(result.current.size).toBe(0);
+    });
+
+    it('counts turn starts, and the first turn only when the match is new', () => {
+        const { result, rerender } = renderHook(({ isMyTurn }) => useTurnStartCount(isMyTurn, false), { initialProps: { isMyTurn: true } });
+        expect(result.current).toBe(0);
+        rerender({ isMyTurn: false });
+        rerender({ isMyTurn: true });
+        expect(result.current).toBe(1);
+        expect(renderHook(() => useTurnStartCount(true, true)).result.current).toBe(1);
     });
 });
 

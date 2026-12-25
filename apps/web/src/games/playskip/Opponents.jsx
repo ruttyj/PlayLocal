@@ -1,13 +1,20 @@
 // The opponents along the top (D1 option A): each one's avatar (with the turn ring when it is
-// their turn), their stock top and count (red when low: the race), and their discard tops.
+// their turn), their stock pile (StockPile.jsx: the race), and their discard piles, cascaded like yours.
 // Every pile is a flight anchor, and the avatar is their seat anchor, so a card drawn into a
 // hand nobody else sees flies to its owner.
-import { Avatar, Card, useZoneAnchor } from '@play/ui-kit';
-import { faceOf, isWildCard, shortLabel } from './faces.js';
-import { isLowStock, landedCards } from './tableModel.js';
+import { Avatar, Card, describeFace, useZoneAnchor } from '@play/ui-kit';
+import { cascadeFace, faceOf, shortLabel } from './faces.js';
+import { StockPile } from './StockPile.jsx';
+import { cascadeOf, landedCards } from './tableModel.js';
 
-/** How the strip lays out for this many opponents: columns, card size and mini tiles. */
-function stripLayout(count) {
+/**
+ * How the strip lays out for this many opponents: columns, card size and mini tiles. The desktop
+ * layout has room for everyone side by side with real cards (sized by --pc-opp-w).
+ */
+function stripLayout(count, isWide) {
+    if (isWide) {
+        return { columns: count, cardSize: 'sm', useMiniTiles: false, isDense: false };
+    }
     if (count === 1) {
         return { columns: 1, cardSize: 'sm', useMiniTiles: false, isDense: false };
     }
@@ -17,16 +24,7 @@ function stripLayout(count) {
     return { columns: 3, cardSize: 'xs', useMiniTiles: true, isDense: true };
 }
 
-function StockCount({ count }) {
-    return (
-        <span className="pc-count" data-low={isLowStock(count) ? '' : undefined} aria-hidden="true">
-            {count}
-        </span>
-    );
-}
-
-function OpponentStock({ stock, definitions, cardSize }) {
-    const anchorRef = useZoneAnchor(stock.zoneId);
+function OpponentStock({ stock, seat, run, definitions, cardSize }) {
     let card;
     if (stock.count === 0) {
         card = <span className="pk-empty-slot" data-size={cardSize} />;
@@ -35,42 +33,76 @@ function OpponentStock({ stock, definitions, cardSize }) {
     }
 
     return (
-        <div ref={anchorRef} className="pc-stock" aria-label={`Stock, ${stock.count} left`} role="group">
+        <StockPile stock={stock} seat={seat} run={run}>
             {card}
-            {stock.count > 0 && <StockCount count={stock.count} />}
-        </div>
+        </StockPile>
     );
 }
 
-function MiniTile({ card, definitions }) {
-    if (!card) {
+function EmptyDiscard({ useMiniTiles }) {
+    if (useMiniTiles) {
         return <span className="pc-mini" data-empty="" />;
     }
-    const tone = isWildCard(card, definitions) ? '#6f58ff' : undefined;
-    return (
-        <span className="pc-mini" style={tone ? { '--set': tone } : undefined}>
-            {shortLabel(card, definitions)}
-        </span>
-    );
+    return <span className="pk-empty-slot" data-size="sm" />;
 }
 
-function OpponentDiscard({ pile, definitions, inFlight, layout }) {
-    const anchorRef = useZoneAnchor(pile.zoneId);
-    const top = landedCards(pile.cards, inFlight).at(-1) ?? null;
+/** One card of an opponent's cascade; `index` is how many of the shown cards are under it. */
+function DiscardCard({ card, index, isTop, definitions, useMiniTiles }) {
+    const face = cascadeFace(card, definitions);
+    const position = { top: `calc(${index} * var(--opp-cascade))`, zIndex: index };
+    if (useMiniTiles) {
+        return (
+            <span className="pc-mini pc-opp-discard__card" data-buried={isTop ? undefined : ''} style={{ ...position, '--set': face.tone }}>
+                {shortLabel(card, definitions)}
+            </span>
+        );
+    }
+    return <Card face={face} size="sm" className="pc-opp-discard__card" style={position} />;
+}
 
-    let content;
-    if (layout.useMiniTiles) {
-        content = <MiniTile card={top} definitions={definitions} />;
-    } else if (top) {
-        content = <Card face={faceOf(top, definitions)} size={layout.cardSize} />;
-    } else {
-        content = <span className="pk-empty-slot" data-size={layout.cardSize} />;
+/** What a screen reader says for a pile, top card first: 'Discard 2: 7, on 5, 3 and 4 more'. */
+function describeDiscard(pileNumber, { shown, notShown }, definitions) {
+    if (shown.length === 0) {
+        return `Discard ${pileNumber}: empty`;
     }
 
+    const [top, ...under] = shown.map((card) => describeFace(faceOf(card, definitions))).reverse();
+    let description = `Discard ${pileNumber}: ${top}`;
+    if (under.length > 0) {
+        description += `, on ${under.join(', ')}`;
+    }
+    if (notShown > 0) {
+        description += ` and ${notShown} more`;
+    }
+    return description;
+}
+
+function OpponentDiscard({ pile, definitions, inFlight, useMiniTiles }) {
+    const anchorRef = useZoneAnchor(pile.zoneId);
+    const cascade = cascadeOf(landedCards(pile.cards, inFlight));
+    const { shown, notShown } = cascade;
+
     return (
-        <span ref={anchorRef} aria-label={top ? `Discard ${pile.pileNumber}: ${shortLabel(top, definitions)}` : `Discard ${pile.pileNumber}: empty`}>
-            {content}
-        </span>
+        <div
+            ref={anchorRef}
+            className="pc-opp-discard"
+            data-mini={useMiniTiles ? '' : undefined}
+            role="img"
+            aria-label={describeDiscard(pile.pileNumber, cascade, definitions)}
+        >
+            {shown.length === 0 && <EmptyDiscard useMiniTiles={useMiniTiles} />}
+            {shown.map((card, index) => (
+                <DiscardCard
+                    key={card.id}
+                    card={card}
+                    index={index}
+                    isTop={index === shown.length - 1}
+                    definitions={definitions}
+                    useMiniTiles={useMiniTiles}
+                />
+            ))}
+            {notShown > 0 && <span className="pc-discard__more">+{notShown}</span>}
+        </div>
     );
 }
 
@@ -80,7 +112,7 @@ function OpponentAvatar({ opponent }) {
     return <span ref={seatRef}>{avatar}</span>;
 }
 
-function OpponentPanel({ opponent, isTurn, definitions, inFlight, layout }) {
+function OpponentPanel({ opponent, isTurn, run, definitions, inFlight, layout }) {
     const description = `${opponent.name}${isTurn ? ', playing now' : ''}: ${opponent.stock.count} in stock, ${opponent.handCount} in hand`;
     return (
         <section
@@ -97,10 +129,10 @@ function OpponentPanel({ opponent, isTurn, definitions, inFlight, layout }) {
                 </span>
             </div>
             <div className="pc-opp__body">
-                <OpponentStock stock={opponent.stock} definitions={definitions} cardSize={layout.cardSize} />
+                <OpponentStock stock={opponent.stock} seat={opponent.seat} run={run} definitions={definitions} cardSize={layout.cardSize} />
                 <div className="pc-opp__discards">
                     {opponent.discards.map((pile) => (
-                        <OpponentDiscard key={pile.zoneId} pile={pile} definitions={definitions} inFlight={inFlight} layout={layout} />
+                        <OpponentDiscard key={pile.zoneId} pile={pile} definitions={definitions} inFlight={inFlight} useMiniTiles={layout.useMiniTiles} />
                     ))}
                 </div>
             </div>
@@ -108,20 +140,21 @@ function OpponentPanel({ opponent, isTurn, definitions, inFlight, layout }) {
     );
 }
 
-/** props: opponents (tableModel.readOpponents), turnSeat, definitions, inFlight */
-export function OpponentStrip({ opponents, turnSeat, definitions, inFlight }) {
+/** props: opponents (tableModel.readOpponents), turnSeat, definitions, inFlight, isWide (the desktop layout), run (hooks.js useStreak) */
+export function OpponentStrip({ opponents, turnSeat, definitions, inFlight, isWide, run }) {
     if (opponents.length === 0) {
         return null;
     }
 
-    const layout = stripLayout(opponents.length);
+    const layout = stripLayout(opponents.length, isWide);
     return (
-        <div className="pc-opponents" data-dense={layout.isDense ? '' : undefined} style={{ '--pc-opp-cols': layout.columns }}>
+        <div className="pc-opponents" data-dense={layout.isDense ? '' : undefined} data-single={opponents.length === 1 ? '' : undefined} style={{ '--pc-opp-cols': layout.columns }}>
             {opponents.map((opponent) => (
                 <OpponentPanel
                     key={opponent.seat}
                     opponent={opponent}
                     isTurn={opponent.seat === turnSeat}
+                    run={run}
                     definitions={definitions}
                     inFlight={inFlight}
                     layout={layout}

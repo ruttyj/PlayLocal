@@ -11,7 +11,7 @@
 
 export const PILE_NUMBERS = [1, 2, 3, 4];
 
-// A stock this small or smaller is drawn red for everyone: the race is close (D1).
+// A stock this small or smaller heats up for everyone: the race is close (D1, stockPile.js).
 export const LOW_STOCK = 3;
 
 // --- Zone ids -----------------------------------------------------------------
@@ -97,9 +97,13 @@ export function landedCards(cards, inFlight) {
     return cards.slice(0, end);
 }
 
-/** Whether a stock count should be drawn as the race getting close. */
-export function isLowStock(count) {
-    return count > 0 && count <= LOW_STOCK;
+// More than this many cards in a discard pile shows a "+N" badge instead of more cascade.
+const MAX_CASCADE = 3;
+
+/** The part of a discard pile to draw cascaded: { shown: its top cards, bottom first, notShown: how many are under them }. */
+export function cascadeOf(cards) {
+    const shown = cards.slice(-MAX_CASCADE);
+    return { shown, notShown: cards.length - shown.length };
 }
 
 // --- Players ------------------------------------------------------------------

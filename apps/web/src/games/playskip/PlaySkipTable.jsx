@@ -6,13 +6,16 @@
 // Plugin Table contract: { match, room, players, me, sendCommand, readOnly, onPlayedThrough },
 // where match is this seat's MatchUpdate { seat, events, view, legalMoves, outcome, ... } and
 // players are [{ seat, playerId, name, color, online, isMe }].
+import { useEffect } from 'react';
 import { motion } from 'framer-motion';
 import {
     Avatar,
     Card,
     DragGhost,
+    FullScreenMoment,
     Hand,
     ZoneTransitionProvider,
+    playCuesFor,
     useCardDrag,
     useMediaQuery,
     useMotionPreset,
@@ -20,16 +23,25 @@ import {
     useZoneTransitions,
 } from '@play/ui-kit';
 import { faceOf, isWildCard } from './faces.js';
+import { CALLOUT } from './callouts.js';
 import { isBigMoment } from './events.js';
 import {
+    useCallouts,
     useClearBursts,
     useCommandSender,
     useEventSegments,
+    useHasMoved,
+    useLowStock,
     usePlaySkipCues,
     useSeenCards,
+    useStreak,
     useTargeting,
+    useTurnNudge,
     useTurnStartCount,
+    useTurnTitle,
+    useWideLayout,
 } from './hooks.js';
+import { lowStockMoment, milestoneMoment, turnMoment } from './moments.js';
 import { countOf, handZoneId, nameOf, outcomeSummary, readBuildPiles, readOpponents, readOwnBoard } from './tableModel.js';
 import { sourcelessMove } from './targeting.js';
 import { OpponentStrip } from './Opponents.jsx';
@@ -40,6 +52,8 @@ import './playskip.css';
 const NO_MOVES = [];
 // Moves into a zone this screen doesn't draw (another player's hand) fly to that player's seat.
 const PER_PLAYER_KINDS = ['hand', 'stock', 'discard'];
+// How long each big callout shows.
+const CALLOUT_MS = { [CALLOUT.TURN]: 1200, [CALLOUT.LOW_STOCK]: 1600, [CALLOUT.STREAK]: 1700 };
 const COMPACT_QUERY = '(orientation: landscape) and (max-height: 520px)';
 
 // --- Turn bar -------------------------------------------------------------------
@@ -59,7 +73,7 @@ function TurnWho({ turnSeat, mySeat, players }) {
         return <span className="text-tx-2">Match over</span>;
     }
     if (turnSeat === mySeat) {
-        return <span className="pill-acc">Your turn</span>;
+        return <span className="pc-turn-banner">Your turn</span>;
     }
 
     const player = players.find((candidate) => candidate.seat === turnSeat);
@@ -139,17 +153,44 @@ function waitingText({ outcome, readOnly, turnSeat, players, mySeat }) {
 
 // --- Big moments ----------------------------------------------------------------
 
-/** The screen edge glows once when your turn starts (F1 turn indicator). */
-function TurnGlow() {
-    return (
-        <motion.div
-            className="pc-turn-glow"
-            aria-hidden="true"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: [0, 1, 0] }}
-            transition={{ duration: 1.2, times: [0, 0.25, 1], ease: 'easeOut' }}
-        />
-    );
+/** The screen edge glows for the whole of your turn: pulsing until you make a move, then calmly. */
+function TurnGlow({ isCalm }) {
+    return <div className="pc-turn-glow" data-calm={isCalm ? '' : undefined} aria-hidden="true" />;
+}
+
+/**
+ * Everything that makes a noise about the state of the match: the viewer's turn (and a nudge when
+ * they don't notice it), stocks running out and streaks. Returns the callout to show now and the
+ * current run of stock cards.
+ */
+function useAnnouncements({ match, players, mySeat, isMyTurn, isBusy, activity }) {
+    const { moment, add, drop } = useCallouts();
+    const announce = (kind, shown) => add({ kind, moment: shown, holdMs: CALLOUT_MS[kind] });
+
+    const turnStarts = useTurnStartCount(isMyTurn, match.commandCount === 0);
+    useEffect(() => {
+        if (turnStarts > 0) {
+            announce(CALLOUT.TURN, turnMoment(turnStarts));
+        }
+        // Once per turn.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [turnStarts]);
+    useEffect(() => {
+        if (!isMyTurn) {
+            drop(CALLOUT.TURN);
+        }
+    }, [isMyTurn, drop]);
+
+    useTurnNudge(isMyTurn && !isBusy, activity, () => {
+        announce(CALLOUT.TURN, turnMoment(`nudge-${Date.now()}`));
+        playCuesFor([{ type: 'turnStarted', playerId: mySeat }], mySeat);
+    });
+    useTurnTitle(isMyTurn);
+
+    useLowStock(match, mySeat, (alert) => announce(CALLOUT.LOW_STOCK, lowStockMoment(alert, players, mySeat)));
+    const run = useStreak(match, mySeat, (reached) => announce(CALLOUT.STREAK, milestoneMoment(reached, players, mySeat)));
+
+    return { moment, run };
 }
 
 function OutcomeBanner({ summary }) {
@@ -166,7 +207,7 @@ function OutcomeBanner({ summary }) {
 
 // --- Hand -----------------------------------------------------------------------
 
-function HandArea({ cards, definitions, mySeat, inFlight, targeting, isMyTurn, isCompact, dragHandleProps }) {
+function HandArea({ cards, definitions, mySeat, inFlight, targeting, isMyTurn, isCompact, cardWidth, dragHandleProps }) {
     const handCards = cards.map((card) => ({ id: card.id, face: faceOf(card, definitions) }));
     return (
         <div className="pc-hand">
@@ -175,6 +216,7 @@ function HandArea({ cards, definitions, mySeat, inFlight, targeting, isMyTurn, i
                 selected={targeting.selectedCardId}
                 onSelect={isMyTurn ? targeting.tapCard : undefined}
                 size={isCompact ? 'md' : 'lg'}
+                cardWidth={cardWidth}
                 zoneId={handZoneId(mySeat)}
                 hiddenIds={inFlight}
                 dragHandleProps={dragHandleProps}
@@ -187,9 +229,18 @@ function HandArea({ cards, definitions, mySeat, inFlight, targeting, isMyTurn, i
 // --- Table ----------------------------------------------------------------------
 
 /** The face a flight shows: the card as last seen, or a back for a card this viewer can't see. */
-function flightCard(flight, size, seenCards, definitions) {
+function flightCard(flight, size, width, seenCards, definitions) {
     const card = flight.cardId === null ? null : seenCards.get(flight.cardId);
-    return <Card face={faceOf(card, definitions)} size={size} />;
+    const style = width ? { '--w': `${width}px` } : undefined;
+    return <Card face={faceOf(card, definitions)} size={size} style={style} />;
+}
+
+/** The desktop layout's sizes as the CSS variables playskip.css reads; undefined without one. */
+function wideStyle(wide) {
+    if (!wide) {
+        return undefined;
+    }
+    return { '--pc-build-w': `${wide.build}px`, '--pc-opp-w': `${wide.opponent}px` };
 }
 
 /**
@@ -234,15 +285,27 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
     const targeting = useTargeting(legalMoves, send, isSending);
     const { drag, dragHandleProps } = useCardDragging(targeting, isMyTurn && !isSending);
     const seenCards = useSeenCards(view);
+    const opponents = readOpponents(view, players, mySeat);
+    const wide = useWideLayout(opponents.length);
     const segment = useEventSegments(match, onPlayedThrough);
     const bursts = useClearBursts(segment);
     usePlaySkipCues(segment, mySeat);
     const { inFlight } = useZoneTransitions(segment, {
         perPlayerKinds: PER_PLAYER_KINDS,
         isBigMoment,
-        renderCard: (flight, size) => flightCard(flight, size, seenCards, definitions),
+        renderCard: (flight, size) => flightCard(flight, size, wide?.flight, seenCards, definitions),
+        cardWidth: wide?.flight,
     });
-    const turnStarts = useTurnStartCount(isMyTurn);
+    const hasMoved = useHasMoved(isMyTurn, match.commandCount);
+    const { moment, run } = useAnnouncements({
+        match,
+        players,
+        mySeat,
+        isMyTurn,
+        // Holding a card or waiting for the server is not forgetting to play.
+        isBusy: isSending || drag.dragging !== null,
+        activity: `${match.commandCount}:${targeting.selectedCardId}`,
+    });
     const isCompact = useMediaQuery(COMPACT_QUERY);
     const { reduced } = useMotionPreset();
 
@@ -251,10 +314,19 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
     const summary = outcomeSummary(outcome, players, mySeat);
 
     return (
-        <div className="pc-table" onClick={(event) => clearOnBackgroundTap(event, targeting)}>
-            {turnStarts > 0 && !reduced && <TurnGlow key={turnStarts} />}
+        <div
+            className="pc-table"
+            data-wide={wide ? '' : undefined}
+            data-stacked={wide?.isStacked ? '' : undefined}
+            data-reduced={reduced ? '' : undefined}
+            data-choosing={targeting.selectedCardId === null ? undefined : ''}
+            style={wideStyle(wide)}
+            onClick={(event) => clearOnBackgroundTap(event, targeting)}
+        >
+            {isMyTurn && <TurnGlow isCalm={hasMoved || targeting.selectedCardId !== null} />}
+            <FullScreenMoment moment={outcome ? null : moment} />
             <div className="pc-left">
-                <OpponentStrip opponents={readOpponents(view, players, mySeat)} turnSeat={turnSeat} definitions={definitions} inFlight={inFlight} />
+                <OpponentStrip opponents={opponents} turnSeat={turnSeat} definitions={definitions} inFlight={inFlight} isWide={Boolean(wide)} run={run} />
                 {summary ? (
                     <OutcomeBanner summary={summary} />
                 ) : (
@@ -270,8 +342,8 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
                     onTapTarget={targeting.tapZone}
                 />
             </div>
-            <div className="pc-right">
-                <OwnBoard board={board} definitions={definitions} inFlight={inFlight} targeting={targeting} dragHandleProps={dragHandleProps} />
+            <div className="pc-right" data-my-turn={isMyTurn ? '' : undefined}>
+                <OwnBoard board={board} mySeat={mySeat} run={run} definitions={definitions} inFlight={inFlight} targeting={targeting} dragHandleProps={dragHandleProps} />
                 <HandArea
                     cards={board.hand}
                     definitions={definitions}
@@ -280,6 +352,7 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
                     targeting={targeting}
                     isMyTurn={isMyTurn}
                     isCompact={isCompact}
+                    cardWidth={wide?.hand}
                     dragHandleProps={dragHandleProps}
                 />
                 <ActionBar

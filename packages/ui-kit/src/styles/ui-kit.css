@@ -86,6 +86,8 @@
 .pk-card__corner--end { left: auto; top: auto; right: 7%; bottom: 4%; transform: rotate(180deg); }
 .pk-card__label { position: absolute; left: 0; right: 0; bottom: 8%; text-align: center; font-size: 0.66em; letter-spacing: 0.06em; text-transform: uppercase; color: #6d6656; }
 .pk-card__progress { position: absolute; left: 10%; right: 10%; top: 9%; height: 6%; display: flex; gap: 4%; }
+/* Beside the corner index, level with it, leaving room for two digits ('12'). */
+.pk-card__progress:has(~ .pk-card__corner) { left: 27%; right: 8%; top: 6.5%; }
 .pk-card__progress i { flex: 1; border-radius: 2px; background: rgba(0, 0, 0, 0.1); }
 .pk-card__progress i[data-on] { background: var(--set); }
 
@@ -284,6 +286,7 @@ button.pk-seat { cursor: pointer; }
 
 .pk-moment[data-look='stamp'] .pk-moment__headline { padding: 8px 22px; border: 4px solid var(--moment); border-radius: 14px; background: color-mix(in srgb, var(--moment) 85%, #000); }
 .pk-moment[data-look='stamp'] .pk-moment__title { font-size: 40px; color: #fff; }
+.pk-moment[data-look='stamp'] .pk-moment__detail { color: #fff; }
 
 .pk-rays { position: absolute; left: 50%; top: 50%; width: 140vmax; height: 140vmax; margin: -70vmax 0 0 -70vmax; background: repeating-conic-gradient(color-mix(in srgb, var(--moment) 18%, transparent) 0 6deg, transparent 6deg 18deg); -webkit-mask: radial-gradient(circle, #000 0, transparent 55%); mask: radial-gradient(circle, #000 0, transparent 55%); animation: pk-spin 6s linear infinite; }
 .pk-sparks { position: absolute; inset: 0; overflow: hidden; }

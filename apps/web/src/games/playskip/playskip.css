@@ -9,9 +9,12 @@
     /* The shell's column is at most 560px wide with 14px gutters. */
     --pc-column: min(100vw, 560px) - 28px;
     --pc-build-w: min(84px, calc((var(--pc-column) - 30px) / 4));
-    --pc-stock-w: min(72px, calc((var(--pc-column) - 20px) * 0.21));
-    --pc-discard-w: min(54px, calc((var(--pc-column) - 20px - var(--pc-stock-w) - 36px) / 4));
-    --pc-cascade: 15px;
+    --pc-stock-w: min(66px, calc((var(--pc-column) - 20px) * 0.19));
+    /* What the stock's stack and frame, the gaps and the discards' padding leave, for four piles. */
+    --pc-discard-w: min(46px, calc((var(--pc-column) - var(--pc-stock-w) * 1.2 - 72px) / 4));
+    --pc-cascade: 14px;
+    /* A stock pile's frame: gold, then hotter as it runs out (data-heat). */
+    --pc-gold: #e9b949;
     position: relative;
     flex: 1;
     display: flex;
@@ -37,13 +40,74 @@
         --pc-column: (min(100vw, 560px) - 40px) / 2;
         --pc-build-w: min(60px, calc((var(--pc-column) - 24px) / 4));
         --pc-stock-w: 50px;
-        --pc-discard-w: min(40px, calc((var(--pc-column) - 20px - 50px - 30px) / 4));
+        --pc-discard-w: min(36px, calc((var(--pc-column) - var(--pc-stock-w) * 1.2 - 72px) / 4));
         --pc-cascade: 11px;
         display: grid;
         grid-template-columns: 1fr 1fr;
         align-items: start;
         gap: 12px;
     }
+}
+
+/* --- Desktop --------------------------------------------------------------------------------
+ * The table fills the window: opponents and build piles on top, your board beside your hand
+ * below. wideLayout.js works out --pc-build-w and --pc-opp-w so it all fits without scrolling;
+ * the fractions here are the ones it allows for.
+ */
+
+.screen:has(.pc-table[data-wide]) {
+    max-width: none;
+}
+.pc-table[data-wide] {
+    --pc-stock-w: calc(var(--pc-build-w) * 0.72);
+    --pc-discard-w: calc(var(--pc-build-w) * 0.5);
+    --pc-cascade: calc(var(--pc-build-w) * 0.13);
+}
+.pc-table[data-wide] .pc-left {
+    flex: 1;
+}
+.pc-table[data-wide] .pc-right {
+    flex: none;
+    display: grid;
+    grid-template-columns: auto minmax(0, calc(var(--pc-build-w) * 3.5));
+    justify-content: center;
+    align-items: end;
+    column-gap: 28px;
+}
+.pc-table[data-wide][data-stacked] .pc-right {
+    grid-template-columns: minmax(0, auto);
+    justify-items: center;
+}
+.pc-table[data-stacked] .pc-hand {
+    width: 100%;
+}
+.pc-table[data-wide] .pc-actions {
+    grid-column: 1 / -1;
+    justify-content: center;
+}
+.pc-table[data-wide] .pc-actions__hint {
+    flex: none;
+    font-size: 15px;
+}
+.pc-table[data-wide] .pc-builds {
+    gap: calc(var(--pc-build-w) * 0.2);
+    margin-block: auto;
+}
+.pc-table[data-wide] .pc-build__hint {
+    font-size: 14px;
+}
+/* Panels as wide as their cards need (wideLayout.js), so a lone opponent isn't stretched. */
+.pc-table[data-wide] .pc-opponents {
+    grid-template-columns: repeat(var(--pc-opp-cols), minmax(0, calc(var(--pc-opp-w) * 5 + 110px)));
+    justify-content: center;
+    gap: 12px;
+}
+.pc-table[data-wide] .pc-opp__body {
+    justify-content: center;
+}
+.pc-table[data-wide] .pc-opp .pk-card,
+.pc-table[data-wide] .pc-opp .pk-empty-slot {
+    --w: var(--pc-opp-w);
 }
 
 /* --- Opponents -------------------------------------------------------------------------- */
@@ -97,22 +161,94 @@
 
 .pc-opp__body {
     display: flex;
-    align-items: flex-end;
+    align-items: flex-start;
     gap: 8px;
 }
 .pc-opp__discards {
     display: flex;
     gap: 4px;
 }
-.pc-opponents[data-dense] .pc-opp__discards {
+/* Three panels across a phone: the player beside their stock, and all four piles in a row below,
+   so five opponents still fit above the table without scrolling. */
+.pc-opponents[data-dense] {
+    gap: 6px;
+}
+.pc-opponents[data-dense] .pc-opp {
     display: grid;
-    grid-template-columns: repeat(2, auto);
-    gap: 3px;
+    grid-template: 'stock head' auto 'discards discards' auto / auto minmax(0, 1fr);
+    align-items: center;
+    gap: 4px;
+    padding: 4px;
+}
+.pc-opponents[data-dense] .pc-opp__body {
+    display: contents;
+}
+.pc-opponents[data-dense] .pc-stock {
+    grid-area: stock;
+}
+.pc-opponents[data-dense] .pc-opp__head {
+    grid-area: head;
+    flex-direction: column;
+    gap: 1px;
+    font-size: 12px;
+    line-height: 14px;
+}
+.pc-opponents[data-dense] .pk-avatar {
+    --size: 22px;
+}
+.pc-opponents[data-dense] .pc-opp__name {
+    flex: none;
+    max-width: 100%;
+}
+.pc-opponents[data-dense] .pc-opp__discards {
+    grid-area: discards;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 20px));
+    justify-content: space-evenly;
+    gap: 2px;
 }
 
-/* A small ivory tile for an opponent's discard top when there are many opponents. */
+/* An opponent's discard pile, cascaded like yours. The room for a full cascade is always kept, so
+   the table doesn't move as piles grow. */
+.pc-opp-discard {
+    --opp-card-w: var(--pc-opp-w, 44px);
+    --opp-card-h: calc(var(--opp-card-w) * 1.4);
+    --opp-cascade: max(12px, calc(var(--opp-card-w) * 0.27));
+    position: relative;
+    width: var(--opp-card-w);
+    height: calc(var(--opp-card-h) + 2 * var(--opp-cascade));
+}
+.pc-opp-discard[data-mini] {
+    --opp-card-w: 20px;
+    --opp-card-h: 26px;
+    --opp-cascade: 12px;
+}
+.pc-opponents[data-dense] .pc-opp-discard {
+    --opp-card-w: 100%;
+    --opp-card-h: 21px;
+    --opp-cascade: 9px;
+}
+.pc-opp-discard .pc-mini {
+    width: var(--opp-card-w);
+    height: var(--opp-card-h);
+}
+.pc-opp-discard__card {
+    position: absolute;
+    left: 0;
+}
+/* As big as the strip a covered card shows, since these cards can be much smaller than yours. */
+.pc-opp-discard__card .pk-card__corner {
+    top: 1px;
+    font-size: var(--opp-cascade);
+    line-height: 1;
+}
+.pc-opp-discard__card .pk-card__corner--end {
+    top: auto;
+    bottom: 1px;
+}
+
+/* A small ivory tile for an opponent's discards when there are many opponents. */
 .pc-mini {
-    --set: #159c90;
     display: grid;
     place-items: center;
     width: 20px;
@@ -126,58 +262,205 @@
     font-weight: 700;
     line-height: 1;
 }
+/* Its number moves up into the strip the next tile leaves uncovered. */
+.pc-mini[data-buried] {
+    align-items: start;
+    font-size: 11.5px;
+    line-height: var(--opp-cascade);
+}
+/* Above the pile rather than on it, where it would cover the lowest number. */
+.pc-opp-discard[data-mini] .pc-discard__more {
+    top: -10px;
+    right: -3px;
+    min-width: 14px;
+    height: 11px;
+    padding: 0 3px;
+    font-size: 8.5px;
+    line-height: 11px;
+}
 .pc-mini[data-empty] {
     background: none;
     box-shadow: none;
     border: 1.5px dashed var(--hair-2);
 }
 
-/* --- Stock piles and count badges --------------------------------------------------------- */
+/* --- Stock piles -------------------------------------------------------------------------- */
 
+/* The race: the only piles with a frame, for every player. */
 .pc-stock {
+    --heat: var(--pc-gold);
     position: relative;
     flex: none;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 4px;
+    padding: 3px;
+    border: 1.5px solid var(--heat);
+    border-radius: 9px;
+    background: linear-gradient(160deg, color-mix(in srgb, var(--heat) 30%, transparent), color-mix(in srgb, var(--heat) 8%, transparent));
 }
+.pc-stock[data-mine] {
+    padding: 6px 8px 7px;
+    border-width: 2px;
+    border-radius: 14px;
+    box-shadow: 0 0 16px color-mix(in srgb, var(--heat) 28%, transparent);
+}
+.pc-stock__label {
+    display: block;
+    margin-bottom: 4px;
+    color: var(--heat);
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    line-height: 14px;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+/* The top card with the edges of the cards under it showing to the right and below. The room for
+   the thickest stack is always kept, so nothing moves as it shrinks. */
+.pc-stack {
+    --stack-w: var(--pc-stock-w);
+    position: relative;
+    z-index: 0;
+    width: var(--stack-w);
+    margin: 0 calc(var(--stack-w) * 0.2) calc(var(--stack-w) * 0.1) 0;
+}
+.pc-opp .pc-stack {
+    --stack-w: var(--pc-opp-w, 30px);
+}
+.pc-opponents[data-single] .pc-stack {
+    --stack-w: var(--pc-opp-w, 44px);
+}
+.pc-stack__edge {
+    position: absolute;
+    inset: 0;
+    border-radius: calc(var(--stack-w) * 0.1);
+    background: #d9d2bf;
+    box-shadow: inset -1px -1px 0 rgba(70, 55, 20, 0.55);
+    transform: translate(calc(var(--stack-w) * 0.2 * var(--depth)), calc(var(--stack-w) * 0.1 * var(--depth)));
+}
+
 .pc-count {
     position: absolute;
-    top: -7px;
-    right: -8px;
+    top: -8px;
+    right: -9px;
     z-index: 3;
     display: grid;
     place-items: center;
     min-width: 22px;
     height: 20px;
     padding: 0 5px;
-    border: 1px solid var(--hair-2);
     border-radius: 10px;
-    background: var(--ink-4);
-    color: var(--tx-0);
+    pointer-events: none;
+    background: var(--heat);
+    box-shadow: 0 0 0 2px var(--ink-1), 0 2px 6px rgba(0, 0, 0, 0.5);
+    color: #1d1503;
     font-family: var(--font-display);
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 800;
     font-variant-numeric: tabular-nums;
 }
-.pc-count[data-mine] {
-    min-width: 30px;
-    height: 24px;
-    border-color: transparent;
-    background: var(--acc);
-    color: #04201d;
-    font-size: 15px;
+/* Clear of the label above the pile. */
+.pc-stock[data-mine] .pc-count {
+    top: 0;
+    right: -16px;
+    min-width: 36px;
+    height: 30px;
+    padding: 0 7px;
+    border-radius: 15px;
+    font-size: 21px;
 }
-.pc-count[data-low] {
-    border-color: transparent;
-    background: var(--bad);
+.pc-table[data-wide] .pc-stock[data-mine] .pc-count {
+    min-width: 46px;
+    height: 38px;
+    border-radius: 19px;
+    font-size: 28px;
+}
+
+/* The last three cards: hotter, brighter and faster with each one played. */
+.pc-stock[data-heat='1'] { --heat: #ff9d2e; --throb: 1.5s; --glow: 14px; }
+.pc-stock[data-heat='2'] { --heat: #ff6a1f; --throb: 1.05s; --glow: 20px; }
+.pc-stock[data-heat='3'] { --heat: #ff3b30; --throb: 0.7s; --glow: 28px; }
+.pc-stock[data-heat] {
+    box-shadow: 0 0 var(--glow) color-mix(in srgb, var(--heat) 65%, transparent);
+    animation: pc-smoulder var(--throb) ease-in-out infinite;
+}
+.pc-stock[data-heat] .pc-count {
     color: #fff;
-    animation: pc-throb 1.6s ease-in-out infinite;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+    animation: pc-throb var(--throb) ease-in-out infinite;
+}
+@keyframes pc-smoulder {
+    50% {
+        box-shadow: 0 0 calc(var(--glow) * 1.8) color-mix(in srgb, var(--heat) 90%, transparent);
+    }
+}
+.pc-embers {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+}
+.pc-embers i {
+    position: absolute;
+    bottom: 0;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: #ffd27a;
+    box-shadow: 0 0 6px 1px var(--heat);
+    opacity: 0;
+    animation: pc-ember 1.7s ease-out infinite;
+}
+.pc-opp .pc-embers i {
+    width: 3px;
+    height: 3px;
+}
+@keyframes pc-ember {
+    0% { opacity: 0; transform: translate(0, 0) scale(1); }
+    15% { opacity: 1; }
+    100% { opacity: 0; transform: translate(var(--drift), calc(var(--stack-w) * -1.5)) scale(0.3); }
 }
 @keyframes pc-throb {
     50% {
         transform: scale(1.12);
+    }
+}
+
+/* The streak counter on a stock pile, opposite its count. */
+.pc-streak {
+    position: absolute;
+    bottom: -9px;
+    left: -9px;
+    z-index: 5;
+    pointer-events: none;
+}
+.pc-streak__count {
+    display: block;
+    padding: 3px 7px;
+    border-radius: 999px;
+    background: linear-gradient(160deg, #ffb703, #e0361b);
+    box-shadow: 0 0 14px rgba(255, 140, 0, 0.7), 0 2px 6px rgba(0, 0, 0, 0.5);
+    color: #fff;
+    font-family: var(--font-display);
+    font-size: 16px;
+    font-weight: 800;
+    line-height: 1;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+.pc-opp .pc-streak__count {
+    font-size: 13px;
+    padding: 2px 5px;
+}
+.pc-table[data-wide] .pc-streak__count {
+    font-size: 22px;
+    padding: 4px 10px;
+}
+.pc-streak__count[data-pulsing] {
+    animation: pc-streak-pulse 0.9s ease-in-out infinite;
+}
+@keyframes pc-streak-pulse {
+    50% {
+        transform: scale(1.18);
+        box-shadow: 0 0 24px rgba(255, 140, 0, 1), 0 2px 6px rgba(0, 0, 0, 0.5);
     }
 }
 
@@ -208,6 +491,36 @@
     text-overflow: ellipsis;
     white-space: nowrap;
 }
+/* Your turn: a bar in the game's colour that can't be taken for the quiet line in other turns. */
+.pc-turn-banner {
+    flex: 1;
+    padding: 2px 14px;
+    border-radius: 12px;
+    background: var(--acc);
+    box-shadow: 0 0 22px color-mix(in srgb, var(--acc) 55%, transparent);
+    color: #04201d;
+    font-family: var(--font-display);
+    font-size: 23px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    line-height: 26px;
+    text-align: center;
+    text-transform: uppercase;
+}
+.pc-table[data-wide] .pc-turnbar {
+    min-height: 44px;
+}
+.pc-table[data-wide] .pc-turn-banner {
+    font-size: 32px;
+    line-height: 40px;
+}
+@media (orientation: landscape) and (max-height: 520px) {
+    .pc-turn-banner {
+        padding: 2px 14px;
+        font-size: 19px;
+        line-height: 24px;
+    }
+}
 .pc-deck {
     display: inline-flex;
     align-items: center;
@@ -237,6 +550,12 @@
     gap: 5px;
     width: var(--pc-build-w);
 }
+/* Holds the slot and, over it, the clear burst. Flex, so a slot that turns into a button isn't
+   set on a text baseline, which would nudge everything below it. */
+.pc-build__frame {
+    display: flex;
+    position: relative;
+}
 .pc-build__slot {
     --w: var(--pc-build-w);
     position: relative;
@@ -247,6 +566,7 @@
     border-radius: calc(var(--w) * 0.1);
     background: none;
     color: inherit;
+    transition: opacity 160ms, filter 160ms, transform 160ms;
     -webkit-tap-highlight-color: transparent;
 }
 button.pc-build__slot {
@@ -255,6 +575,31 @@ button.pc-build__slot {
 .pc-build__slot[data-targetable] {
     box-shadow: 0 0 0 2px var(--acc), 0 0 0 6px color-mix(in srgb, var(--acc) 22%, transparent), 0 0 26px color-mix(in srgb, var(--acc) 50%, transparent);
     animation: pc-beckon 1.4s ease-in-out infinite;
+}
+/* While a card is selected or dragged, the build piles it doesn't fit step back. */
+.pc-table[data-choosing] .pc-build__slot:not([data-targetable]) {
+    opacity: 0.35;
+    filter: saturate(0.4);
+}
+/* The place itself lights up, over its card, not only the glow around it. */
+.pc-build__slot[data-targetable]::after,
+.pc-discard[data-targetable]::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    border-radius: inherit;
+    background: color-mix(in srgb, var(--acc) 20%, transparent);
+    box-shadow: inset 0 0 0 3px var(--acc);
+    pointer-events: none;
+}
+.pc-build__slot[data-drop-hover],
+.pc-discard[data-drop-hover] {
+    transform: scale(1.07);
+}
+.pc-build__slot[data-drop-hover]::after,
+.pc-discard[data-drop-hover]::after {
+    background: color-mix(in srgb, var(--acc) 38%, transparent);
 }
 @keyframes pc-beckon {
     50% {
@@ -324,18 +669,16 @@ button.pc-build__slot {
 
 .pc-board {
     display: flex;
-    align-items: flex-start;
-    gap: 12px;
-    padding: 10px;
-    border: 1px solid var(--hair);
-    border-radius: 16px;
-    background: rgba(255, 255, 255, 0.025);
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 14px;
 }
 .pc-board__discards {
     display: flex;
     flex-direction: column;
     gap: 4px;
     min-width: 0;
+    padding: 6px 0;
 }
 .pc-board__piles {
     display: flex;
@@ -398,7 +741,23 @@ button.pc-discard {
 /* --- Hand and actions ---------------------------------------------------------------------- */
 
 .pc-hand {
+    position: relative;
     margin-top: auto;
+    transition: transform 250ms;
+}
+/* In your turn the hand lifts off the table with a light behind it. */
+.pc-right[data-my-turn] .pc-hand {
+    transform: translateY(-6px);
+}
+.pc-right[data-my-turn] .pc-hand::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 -10px;
+    background: radial-gradient(closest-side, color-mix(in srgb, var(--acc) 55%, transparent), transparent);
+    pointer-events: none;
+}
+.pc-right[data-my-turn] .pc-hand .pk-hand {
+    position: relative;
 }
 .pc-hand .pk-hand {
     padding-top: 26px;
@@ -430,7 +789,18 @@ button.pc-discard {
     inset: 0;
     z-index: 25;
     pointer-events: none;
-    box-shadow: inset 0 0 0 2px var(--acc), inset 0 0 60px color-mix(in srgb, var(--acc) 45%, transparent);
+    box-shadow: inset 0 0 0 4px var(--acc), inset 0 0 90px color-mix(in srgb, var(--acc) 65%, transparent);
+    transition: opacity 400ms;
+    animation: pc-turn-pulse 1.8s ease-in-out infinite;
+}
+@keyframes pc-turn-pulse {
+    50% {
+        opacity: 0.35;
+    }
+}
+.pc-turn-glow[data-calm] {
+    opacity: 0.4;
+    animation: none;
 }
 
 .pc-outcome {
@@ -457,9 +827,25 @@ button.pc-discard {
     color: var(--tx-1);
 }
 
-@media (prefers-reduced-motion: reduce) {
-    .pc-count[data-low],
-    .pc-build__slot[data-targetable] {
-        animation: none;
-    }
+/* Desktop: one row, about as tall as the turn bar it replaces, so the table still fits. */
+.pc-table[data-wide] .pc-outcome {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding: 4px 16px;
+}
+.pc-table[data-wide] .pc-outcome__title {
+    font-size: 26px;
+}
+.pc-table[data-wide] .pc-outcome__detail {
+    margin: 0;
+}
+
+/* Reduced motion (the viewer's setting): the same colours and glows, holding still. */
+.pc-table[data-reduced] :is(.pc-stock, .pc-count, .pc-turn-glow, .pc-build__slot) {
+    animation: none;
+}
+.pc-table[data-reduced] .pc-embers {
+    display: none;
 }

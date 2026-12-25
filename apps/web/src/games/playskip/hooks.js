@@ -6,7 +6,12 @@ import { playCuesFor, usePlaybackQueue } from '@play/ui-kit';
 import { errorMessage } from '@/api/http.js';
 import { PLAYSKIP_CUES } from './cues.js';
 import { clearedPiles, splitAtClears } from './events.js';
+import { withCallout, withoutKind } from './callouts.js';
+import { NO_STOCK_RUN, isMilestone, isStreak, stockRunAfter } from './moments.js';
+import { lowStockAlerts } from './stockPile.js';
+import { countOf, stockZoneId } from './tableModel.js';
 import { buildableCardIds, movesBySource, nextSelection, targetsFor } from './targeting.js';
+import { wideLayout } from './wideLayout.js';
 
 // How long the card that completes a pile takes to land before the pile flies off (F1 physical
 // flight, about 320ms, plus its settle).
@@ -16,6 +21,12 @@ const CLEAR_AFTER_MS = 380;
 const FINAL_MOVE_MS = 1500;
 // How long a cleared pile's burst shows.
 const BURST_MS = 1300;
+// The pause between two callouts, for the first to fade out.
+const CALLOUT_GAP_MS = 220;
+// How long a player may do nothing in their turn before they are told again, and then how often.
+const FIRST_NUDGE_MS = 20_000;
+const NEXT_NUDGE_MS = 40_000;
+const TURN_TITLE = 'Your turn!';
 
 const NO_EVENTS = [];
 
@@ -51,17 +62,32 @@ export function useEventSegments(match, onPlayedThrough) {
 /** Map pileNumber -> burst key for the piles clearing in the current segment, while they show. */
 export function useClearBursts(segmentEvents) {
     const [bursts, setBursts] = useState(() => new Map());
+    const timersRef = useRef(new Set());
+
+    useEffect(() => {
+        const timers = timersRef.current;
+        return () => {
+            for (const timer of timers) {
+                clearTimeout(timer);
+            }
+        };
+    }, []);
 
     useEffect(() => {
         const piles = clearedPiles(segmentEvents);
         if (piles.length === 0) {
-            return undefined;
+            return;
         }
 
         const key = Date.now();
         setBursts((existing) => withBursts(existing, piles, key));
-        const timer = setTimeout(() => setBursts((existing) => withoutBursts(existing, piles, key)), BURST_MS);
-        return () => clearTimeout(timer);
+        // Not cancelled when the segment changes: a segment is shorter than its burst, and a burst
+        // that is never removed plays again whenever its pile is redrawn.
+        const timer = setTimeout(() => {
+            timersRef.current.delete(timer);
+            setBursts((existing) => withoutBursts(existing, piles, key));
+        }, BURST_MS);
+        timersRef.current.add(timer);
     }, [segmentEvents]);
 
     return bursts;
@@ -213,9 +239,12 @@ export function useTargeting(legalMoves, send, isBusy) {
 
 // --- Turn -----------------------------------------------------------------------
 
-/** A number that goes up each time the viewer's turn starts (moves appear), for a one-off glow. */
-export function useTurnStartCount(isMyTurn) {
-    const [count, setCount] = useState(0);
+/**
+ * A number that goes up each time the viewer's turn starts (moves appear), for a one-off effect.
+ * Mounting mid-turn (a refresh) doesn't count, but opening a new match with the first turn does.
+ */
+export function useTurnStartCount(isMyTurn, isNewMatch) {
+    const [count, setCount] = useState(() => (isMyTurn && isNewMatch ? 1 : 0));
     const wasMyTurnRef = useRef(isMyTurn);
 
     useEffect(() => {
@@ -226,4 +255,183 @@ export function useTurnStartCount(isMyTurn) {
     }, [isMyTurn]);
 
     return count;
+}
+
+/** Whether the viewer has made a move in the turn they are in. */
+export function useHasMoved(isMyTurn, commandCount) {
+    const [startedAt, setStartedAt] = useState(isMyTurn ? commandCount : null);
+
+    useEffect(() => {
+        setStartedAt(isMyTurn ? commandCount : null);
+        // Where the turn starts, not every command in it.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isMyTurn]);
+
+    return isMyTurn && startedAt !== null && commandCount > startedAt;
+}
+
+/**
+ * Calls onNudge when the viewer has done nothing for a while, and again every so often until they
+ * do. isWaiting: the table waits for them; activity: a value that changes with anything they do.
+ */
+export function useTurnNudge(isWaiting, activity, onNudge) {
+    const onNudgeRef = useRef(onNudge);
+    onNudgeRef.current = onNudge;
+
+    useEffect(() => {
+        if (!isWaiting) {
+            return undefined;
+        }
+        let timer = null;
+        const nudge = () => {
+            onNudgeRef.current();
+            timer = setTimeout(nudge, NEXT_NUDGE_MS);
+        };
+        timer = setTimeout(nudge, FIRST_NUDGE_MS);
+        return () => clearTimeout(timer);
+    }, [isWaiting, activity]);
+}
+
+/** Says it is the viewer's turn in the browser tab, for a player looking at another one. */
+export function useTurnTitle(isMyTurn) {
+    useEffect(() => {
+        if (!isMyTurn) {
+            return undefined;
+        }
+        const usualTitle = document.title;
+        document.title = TURN_TITLE;
+        return () => {
+            document.title = usualTitle;
+        };
+    }, [isMyTurn]);
+}
+
+// --- Callouts -------------------------------------------------------------------
+
+/**
+ * The big callouts, one at a time (callouts.js). Returns:
+ *   moment        the ui-kit FullScreenMoment to show now, or null
+ *   add(callout)  shows it, after the ones already waiting
+ *   drop(kind)    takes away the callouts of a kind that no longer applies
+ */
+export function useCallouts() {
+    const [queue, setQueue] = useState([]);
+    const [isLeaving, setIsLeaving] = useState(false);
+    const current = queue[0] ?? null;
+
+    useEffect(() => {
+        if (!current) {
+            return undefined;
+        }
+        const leaveTimer = setTimeout(() => setIsLeaving(true), current.holdMs);
+        const nextTimer = setTimeout(() => {
+            setIsLeaving(false);
+            setQueue((existing) => existing.filter((callout) => callout !== current));
+        }, current.holdMs + CALLOUT_GAP_MS);
+        return () => {
+            clearTimeout(leaveTimer);
+            clearTimeout(nextTimer);
+            setIsLeaving(false);
+        };
+    }, [current]);
+
+    const add = useCallback((callout) => setQueue((existing) => withCallout(existing, callout)), []);
+    const drop = useCallback((kind) => setQueue((existing) => withoutKind(existing, kind)), []);
+    return { moment: isLeaving ? null : current?.moment ?? null, add, drop };
+}
+
+// --- Streaks and low stocks -----------------------------------------------------
+
+/**
+ * The stock cards played this turn: { seat, count } (moments.js), NO_STOCK_RUN when nobody has
+ * played one. onMilestone(run) is called when a run is long enough for the big badge.
+ * Counted from the updates rather than the played segments, which are skipped when the table
+ * falls behind.
+ */
+export function useStreak(match, mySeat, onMilestone) {
+    const [run, setRun] = useState(NO_STOCK_RUN);
+    const runRef = useRef(NO_STOCK_RUN);
+    const seenCountRef = useRef(match.commandCount);
+    const onMilestoneRef = useRef(onMilestone);
+    onMilestoneRef.current = onMilestone;
+
+    useEffect(() => {
+        const seenCount = seenCountRef.current;
+        if (match.commandCount <= seenCount) {
+            return;
+        }
+        seenCountRef.current = match.commandCount;
+
+        // Updates were missed (a reconnect), perhaps with a turn change in them: count afresh.
+        const missedUpdates = match.commandCount > seenCount + 1;
+        const before = missedUpdates ? NO_STOCK_RUN : runRef.current;
+        const after = stockRunAfter(before, match.events);
+        runRef.current = after;
+        setRun(after);
+
+        const hasGrown = after !== before;
+        const isOver = Boolean(match.outcome);
+        if (!hasGrown || !isStreak(after) || isOver) {
+            return;
+        }
+        if (isMilestone(after)) {
+            onMilestoneRef.current(after);
+        }
+        playCuesFor([{ type: 'stockStreak', playerId: after.seat, count: after.count }], mySeat, PLAYSKIP_CUES);
+    }, [match, mySeat]);
+
+    return run;
+}
+
+function stockCounts(view) {
+    const counts = {};
+    for (const seat of view.players ?? []) {
+        counts[seat] = countOf(view, stockZoneId(seat));
+    }
+    return counts;
+}
+
+/**
+ * Calls onLow({ seat, count }) when a stock pile runs low or down to its last card. Compared with
+ * the counts last seen, so a refresh, a repeated update or a match dealt few cards says nothing.
+ */
+export function useLowStock(match, mySeat, onLow) {
+    const countsRef = useRef(null);
+    const onLowRef = useRef(onLow);
+    onLowRef.current = onLow;
+
+    useEffect(() => {
+        const after = stockCounts(match.view);
+        const before = countsRef.current ?? after;
+        countsRef.current = after;
+        if (match.outcome) {
+            return;
+        }
+        for (const alert of lowStockAlerts(before, after)) {
+            onLowRef.current(alert);
+            playCuesFor([{ type: 'stockLow', playerId: alert.seat, count: alert.count }], mySeat, PLAYSKIP_CUES);
+        }
+    }, [match, mySeat]);
+}
+
+// --- Layout ---------------------------------------------------------------------
+
+// Not window.innerWidth: on touch devices that grows with content wider than the screen, so cards
+// sized for a bigger window would keep themselves too big after it shrinks.
+function readWindowSize() {
+    const { clientWidth, clientHeight } = document.documentElement;
+    return { width: clientWidth, height: clientHeight };
+}
+
+/** The desktop layout's card widths (wideLayout.js), following the window, or null on small ones. */
+export function useWideLayout(opponentCount) {
+    const [size, setSize] = useState(readWindowSize);
+
+    useEffect(() => {
+        const update = () => setSize(readWindowSize());
+        window.addEventListener('resize', update);
+        return () => window.removeEventListener('resize', update);
+    }, []);
+
+    return useMemo(() => wideLayout({ ...size, opponentCount }), [size, opponentCount]);
 }

@@ -79,12 +79,7 @@ function BuildPile({ pile, definitions, inFlight, target, selectedIsWild, burstK
         hint = `wild plays as ${pile.needs}`;
     }
 
-    const content = (
-        <>
-            <PileContent cards={cards} value={value} definitions={definitions} />
-            {burstKey && <ClearBurst key={burstKey} />}
-        </>
-    );
+    const content = <PileContent cards={cards} value={value} definitions={definitions} />;
 
     let slot;
     if (isTarget) {
@@ -110,7 +105,12 @@ function BuildPile({ pile, definitions, inFlight, target, selectedIsWild, burstK
 
     return (
         <div className="pc-build" ref={anchorRef} data-zone-id={pile.zoneId}>
-            {slot}
+            {/* The burst sits beside the slot: the slot is a new element each time it becomes a
+                target, which would play the burst again. */}
+            <div className="pc-build__frame">
+                {slot}
+                {burstKey && <ClearBurst key={burstKey} />}
+            </div>
             <span className="pc-build__hint" data-active={isTarget ? '' : undefined}>
                 {hint}
             </span>

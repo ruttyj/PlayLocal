@@ -7,7 +7,8 @@ import { fileURLToPath, URL } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
-const DEV_SERVER_PORT = 5174;
+// `npm run dev` (scripts/dev.mjs) picks another port when this one is taken.
+const DEV_SERVER_PORT = Number(process.env.PLAY_LAUNCHER_PAGE_PORT) || 5174;
 
 /** @param {string} relativePath  from this file */
 function pathFromHere(relativePath) {

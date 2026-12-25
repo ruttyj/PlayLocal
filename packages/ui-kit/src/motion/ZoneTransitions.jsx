@@ -98,7 +98,7 @@ function centreOf(rect, width) {
 }
 
 function flightAnimation(flight, reduced) {
-    const width = cardWidths[FLIGHT_CARD_SIZE];
+    const width = flight.cardWidth ?? cardWidths[FLIGHT_CARD_SIZE];
     const from = centreOf(flight.from, width);
     const to = centreOf(flight.to, width);
     const delay = flight.delay / 1000;
@@ -214,13 +214,14 @@ let batchCounter = 0;
  *   renderCard?     (flight, size) => element; defaults to a face-down card. flight.cardId is
  *                   null for moves this viewer may not see; flight.fromZoneId / toZoneId say
  *                   where it goes (a card off the deck can turn face up: TurningCard)
+ *   cardWidth?      the px width renderCard draws its cards at, when not the size's own
  * Returns { inFlight }: a Set of the card ids flying now.
  */
-export function useZoneTransitions(events, { perPlayerKinds = [], isBigMoment, renderCard = defaultRenderCard } = {}) {
+export function useZoneTransitions(events, { perPlayerKinds = [], isBigMoment, renderCard = defaultRenderCard, cardWidth } = {}) {
     const context = useContext(ZoneTransitionContext);
     const kindsKey = perPlayerKinds.join(',');
-    const optionsRef = useRef({ isBigMoment, renderCard });
-    optionsRef.current = { isBigMoment, renderCard };
+    const optionsRef = useRef({ isBigMoment, renderCard, cardWidth });
+    optionsRef.current = { isBigMoment, renderCard, cardWidth };
 
     useEffect(() => {
         if (!context || !events || events.length === 0) {
@@ -242,6 +243,7 @@ export function useZoneTransitions(events, { perPlayerKinds = [], isBigMoment, r
             ...flight,
             key: `${batch}:${flight.key}`,
             renderCard: render,
+            cardWidth: optionsRef.current.cardWidth,
         }));
         if (planned.length > 0) {
             context.launch(planned);

@@ -75,6 +75,8 @@ import {
 /**
  * @typedef {object} HostingSessionOptions
  * @property {() => Promise<number>} pickPort
+ * @property {number} [clientPort]  where players and the host's seat go, when that isn't the game
+ *   server itself (devMode.js puts Vite in front of it)
  * @property {(input: { port: number, hostToken: string }) => ManagedServer} createServer
  *   called once per start
  * @property {(input: { port: number }) => ManagedTunnel} createTunnel  called once per start;
@@ -309,7 +311,7 @@ export class HostingSession extends EventEmitter {
         if (!canOpen) {
             return null;
         }
-        return buildHostSeatUrl(this.#port, run.hostToken);
+        return buildHostSeatUrl(this.#options.clientPort ?? this.#port, run.hostToken);
     }
 
     /**
@@ -471,7 +473,7 @@ export class HostingSession extends EventEmitter {
      * @param {number} port
      */
     #createTunnel(run, port) {
-        const tunnel = this.#options.createTunnel({ port });
+        const tunnel = this.#options.createTunnel({ port: this.#options.clientPort ?? port });
         tunnel.on('log', (line) => this.emit('log', { source: 'tunnel', line }));
         tunnel.on('exit', (exit) => this.#handleTunnelExit(run, exit));
         return tunnel;

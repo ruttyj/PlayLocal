@@ -1,13 +1,11 @@
-// Your side of the table: your stock (top card face up, count loud) and your four discard piles,
+// Your side of the table: your stock in its gold frame (StockPile.jsx) and your four discard piles,
 // each with its top few cards cascaded so you can plan. The stock top and each discard top are
 // selectable (or draggable) when legalMoves offer them; a selected hand card makes the discard
 // piles glow.
 import { Card, dropTargetProps, useZoneAnchor } from '@play/ui-kit';
-import { faceOf } from './faces.js';
-import { isLowStock, landedCards } from './tableModel.js';
-
-// More than this many cards in a discard pile shows a "+N" badge instead of more cascade.
-const MAX_CASCADE = 3;
+import { cascadeFace, faceOf } from './faces.js';
+import { StockPile } from './StockPile.jsx';
+import { cascadeOf, landedCards } from './tableModel.js';
 
 /** The class that hints a card can go onto a build pile, before anything is selected. */
 function playableClass(cardId, targeting) {
@@ -15,8 +13,7 @@ function playableClass(cardId, targeting) {
     return isHinted ? 'pc-playable' : '';
 }
 
-function OwnStock({ stock, definitions, targeting, dragHandleProps }) {
-    const anchorRef = useZoneAnchor(stock.zoneId);
+function OwnStock({ stock, mySeat, run, definitions, targeting, dragHandleProps }) {
     const top = stock.top;
 
     let card;
@@ -39,20 +36,9 @@ function OwnStock({ stock, definitions, targeting, dragHandleProps }) {
     }
 
     return (
-        <div className="pc-stock">
-            <span className="pc-label">Stock</span>
-            <div ref={anchorRef} className="relative" data-zone-id={stock.zoneId}>
-                {card}
-                <span
-                    className="pc-count"
-                    data-mine=""
-                    data-low={isLowStock(stock.count) ? '' : undefined}
-                    aria-label={`${stock.count} left in your stock`}
-                >
-                    {stock.count}
-                </span>
-            </div>
-        </div>
+        <StockPile stock={stock} seat={mySeat} run={run} label="Your stock" isMine>
+            {card}
+        </StockPile>
     );
 }
 
@@ -60,7 +46,7 @@ function CascadeCard({ card, index, isTop, definitions, targeting, isInteractive
     const canSelect = isTop && isInteractive && targeting.isSource(card.id);
     return (
         <Card
-            face={faceOf(card, definitions)}
+            face={cascadeFace(card, definitions)}
             data-card-id={card.id}
             size="sm"
             className={`pc-discard__card ${isTop ? playableClass(card.id, targeting) : ''}`.trim()}
@@ -74,9 +60,7 @@ function CascadeCard({ card, index, isTop, definitions, targeting, isInteractive
 
 function OwnDiscardPile({ pile, definitions, inFlight, targeting, dragHandleProps }) {
     const anchorRef = useZoneAnchor(pile.zoneId);
-    const cards = landedCards(pile.cards, inFlight);
-    const shown = cards.slice(-MAX_CASCADE);
-    const notShown = cards.length - shown.length;
+    const { shown, notShown } = cascadeOf(landedCards(pile.cards, inFlight));
     const isTarget = targeting.targets.has(pile.zoneId);
     const height = `calc(var(--w) * 1.4 + ${Math.max(shown.length - 1, 0)} * var(--pc-cascade))`;
 
@@ -124,13 +108,13 @@ function OwnDiscardPile({ pile, definitions, inFlight, targeting, dragHandleProp
 }
 
 /**
- * props: board (tableModel.readOwnBoard), definitions, inFlight, targeting (useTargeting),
- * dragHandleProps(cardId) (props that let a selectable card be dragged, or undefined)
+ * props: board (tableModel.readOwnBoard), mySeat, run (hooks.js useStreak), definitions, inFlight,
+ * targeting (useTargeting), dragHandleProps(cardId) (props that let a selectable card be dragged, or undefined)
  */
-export function OwnBoard({ board, definitions, inFlight, targeting, dragHandleProps }) {
+export function OwnBoard({ board, mySeat, run, definitions, inFlight, targeting, dragHandleProps }) {
     return (
         <section className="pc-board" aria-label="Your stock and discard piles">
-            <OwnStock stock={board.stock} definitions={definitions} targeting={targeting} dragHandleProps={dragHandleProps} />
+            <OwnStock stock={board.stock} mySeat={mySeat} run={run} definitions={definitions} targeting={targeting} dragHandleProps={dragHandleProps} />
             <div className="pc-board__discards">
                 <span className="pc-label">Your discards</span>
                 <div className="pc-board__piles">

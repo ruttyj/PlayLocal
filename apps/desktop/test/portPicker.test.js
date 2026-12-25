@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import net from 'node:net';
-import { PREFERRED_PORT, pickPort, isPortFree, findFreePort } from '../src/main/portPicker.js';
+import { PREFERRED_PORT, pickDistinctPorts, pickPort, isPortFree, findFreePort } from '../src/main/portPicker.js';
 
 // Tests that touch real sockets bind loopback only, so nothing is reachable from outside.
 const LOOPBACK = '127.0.0.1';
@@ -298,4 +298,19 @@ test('isPortFree with no host is false when the wildcard bind fails', async (con
     });
 
     assert.equal(await isPortFree(7100), false);
+});
+
+test('pickDistinctPorts keeps the preferred ports that are free', async () => {
+    const ports = await pickDistinctPorts([7100, 5173, 5174], { isPortFree: async (port) => port !== 5174, findFreePort: async () => 60001 });
+    assert.deepEqual(ports, [7100, 5173, 60001]);
+});
+
+test('pickDistinctPorts never gives the same port twice', async () => {
+    // The OS offers a port already chosen, then one that is also a later preferred port.
+    const offered = [60001, 60001, 60002, 5174, 60003];
+    const ports = await pickDistinctPorts([7100, 5173, 7200, 5174], {
+        isPortFree: async (port) => port === 5174,
+        findFreePort: async () => offered.shift(),
+    });
+    assert.deepEqual(ports, [60001, 60002, 5174, 60003]);
 });

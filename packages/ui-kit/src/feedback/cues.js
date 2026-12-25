@@ -85,6 +85,12 @@ const SYNTH_SOUNDS = {
         { frequency: 660, at: 0, length: 0.1, type: 'square' },
         { frequency: 660, at: 0.14, length: 0.1, type: 'square' },
     ],
+    // Three quick rising beeps: something is about to happen.
+    alarm: [
+        { frequency: 740, at: 0, length: 0.1, type: 'square' },
+        { frequency: 880, at: 0.13, length: 0.1, type: 'square' },
+        { frequency: 1175, at: 0.26, length: 0.24, type: 'square' },
+    ],
     thud: [{ frequency: 140, at: 0, length: 0.12, type: 'sine' }],
     fanfare: [
         { frequency: 523, at: 0, length: 0.14, type: 'triangle' },

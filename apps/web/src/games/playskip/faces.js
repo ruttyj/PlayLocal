@@ -1,11 +1,25 @@
-// PlaySkip's card faces for the ui-kit Card (A3 "Ivory framed"). Every number is the same teal,
-// with no colour bands by value (an identity rule in the UI decisions); wilds are violet. A wild
-// on a build pile shows the number it counts as, with a star in its corner.
+// PlaySkip's card faces for the ui-kit Card (A3 "Ivory framed"). Numbers are coloured by
+// value, from blue at 1 through green and orange to red from 10; wilds are violet. A wild on a
+// build pile shows the number it counts as, with a star in its corner.
 //
 // A card as the view sends it: { id, key, playedAs? }, where key is 'NUMBER_7' or 'WILD' and
 // view.definitions maps each key to { number } or { tags: ['wild'] }.
 
-export const NUMBER_TONE = '#159c90';
+// Dark enough to read on the ivory paper, which is why 7 and 8 are ochres rather than yellows.
+const NUMBER_TONES = {
+    1: '#1d4ed8',
+    2: '#0b72c4',
+    3: '#0a7f9c',
+    4: '#0b8273',
+    5: '#15803d',
+    6: '#4d7c0f',
+    7: '#857000',
+    8: '#b26a00',
+    9: '#cc5200',
+    10: '#dc2626',
+    11: '#b3123a',
+    12: '#7a0c1e',
+};
 export const WILD_TONE = '#6f58ff';
 export const TOP_NUMBER = 12;
 
@@ -13,7 +27,7 @@ const STAR = '★';
 
 /** A number card. */
 export function numberFace(number) {
-    return { tone: NUMBER_TONE, big: String(number), corner: String(number), ariaLabel: String(number) };
+    return { tone: NUMBER_TONES[number], big: String(number), corner: String(number), ariaLabel: String(number) };
 }
 
 /** A wild: a star in hand, or the number it was played as on a build pile. */
@@ -61,6 +75,12 @@ export function faceOf(card, definitions) {
         return wildFace(card.playedAs);
     }
     return numberFace(numberOf(card, definitions));
+}
+
+/** A card in a discard cascade: a wild gets a corner star, so it still shows with a card on top. */
+export function cascadeFace(card, definitions) {
+    const face = faceOf(card, definitions);
+    return { ...face, corner: face.corner ?? STAR };
 }
 
 /** A build pile's top card: its face plus the pile's 1→12 tick bar. */

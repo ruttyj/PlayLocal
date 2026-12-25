@@ -50,7 +50,7 @@ export default function StartingPanel({ status }) {
                     );
                 })}
             </ol>
-            <p className="muted">The share link and your seat appear here once friends can join. This usually takes a few seconds.</p>
+            <p className="muted">The share link and your seat appear here once friends can join. This usually takes about 15 seconds.</p>
         </section>
     );
 }
