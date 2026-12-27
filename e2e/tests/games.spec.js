@@ -27,6 +27,35 @@ test('PlaySkip: three players play a short match to the end', async ({ openPhone
     await expectResultsEverywhere(table.players);
 });
 
+test('PlaySkip: the host saves a deck with step cards as a preset, picks it again and plays it', async ({ openPhone, server }) => {
+    const table = await openRoom(openPhone, server);
+    const { host } = table;
+    await chooseGame(host, 'playskip');
+    await host.page.getByRole('button', { name: 'Change game' }).tap();
+    const dialog = host.page.getByRole('dialog', { name: 'Choose a game' });
+
+    await dialog.getByRole('switch', { name: '+2 and −1 cards' }).tap();
+    await host.waitForRoom((room) => room.options.stepCards, 'the step cards to be on');
+    await dialog.getByText('Edit deck · 180 cards').tap();
+    await dialog.getByRole('button', { name: 'More Wild cards' }).tap();
+    await host.waitForRoom((room) => room.options.deck.WILD === 19, 'one more wild');
+
+    await dialog.getByLabel('Preset name').fill('Step night');
+    await dialog.getByRole('button', { name: 'Save' }).tap();
+    await expect(dialog.getByRole('button', { name: 'Step night', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await dialog.getByRole('button', { name: 'Standard' }).tap();
+    await host.waitForRoom((room) => !room.options.stepCards && room.options.deck.WILD === 18, 'the standard deck');
+    await dialog.getByRole('button', { name: 'Step night', exact: true }).tap();
+    await host.waitForRoom((room) => room.options.stepCards && room.options.deck.WILD === 19, 'the saved deck');
+    await dialog.getByRole('button', { name: 'Play PlaySkip' }).tap();
+    await readyAndStart(table);
+
+    const result = await autoplay(table.players, playSkip);
+
+    expect(result.finished).toBe(true);
+    await expectResultsEverywhere(table.players);
+});
+
 test('PlayFlip: four players play to a low target score', async ({ openPhone, server }) => {
     const table = await openRoom(openPhone, server, { guestNames: ['Gus', 'Ida', 'Jo'] });
     await chooseGame(table.host, 'playflip');

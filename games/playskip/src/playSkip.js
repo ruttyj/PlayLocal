@@ -2,9 +2,10 @@ import { defineGame, defineActions, CardStore, ZoneStore, EventLog } from '@play
 import {
     HAND_SIZE,
     CARD_DEFINITIONS,
-    DECK_LIST,
-    DECK_SIZE,
+    DEFAULT_DECK,
+    MAX_COPIES,
     createCard,
+    deckListFor,
     zoneLayout,
     stockZoneId,
 } from './table.js';
@@ -20,7 +21,8 @@ import { endTurnAction } from './actions/endTurn.js';
 // PlaySkip: a race to empty your stock pile. Each player has a stock pile with its top card
 // face up, a hand, and four face-up discard piles. Four shared build piles climb 1, 2, ... 12
 // (a wild counts as whatever number is needed) and are shuffled back into the deck when they
-// reach 12. On your turn your hand is filled to five; play as many cards as you like from your
+// reach 12. The host may add step cards (+2 and -1), which go on any build pile and move its value
+// round modulo 12. On your turn your hand is filled to five; play as many cards as you like from your
 // hand or the tops of your stock and discard piles onto the build piles (an emptied hand is
 // filled to five again), then end the turn by discarding one hand card onto one of your
 // discard piles. Whoever empties their stock pile first wins.
@@ -30,11 +32,15 @@ import { endTurnAction } from './actions/endTurn.js';
 
 // --- Options ----------------------------------------------------------
 
+const MIN_PLAYERS = 2;
 const MAX_STOCK_SIZE = 30;
 
 // stockSize: cards dealt to each stock pile. null deals the usual amount for the table: 30
-// for two to four players, 20 for five or six.
-const DEFAULT_OPTIONS = { stockSize: null };
+//   for two to four players, 20 for five or six.
+// stepCards: whether the +2 and -1 cards are in the deck.
+// deck: how many copies of each card there are, by key. The step cards' counts wait here,
+//   unused, while stepCards is off.
+const DEFAULT_OPTIONS = { stockSize: null, stepCards: false, deck: DEFAULT_DECK };
 
 const stockSizeFor = (options, playerCount) => {
     if (options.stockSize !== null) {
@@ -46,31 +52,55 @@ const stockSizeFor = (options, playerCount) => {
     return 20;
 };
 
-// The deck must deal every stock pile and the first hand. null when it can.
-const whyDeckIsTooSmall = (stockSize, playerCount) => {
-    const cardsNeeded = stockSize * playerCount + HAND_SIZE;
-    if (cardsNeeded > DECK_SIZE) {
-        return `stockSize ${stockSize} needs ${cardsNeeded} cards for ${playerCount} players, but the deck has ${DECK_SIZE}`;
+const isWholeNumberIn = (value, min, max) => {
+    return Number.isInteger(value) && value >= min && value <= max;
+};
+
+// deck must count every card once, and nothing else. null when it does.
+const whyDeckIsWrong = (deck) => {
+    if (typeof deck !== 'object' || deck === null) {
+        return 'deck must be an object of card counts';
+    }
+    for (const key of Object.keys(deck)) {
+        if (!Object.hasOwn(DEFAULT_DECK, key)) {
+            return `deck has no card "${key}"`;
+        }
+    }
+    for (const key of Object.keys(DEFAULT_DECK)) {
+        if (!isWholeNumberIn(deck[key], 0, MAX_COPIES)) {
+            return `deck needs a whole number of ${key} cards from 0 to ${MAX_COPIES}`;
+        }
     }
     return null;
 };
 
-// playerCount is missing when a lobby checks the options before the players are known; the
-// deck size is checked once it is given (GameRuntime.create always gives it).
-const validateOptions = (options, { playerCount } = {}) => {
-    const { stockSize } = options;
-    if (stockSize === null) {
-        return null;
+// The deck must deal every stock pile and the first hand. null when it can.
+const whyDeckIsTooSmall = (options, playerCount) => {
+    const stockSize = stockSizeFor(options, playerCount);
+    const cardsNeeded = stockSize * playerCount + HAND_SIZE;
+    let deckSize = 0;
+    for (const count of Object.values(deckListFor(options))) {
+        deckSize += count;
     }
 
-    const isInRange = Number.isInteger(stockSize) && stockSize >= 1 && stockSize <= MAX_STOCK_SIZE;
-    if (!isInRange) {
+    if (cardsNeeded > deckSize) {
+        return `stockSize ${stockSize} needs ${cardsNeeded} cards for ${playerCount} players, but the deck has ${deckSize}`;
+    }
+    return null;
+};
+
+// playerCount is missing when a lobby checks the options before the players are known: the deck
+// must then be enough for the smallest table, and is checked again once the count is given
+// (GameRuntime.create always gives it).
+const validateOptions = (options, { playerCount = MIN_PLAYERS } = {}) => {
+    const { stockSize, stepCards, deck } = options;
+    if (stockSize !== null && !isWholeNumberIn(stockSize, 1, MAX_STOCK_SIZE)) {
         return `stockSize must be null or a whole number from 1 to ${MAX_STOCK_SIZE}`;
     }
-    if (playerCount === undefined) {
-        return null;
+    if (typeof stepCards !== 'boolean') {
+        return 'stepCards must be true or false';
     }
-    return whyDeckIsTooSmall(stockSize, playerCount);
+    return whyDeckIsWrong(deck) ?? whyDeckIsTooSmall(options, playerCount);
 };
 
 // --- Setup ------------------------------------------------------------
@@ -98,7 +128,7 @@ const setup = ({ players, options, rng }) => {
     const state = {
         rng,
         players: [...players],
-        cards: new CardStore(CARD_DEFINITIONS, DECK_LIST, createCard),
+        cards: new CardStore(CARD_DEFINITIONS, deckListFor(options), createCard),
         zones: new ZoneStore(),
         turn: null,
         winnerId: null,
@@ -123,7 +153,7 @@ const playSkip = defineGame({
     id: 'playskip',
     name: 'PlaySkip',
     version: 2,
-    minPlayers: 2,
+    minPlayers: MIN_PLAYERS,
     maxPlayers: 6,
     defaultOptions: DEFAULT_OPTIONS,
     validateOptions,

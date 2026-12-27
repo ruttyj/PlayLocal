@@ -54,20 +54,25 @@ const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/;
 
 // --- Display names and room codes ---------------------------------------
 
-// "  Sam   Smith " -> "Sam Smith". 1 to DISPLAY_NAME_MAX characters, no control characters.
-export const validateDisplayName = (raw) => {
+// A short name a person typed, tidied: `label` names it in the refusals.
+const checkName = (raw, label, { min, max }) => {
     if (typeof raw !== 'string') {
-        return refuse('A display name is text');
+        return refuse(`${label} is text`);
     }
 
     const name = raw.trim().replace(/\s+/g, ' ');
-    if (name.length < LIMITS.DISPLAY_NAME_MIN || name.length > LIMITS.DISPLAY_NAME_MAX) {
-        return refuse(`A display name is ${LIMITS.DISPLAY_NAME_MIN} to ${LIMITS.DISPLAY_NAME_MAX} characters`);
+    if (name.length < min || name.length > max) {
+        return refuse(`${label} is ${min} to ${max} characters`);
     }
     if (CONTROL_CHARACTERS.test(name)) {
-        return refuse('A display name can\'t contain control characters');
+        return refuse(`${label} can't contain control characters`);
     }
     return accept(name);
+};
+
+// "  Sam   Smith " -> "Sam Smith". 1 to DISPLAY_NAME_MAX characters, no control characters.
+export const validateDisplayName = (raw) => {
+    return checkName(raw, 'A display name', { min: LIMITS.DISPLAY_NAME_MIN, max: LIMITS.DISPLAY_NAME_MAX });
 };
 
 // " abcd-efgh " -> "ABCDEFGH". Dashes and spaces are ignored so a code can be shown in groups.
@@ -271,6 +276,23 @@ const BODY_CHECKS = new Map([
     [ROOM_ACTION.VOICE_MUTE, checkVoiceMuteBody],
     [ROOM_ACTION.VOICE_UNMUTE, checkVoiceMuteBody],
 ]);
+
+// A preset to save: { name, options }. The options are checked like setOptions'; the game then
+// checks their values.
+export const validatePreset = (body) => {
+    if (!isPlainObject(body)) {
+        return refuse('A preset is an object');
+    }
+    const name = checkName(body.name, 'A preset name', { min: 1, max: LIMITS.PRESET_NAME_MAX });
+    if (!name.ok) {
+        return name;
+    }
+    const options = checkSetOptionsBody(body);
+    if (!options.ok) {
+        return options;
+    }
+    return accept({ name: name.value, options: options.value.options });
+};
 
 // The body of room action `name`, checked and reduced to the fields the action reads. A missing
 // body counts as {}. An unknown name is refused with UNKNOWN_ACTION.

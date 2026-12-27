@@ -11,7 +11,7 @@ apps/server/src/
   config/config.js      every setting, read once from env vars at boot (throws on bad values)
   providers/            the composition root: App (container), BaseProvider, one provider per area
   actions/              room actions: registry, AccessPolicy, RoomActionRunner, RoomUnitOfWork
-  services/             RoomService, MatchService, IdentityService, PresenceService
+  services/             RoomService, MatchService, IdentityService, PresenceService, PresetService
   realtime/             RealtimeServer, RoomChannels, SocketHandlerRegistry, handlers/
   http/                 controllers/ (one per route group) and middleware.js
   repositories/         TableRepository (generic) and one repository per table
@@ -134,7 +134,7 @@ classDiagram
 | `DatabaseProvider` | `database` (opens `play.db`, runs migrations), `repositories` | | closes the database |
 | `IdentityProvider` | `identityService` | | |
 | `GameRegistryProvider` | `gameRegistry` (from `gamesToHost`) | | |
-| `RoomsProvider` | `presenceService`, `roomService`, `roomActions`, `roomActionRunner` | | |
+| `RoomsProvider` | `presenceService`, `presetService`, `roomService`, `roomActions`, `roomActionRunner` | | |
 | `MatchesProvider` | `matchService` | **rebuilds every active match** by replay; abandons ones that won't replay | |
 | `HttpProvider` | the controllers, `expressApp`, `httpServer` | | stops accepting, lets in-flight requests finish (5 s grace) |
 | `RealtimeProvider` | `roomChannels`, `socketHandlers`, `realtimeServer` | attaches to `httpServer` | closes every socket |
@@ -509,7 +509,7 @@ flowchart TB
     B --> C["/api/host: requireHostToken (Bearer), HostController"]
     C --> D["identify: cookie to req.caller (or null)"]
     D --> E["/api/config, /api/games, /api/identity"]
-    E --> F["/api/rooms: requireCaller, RoomsController"]
+    E --> F["/api/rooms, /api/presets, /api/voice: requireCaller"]
     F --> G["/api/*: 404 not_found"]
     G --> H["StaticController: apps/web/dist, SPA fallback"]
     H --> I["error handler: ActionError / 400 / 413 / 500"]

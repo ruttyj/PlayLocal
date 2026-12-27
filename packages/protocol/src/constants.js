@@ -49,6 +49,9 @@ export const LIMITS = Object.freeze({
     // Open rooms one guest may host at once. Anyone who can reach the server may host a room, so
     // this stops one visitor filling it with empty rooms; the server host has no cap.
     MAX_ROOMS_HOSTED_PER_GUEST: 3,
+    // The name of a player's saved game options, after trimming, and how many they may keep per game.
+    PRESET_NAME_MAX: 30,
+    MAX_PRESETS_PER_GAME: 20,
     // A voice signal's session description (SDP), in characters. ICE candidates travel inside
     // it (no trickle ICE), so it holds every candidate the phone gathered.
     MAX_VOICE_SDP_LENGTH: 12 * 1024,
@@ -177,6 +180,7 @@ export const ERROR_CODE = Object.freeze({
     UNKNOWN_ACTION: 'unknown_action',
     UNKNOWN_GAME: 'unknown_game',
     BAD_OPTIONS: 'bad_options',
+    TOO_MANY_PRESETS: 'too_many_presets',
     WRONG_PLAYER_COUNT: 'wrong_player_count',
     NOT_READY: 'not_ready',
     NO_ACTIVE_MATCH: 'no_active_match',

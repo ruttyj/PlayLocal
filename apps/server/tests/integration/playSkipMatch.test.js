@@ -1,5 +1,6 @@
 import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { playSkip } from '@play/game-playskip';
 import { finishedRoom, playWholeMatch, startServerForTest } from '../support/matchDriver.js';
 import { nextPlaySkipCommand } from '../support/playSkipBot.js';
 
@@ -34,5 +35,21 @@ describe('a PlaySkip match between three clients', () => {
 
         const room = await finishedRoom(players);
         assert.equal(room.match.status, 'finished');
+    });
+
+    it('plays a host\'s own deck, with step cards, to a finished outcome', async () => {
+        const server = await startServerForTest(cleanups);
+        const deck = { ...playSkip.defaultOptions.deck, NUMBER_12: 4, PLUS_2: 20, MINUS_1: 10 };
+
+        const { latest } = await playWholeMatch(cleanups, server.baseUrl, {
+            gameId: 'playskip',
+            options: { stockSize: 5, stepCards: true, deck },
+            playerCount: 2,
+            chooseCommand: nextPlaySkipCommand,
+            maxMoves: 2000,
+        });
+
+        assert.equal(latest[0].match.outcome.winners.length, 1);
+        assert.deepEqual(latest[0].match.view.definitions.MINUS_1, { tags: ['step'], step: -1 });
     });
 });

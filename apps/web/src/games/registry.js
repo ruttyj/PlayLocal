@@ -9,6 +9,9 @@
 //       for the final moment. A table that never calls it is held for a short cap instead.
 //   RulesSheet({ open, onOpenChange })                           the rules, as a ui-kit Sheet
 //   Thumbnail()                                                  the game's picture, drawn from cards
+//   OptionsEditor({ gameId, options, defaultOptions, disabled, onChange(changes) })   only with
+//       `hasOptionsEditor: true`: the host's editor for options that are objects, which the
+//       generated form leaves out
 //
 // `cues` (optional) are the game's rows for the F2 cue table, merged over the shell's
 // SHELL_CUES when the shell plays each update's cues, so a game can give its events their own
@@ -47,7 +50,10 @@ export const GAME_PLUGINS = {
         summary: 'Play cards onto shared piles counting 1 to 12. Whoever empties their stock pile first wins.',
         options: {
             stockSize: { label: 'Stock size', min: 5, max: 30, step: 5, nullLabel: 'Auto' },
+            stepCards: { label: '+2 and −1 cards' },
+            deck: { label: 'Deck' },
         },
+        hasOptionsEditor: true,
         load: () => import('./playskip/index.jsx'),
     },
     playdeal: {

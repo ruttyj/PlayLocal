@@ -3,11 +3,12 @@
 //
 // The view's zones, as core's ZoneLayout sends them:
 //   deck                 { count }
-//   build:1 .. build:4   { count, cards }            cards bottom first; wilds carry playedAs
+//   build:1 .. build:4   { count, cards }            cards bottom first; wilds and step cards carry playedAs
 //   hand:<seat>          { count, cards } for the viewer, { count } for everyone else
 //   stock:<seat>         { count, top }              top: the face-up top card, or null
 //   discard:<seat>:1..4  { count, cards }
 // Player ids are seat numbers, in turn order in view.players.
+import { TOP_NUMBER, isWildCard, numberOf, stepLabel, stepOf } from './faces.js';
 
 export const PILE_NUMBERS = [1, 2, 3, 4];
 
@@ -83,6 +84,42 @@ export function buildHint(value) {
         return 'next 12 · clears';
     }
     return `next ${value + 1}`;
+}
+
+/**
+ * What the selected card would do to a build pile it fits: 'wild plays as 5', '+2 makes it 1'. The
+ * wrap round 12 mirrors the server's rule (games/playskip/src/rules.js valueAfterStep), which
+ * still decides.
+ */
+export function playHint(pile, card, definitions) {
+    if (isWildCard(card, definitions)) {
+        return `wild plays as ${pile.needs}`;
+    }
+
+    const step = stepOf(card, definitions);
+    if (step === null) {
+        return buildHint(pile.value);
+    }
+    const value = (pile.value + step + TOP_NUMBER) % TOP_NUMBER;
+    if (value === 0) {
+        return step > 0 ? `${stepLabel(step)} makes 12 · clears` : `${stepLabel(step)} empties it`;
+    }
+    return `${stepLabel(step)} makes it ${value}`;
+}
+
+/**
+ * The number a build pile shows while cards are still flying to it: what the top card that has
+ * landed (landedCards) counts as.
+ */
+export function landedValue(pile, landed, definitions) {
+    if (landed.length === pile.cards.length) {
+        return pile.value;
+    }
+    const top = landed.at(-1);
+    if (!top) {
+        return 0;
+    }
+    return top.playedAs ?? numberOf(top, definitions);
 }
 
 /**

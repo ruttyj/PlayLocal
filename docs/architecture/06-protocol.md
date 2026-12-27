@@ -47,6 +47,9 @@ flowchart LR
 | `GET /api/rooms/:roomId` | cookie, member or server host | | `{ room: RoomView }` (404 otherwise) |
 | `GET /api/rooms/:roomId/match` | cookie, seated | | `{ match: MatchUpdate }` |
 | `POST /api/rooms/:roomId/actions/:name` | cookie | action body | `{ room, ...extra }` |
+| `GET /api/presets/:gameId` | cookie | | `{ presets: PresetView[] }`: the caller's saved options for the game |
+| `POST /api/presets/:gameId` | cookie | `{ name, options }` | `{ presets }`; the same name replaces the preset |
+| `DELETE /api/presets/:gameId/:presetId` | cookie | | `{ presets }` (404 for anyone else's) |
 | `GET /api/host/rooms` | `Bearer <host token>` | | `{ rooms: HostRoomSummary[] }` |
 | `PUT /api/host/public-url` | `Bearer <host token>` | `{ publicUrl: string \| null }` | `{ publicUrl }` (origin only) |
 | `GET /api/voice/ice-servers` | cookie | | `{ iceServers: IceServerView[] }` for voice chat: STUN, plus TURN with short-lived credentials when configured. `Cache-Control: no-store` |
@@ -246,6 +249,7 @@ Two different ids name a player: `playerId` is the guest's UUID, used for rooms 
 | `room_not_found` | 404 | no such room, wrong code, closed, or not yours to see |
 | `room_full` | 409 | 8 members already |
 | `too_many_rooms` | 409 | guest already hosts 3 open rooms |
+| `too_many_presets` | 409 | the player already has 20 presets for the game |
 | `wrong_status` | 409 | action not allowed in the room's status |
 | `player_not_found` | 404 | kick target isn't in the room |
 | `unknown_action` | 404 | no such room action |

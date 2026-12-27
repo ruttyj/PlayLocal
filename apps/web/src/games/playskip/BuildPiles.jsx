@@ -4,7 +4,7 @@
 import { motion } from 'framer-motion';
 import { Card, dropTargetProps, useMotionPreset, useZoneAnchor } from '@play/ui-kit';
 import { TOP_NUMBER, buildPileFace, numberFace } from './faces.js';
-import { buildHint, landedCards } from './tableModel.js';
+import { buildHint, landedCards, landedValue, playHint } from './tableModel.js';
 
 const BUILD_CARD_STYLE = { '--w': 'var(--pc-build-w)' };
 
@@ -64,19 +64,19 @@ function PileContent({ cards, value, definitions }) {
  * props:
  *   pile          tableModel.readBuildPiles entry
  *   target        the move that puts the selected card here, or undefined
- *   selectedIsWild whether the selected card is a wild (the hint says what it plays as)
+ *   selectedCard  the card about to be played, or null (the hint says what it would do)
  *   burstKey      set while the pile's clear burst shows
  */
-function BuildPile({ pile, definitions, inFlight, target, selectedIsWild, burstKey, onTapTarget }) {
+function BuildPile({ pile, definitions, inFlight, target, selectedCard, burstKey, onTapTarget }) {
     const anchorRef = useZoneAnchor(pile.zoneId);
     // A card still flying here isn't drawn yet, so the pile shows the number under it meanwhile.
     const cards = landedCards(pile.cards, inFlight);
-    const value = pile.value - (pile.cards.length - cards.length);
+    const value = landedValue(pile, cards, definitions);
     const isTarget = Boolean(target);
 
     let hint = buildHint(value);
-    if (isTarget && selectedIsWild) {
-        hint = `wild plays as ${pile.needs}`;
+    if (isTarget && selectedCard) {
+        hint = playHint(pile, selectedCard, definitions);
     }
 
     const content = <PileContent cards={cards} value={value} definitions={definitions} />;
@@ -118,8 +118,8 @@ function BuildPile({ pile, definitions, inFlight, target, selectedIsWild, burstK
     );
 }
 
-/** props: piles, definitions, inFlight, targets (Map zoneId -> move), selectedIsWild, bursts, onTapTarget */
-export function BuildRow({ piles, definitions, inFlight, targets, selectedIsWild, bursts, onTapTarget }) {
+/** props: piles, definitions, inFlight, targets (Map zoneId -> move), selectedCard, bursts, onTapTarget */
+export function BuildRow({ piles, definitions, inFlight, targets, selectedCard, bursts, onTapTarget }) {
     return (
         <section className="pc-builds" aria-label="Build piles">
             {piles.map((pile) => (
@@ -129,7 +129,7 @@ export function BuildRow({ piles, definitions, inFlight, targets, selectedIsWild
                     definitions={definitions}
                     inFlight={inFlight}
                     target={targets.get(pile.zoneId)}
-                    selectedIsWild={selectedIsWild}
+                    selectedCard={selectedCard}
                     burstKey={bursts.get(pile.pileNumber)}
                     onTapTarget={onTapTarget}
                 />

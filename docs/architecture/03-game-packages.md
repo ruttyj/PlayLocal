@@ -310,6 +310,8 @@ stateDiagram-v2
 
 `draw` and `done` are transient. Only `play` waits for a player (`playCard`, `discard`, `endTurn`).
 
+The host's options are `stockSize`, `stepCards` and `deck` (how many of each card, 0 to 40). `stepCards` adds the +2 and -1 cards, which go on any build pile and move its value round modulo 12, where 12 and 0 are the same place: -1 on an empty pile makes 11, +2 on 11 completes the pile and starts the next at 1, and -1 on a 1 empties the pile. The default counts, 12 and 6, keep the average move at 1. A deck that can't be dealt is refused; an unbalanced one only gets a warning in the web client's deck editor.
+
 ## PlayFlip
 
 Push your luck: hit to flip a card or stay to bank the round's points. Flip a number you already hold and you bust. Seven different numbers end the round with a bonus. Action cards (Lock In, Triple Draw, Lifeline) change the odds. First to the target score wins.

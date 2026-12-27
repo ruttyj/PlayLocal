@@ -23,6 +23,14 @@
  */
 
 /**
+ * Options a player saved for one game.
+ * @typedef {Object} PresetView
+ * @property {string} id
+ * @property {string} name      unique among the player's presets for the game
+ * @property {Object} options   some or all of the game's options
+ */
+
+/**
  * One member of a room.
  * @typedef {Object} MemberView
  * @property {string} playerId

@@ -45,7 +45,7 @@ describe('migrations', () => {
         const database = Database.open(dataDir);
 
         assert.deepEqual(tableNames(database.connection), [
-            'match_commands', 'match_snapshots', 'matches', 'players', 'room_members', 'rooms', 'schema_migrations', 'stats',
+            'match_commands', 'match_snapshots', 'matches', 'players', 'presets', 'room_members', 'rooms', 'schema_migrations', 'stats',
         ]);
         assert.equal(database.connection.pragma('journal_mode', { simple: true }), 'wal');
         assert.equal(database.connection.pragma('foreign_keys', { simple: true }), 1);

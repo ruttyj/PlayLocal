@@ -9,6 +9,7 @@ import {
     validateClientMessage,
     validateDisplayName,
     validateGameCommand,
+    validatePreset,
     validateRoomCode,
 } from '../src/index.js';
 
@@ -135,6 +136,21 @@ describe('validateClientMessage', () => {
         assertRefused(validateClientMessage({ type: CLIENT_MESSAGE.SUBSCRIBE, roomId: 'r', epoch: 'e' }));
         assertRefused(validateClientMessage({ type: CLIENT_MESSAGE.ACTION, roomId: 'r', name: 'ready' }));
         assertRefused(validateClientMessage({ type: CLIENT_MESSAGE.COMMAND, requestId: '1', roomId: 'r' }));
+    });
+});
+
+describe('validatePreset', () => {
+    it('tidies the name and keeps only the fields it reads', () => {
+        const preset = validatePreset({ name: '  Wild   night ', options: { deck: { WILD: 30 } }, extra: 1 });
+        assert.deepEqual(preset.value, { name: 'Wild night', options: { deck: { WILD: 30 } } });
+    });
+
+    it('refuses a missing or long name, and options that are not plain small values', () => {
+        assertRefused(validatePreset(undefined));
+        assertRefused(validatePreset({ name: ' ', options: {} }));
+        assertRefused(validatePreset({ name: 'x'.repeat(LIMITS.PRESET_NAME_MAX + 1), options: {} }));
+        assertRefused(validatePreset({ name: 'Fine' }));
+        assertRefused(validatePreset({ name: 'Fine', options: { deck: { WILD: 1.5 } } }));
     });
 });
 

@@ -198,7 +198,7 @@ describe('PlaySkip: scenarios', () => {
             const loaded = reload(runtime);
 
             checkSameMatch(loaded, runtime, players);
-            assert.deepEqual(loaded.save().options, { stockSize: 10 });
+            assert.deepEqual(loaded.save().options, { ...playSkip.defaultOptions, stockSize: 10 });
         });
     });
 

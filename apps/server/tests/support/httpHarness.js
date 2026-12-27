@@ -1,6 +1,7 @@
 import WebSocket from 'ws';
 import { REALTIME_PATH } from '@play/protocol';
 import { createServer } from '../../src/app.js';
+import { Database } from '../../src/database/Database.js';
 import { createQuietLogger } from './quietLogger.js';
 import { TEST_SEED, testConfig } from './serviceFixture.js';
 
@@ -9,11 +10,12 @@ import { TEST_SEED, testConfig } from './serviceFixture.js';
 
 /**
  * Starts the server with `configOverrides` (pass a dataDir from makeDataDir for a file database
- * that survives a restart). Returns { baseUrl, instance, logger, close }.
+ * that survives a restart; without one the database is in memory). Returns { baseUrl, instance, logger, close }.
  */
 export async function startTestServer(configOverrides = {}, options = {}) {
     const logger = createQuietLogger();
-    const instance = createServer(testConfig(configOverrides), { logger, newSeed: () => TEST_SEED, ...options });
+    const database = configOverrides.dataDir ? undefined : Database.openInMemory();
+    const instance = createServer(testConfig(configOverrides), { logger, database, newSeed: () => TEST_SEED, ...options });
     await new Promise((resolve) => instance.server.listen(0, '127.0.0.1', resolve));
     const { port } = instance.server.address();
 
@@ -65,6 +67,10 @@ export class HttpClient {
 
     post(path, body = {}) {
         return this.request('POST', path, body);
+    }
+
+    delete(path) {
+        return this.request('DELETE', path);
     }
 
     /** Picks a display name (and optionally claims host with the token). Returns the identity. */

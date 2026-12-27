@@ -71,8 +71,10 @@ describe('PlaySkip setup', () => {
     });
 
     describe('options and players', () => {
-        it('declares stockSize, null by default', () => {
-            assert.deepEqual(playSkip.defaultOptions, { stockSize: null });
+        it('declares stockSize, stepCards and deck, with step cards off by default', () => {
+            assert.hasAllKeys(playSkip.defaultOptions, ['stockSize', 'stepCards', 'deck']);
+            assert.isNull(playSkip.defaultOptions.stockSize);
+            assert.isFalse(playSkip.defaultOptions.stepCards);
         });
 
         it('refuses a stock size that isn\'t a whole number from 1 to 30', () => {
@@ -89,9 +91,11 @@ describe('PlaySkip setup', () => {
         });
 
         it('checks the deck size in validateOptions once it knows the player count', () => {
-            assert.match(playSkip.validateOptions({ stockSize: 27 }, { playerCount: 6 }), /needs 167 cards/);
-            assert.isNull(playSkip.validateOptions({ stockSize: 27 }, { playerCount: 5 }));
-            assert.isNull(playSkip.validateOptions({ stockSize: 27 }), 'no player count yet, as in a lobby');
+            const options = { ...playSkip.defaultOptions, stockSize: 27 };
+
+            assert.match(playSkip.validateOptions(options, { playerCount: 6 }), /needs 167 cards/);
+            assert.isNull(playSkip.validateOptions(options, { playerCount: 5 }));
+            assert.isNull(playSkip.validateOptions(options), 'no player count yet, as in a lobby');
         });
 
         it('refuses options it doesn\'t know, and teams', () => {

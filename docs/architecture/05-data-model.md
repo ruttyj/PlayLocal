@@ -22,6 +22,7 @@ erDiagram
     matches ||--o{ match_commands : "accepted commands"
     matches ||--o{ match_snapshots : "periodic saves"
     players ||--o{ stats : "per game"
+    players ||--o{ presets : "saves"
 
     players {
         TEXT id PK
@@ -81,6 +82,13 @@ erDiagram
         TEXT game_id PK
         INTEGER played
         INTEGER won
+    }
+    presets {
+        TEXT id PK
+        TEXT player_id FK
+        TEXT game_id
+        TEXT name "unique per player and game"
+        TEXT options_json "some or all of the game's options"
     }
 ```
 
@@ -240,7 +248,7 @@ flowchart TD
     M -- "a migration fails" --> X["roll it back, skip the rest,<br/>close the file, throw"]
 ```
 
-- Migrations are numbered files in `database/migrations/` (listed in `index.js`), each `{ version, name, up(db) }`. Today there is one: `0001_initial`.
+- Migrations are numbered files in `database/migrations/` (listed in `index.js`), each `{ version, name, up(db) }`. Today there are three: `0001_initial`, `0002_voice` and `0003_presets`.
 - Each runs in its own write transaction (`BEGIN IMMEDIATE`, so two server processes on the same `DATA_DIR` can't both apply it) and is recorded by that same transaction.
 - A database **newer** than the migration list is refused.
 - Before migrating a database that holds data, a copy goes to `DATA_DIR/backups/`. A desktop user never takes a backup by hand, so this copy is the way back.

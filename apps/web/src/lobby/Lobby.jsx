@@ -269,7 +269,7 @@ export function Lobby({ room, me, games, onLeave }) {
                     room={room}
                     isBusy={busy !== null}
                     onChooseGame={chooseGame}
-                    onChangeOption={(key, value) => run(ROOM_ACTION.SET_OPTIONS, { options: { [key]: value } })}
+                    onChangeOptions={(options) => run(ROOM_ACTION.SET_OPTIONS, { options })}
                     isVoiceOn={isVoiceOn(room, plugin)}
                     onChangeVoice={setVoice}
                 />

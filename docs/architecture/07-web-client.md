@@ -175,6 +175,7 @@ classDiagram
         +Table(match, room, players, me, sendCommand, readOnly, onPlayedThrough)
         +RulesSheet(open, onOpenChange)
         +Thumbnail()
+        +OptionsEditor(gameId, options, defaultOptions, disabled, onChange)
     }
     class MatchScreen {
         +useMatchCues(match)
@@ -184,6 +185,8 @@ classDiagram
 
 - `Table` draws `match.view` and offers `match.legalMoves`. It calls `sendCommand(command)`, which rejects on a refusal, so the table can react itself.
 - A table that plays events back over time calls `onPlayedThrough(match.commandCount)` once it has caught up (ui-kit's `usePlaybackQueue` does this). That lets the results screen wait for the final moment, such as the winning animation. A table that never calls it is held for a short cap instead (`useFinalMoment`).
+
+- `OptionsEditor` is optional (`hasOptionsEditor: true` in the registry). The generated `OptionsForm` skips options that are objects, and this edits them. PlaySkip's is the deck editor, with saved presets and balance warnings (`playskip/deckBalance.js`).
 
 ### Inside a table (PlayDeal)
 

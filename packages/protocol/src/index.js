@@ -22,5 +22,6 @@ export {
     validateRoomCode,
     validateGameCommand,
     validateActionBody,
+    validatePreset,
     validateClientMessage,
 } from './validate.js';

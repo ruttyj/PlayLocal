@@ -2,12 +2,14 @@ import { AccessPolicy } from '../actions/AccessPolicy.js';
 import { RoomActionRunner } from '../actions/RoomActionRunner.js';
 import { createRoomActions } from '../actions/roomActions.js';
 import { PresenceService } from '../services/PresenceService.js';
+import { PresetService } from '../services/PresetService.js';
 import { RoomService } from '../services/RoomService.js';
 import { VoiceService } from '../services/VoiceService.js';
 import { BaseProvider } from './BaseProvider.js';
 
 // Rooms: the rules (RoomService), who is online (PresenceService), who is in voice chat
-// (VoiceService), the room actions and the runner every action goes through.
+// (VoiceService), the options players saved to pick in a lobby (PresetService), the room actions and
+// the runner every action goes through.
 
 export class RoomsProvider extends BaseProvider {
     register(app) {
@@ -23,6 +25,9 @@ export class RoomsProvider extends BaseProvider {
                 allowGuestRooms: app.get('config').allowGuestRooms,
                 roomCodeLength: app.get('config').roomCodeLength,
             });
+        });
+        app.register('presetService', () => {
+            return new PresetService({ presets: app.get('repositories').presets, games: app.get('gameRegistry') });
         });
         app.register('roomActions', () => createRoomActions(app.get('roomService')));
         app.register('roomActionRunner', () => {

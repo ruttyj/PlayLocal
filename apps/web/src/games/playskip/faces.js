@@ -1,9 +1,11 @@
 // PlaySkip's card faces for the ui-kit Card (A3 "Ivory framed"). Numbers are coloured by
 // value, from blue at 1 through green and orange to red from 10; wilds are violet. A wild on a
-// build pile shows the number it counts as, with a star in its corner.
+// build pile shows the number it counts as, with a star in its corner; a step card (+2 or -1)
+// does the same with its step.
 //
-// A card as the view sends it: { id, key, playedAs? }, where key is 'NUMBER_7' or 'WILD' and
-// view.definitions maps each key to { number } or { tags: ['wild'] }.
+// A card as the view sends it: { id, key, playedAs? }, where key is 'NUMBER_7', 'WILD',
+// 'PLUS_2' or 'MINUS_1' and view.definitions maps each key to { number }, { tags: ['wild'] } or
+// { tags: ['step'], step }.
 
 // Dark enough to read on the ivory paper, which is why 7 and 8 are ochres rather than yellows.
 const NUMBER_TONES = {
@@ -21,6 +23,8 @@ const NUMBER_TONES = {
     12: '#7a0c1e',
 };
 export const WILD_TONE = '#6f58ff';
+const FORWARD_TONE = '#334155';
+const BACK_TONE = '#a21caf';
 export const TOP_NUMBER = 12;
 
 const STAR = '★';
@@ -44,6 +48,26 @@ export function wildFace(playedAs = null) {
     };
 }
 
+/** How far a step card moves a build pile, or null for any other card. */
+export function stepOf(card, definitions) {
+    return definitions?.[card.key]?.step ?? null;
+}
+
+/** 2 -> '+2', -1 -> '−1' */
+export function stepLabel(step) {
+    return step > 0 ? `+${step}` : `−${-step}`;
+}
+
+/** A step card: its step in hand, or the number it took the pile to on a build pile. */
+export function stepFace(step, playedAs = null) {
+    const label = stepLabel(step);
+    const tone = step > 0 ? FORWARD_TONE : BACK_TONE;
+    if (playedAs === null) {
+        return { tone, big: label, corner: label, label: 'Any pile', ariaLabel: label };
+    }
+    return { tone, big: String(playedAs), corner: label, ariaLabel: `${label}, played as ${playedAs}` };
+}
+
 /** Whether the card is a wild, from its definition (falling back to its key). */
 export function isWildCard(card, definitions) {
     const definition = definitions?.[card.key];
@@ -53,7 +77,7 @@ export function isWildCard(card, definitions) {
     return card.key === 'WILD';
 }
 
-/** The number on a number card, or null for a wild. */
+/** The number on a number card, or null for a wild or a step card. */
 export function numberOf(card, definitions) {
     const definition = definitions?.[card.key];
     if (definition && Number.isInteger(definition.number)) {
@@ -74,6 +98,10 @@ export function faceOf(card, definitions) {
     if (isWildCard(card, definitions)) {
         return wildFace(card.playedAs);
     }
+    const step = stepOf(card, definitions);
+    if (step !== null) {
+        return stepFace(step, card.playedAs);
+    }
     return numberFace(numberOf(card, definitions));
 }
 
@@ -88,10 +116,14 @@ export function buildPileFace(card, definitions, value) {
     return { ...faceOf(card, definitions), progress: { at: value, of: TOP_NUMBER } };
 }
 
-/** The value a card shows small (opponents' mini discard tiles): '7' or '★'. */
+/** The value a card shows small (opponents' mini discard tiles): '7', '★' or '+2'. */
 export function shortLabel(card, definitions) {
     if (isWildCard(card, definitions)) {
         return STAR;
+    }
+    const step = stepOf(card, definitions);
+    if (step !== null) {
+        return stepLabel(step);
     }
     return String(numberOf(card, definitions));
 }

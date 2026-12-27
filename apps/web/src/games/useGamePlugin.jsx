@@ -3,7 +3,7 @@
 import { lazy } from 'react';
 import { gamePluginFor } from './registry.js';
 
-// gameId -> { Table, RulesSheet, Thumbnail }
+// gameId -> { Table, RulesSheet, Thumbnail, OptionsEditor }
 const lazyParts = new Map();
 
 function lazyPart(plugin, name) {
@@ -13,7 +13,10 @@ function lazyPart(plugin, name) {
     });
 }
 
-/** The plugin's metadata plus lazy { Table, RulesSheet, Thumbnail }, or null for an unknown game. */
+/**
+ * The plugin's metadata plus lazy { Table, RulesSheet, Thumbnail, OptionsEditor }, or null for an
+ * unknown game. OptionsEditor is null for a game without one.
+ */
 export function useGamePlugin(gameId) {
     const plugin = gamePluginFor(gameId);
     if (!plugin) {
@@ -25,6 +28,7 @@ export function useGamePlugin(gameId) {
             Table: lazyPart(plugin, 'Table'),
             RulesSheet: lazyPart(plugin, 'RulesSheet'),
             Thumbnail: lazyPart(plugin, 'Thumbnail'),
+            OptionsEditor: plugin.hasOptionsEditor ? lazyPart(plugin, 'OptionsEditor') : null,
         });
     }
     return { ...plugin, ...lazyParts.get(gameId) };

@@ -38,6 +38,25 @@ function GameTile({ game, isChosen, onChoose, disabled }) {
     );
 }
 
+/** The chosen game's own editor, for the options a generated form can't show. */
+function PluginOptions({ game, room, disabled, onChangeOptions }) {
+    const { OptionsEditor } = useGamePlugin(game.id);
+    if (!OptionsEditor) {
+        return null;
+    }
+    return (
+        <Suspense fallback={<div className="skeleton mt-3 h-24" />}>
+            <OptionsEditor
+                gameId={game.id}
+                options={{ ...game.defaultOptions, ...room.options }}
+                defaultOptions={game.defaultOptions}
+                disabled={disabled}
+                onChange={onChangeOptions}
+            />
+        </Suspense>
+    );
+}
+
 /** The room's voice chat switch: on or off for everyone, whatever the game's default. */
 function VoiceSwitch({ isOn, disabled, onChange }) {
     return (
@@ -53,9 +72,9 @@ function VoiceSwitch({ isOn, disabled, onChange }) {
 
 /**
  * props: open, onOpenChange, games (pickable, with plugin), room, onChooseGame(id),
- * onChangeOption(key, value), isBusy, isVoiceOn, onChangeVoice(enabled)
+ * onChangeOptions({ key: value }), isBusy, isVoiceOn, onChangeVoice(enabled)
  */
-export function GameSheet({ open, onOpenChange, games, room, onChooseGame, onChangeOption, isBusy, isVoiceOn, onChangeVoice }) {
+export function GameSheet({ open, onOpenChange, games, room, onChooseGame, onChangeOptions, isBusy, isVoiceOn, onChangeVoice }) {
     const chosen = games.find((game) => game.id === room.gameId);
     return (
         <Sheet
@@ -82,7 +101,14 @@ export function GameSheet({ open, onOpenChange, games, room, onChooseGame, onCha
             {chosen && (
                 <>
                     <div className="tiny mb-2 mt-[18px]">{chosen.name} options</div>
-                    <OptionsForm game={chosen} options={room.options} editable disabled={isBusy} onChange={onChangeOption} />
+                    <OptionsForm
+                        game={chosen}
+                        options={room.options}
+                        editable
+                        disabled={isBusy}
+                        onChange={(key, value) => onChangeOptions({ [key]: value })}
+                    />
+                    <PluginOptions game={chosen} room={room} disabled={isBusy} onChangeOptions={onChangeOptions} />
                 </>
             )}
             <VoiceSwitch isOn={isVoiceOn} disabled={isBusy} onChange={onChangeVoice} />

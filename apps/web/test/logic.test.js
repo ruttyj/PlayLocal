@@ -109,6 +109,16 @@ describe('option fields', () => {
         expect(fields[3]).toMatchObject({ label: 'Sets to win', value: 4, isDefault: false });
     });
 
+    it('leaves an object option to the plugin, and says only whether it was changed', () => {
+        const defaults = { deck: { WILD: 18 } };
+        const [standard] = optionFields(defaults, { deck: { WILD: 18 } });
+        const [changed] = optionFields(defaults, { deck: { WILD: 3 } });
+        expect(standard).toMatchObject({ kind: 'custom', isDefault: true });
+        expect(formatOptionValue(standard)).toBe('Standard');
+        expect(changed.isDefault).toBe(false);
+        expect(formatOptionValue(changed)).toBe('Custom');
+    });
+
     it('formats and steps values inside the range', () => {
         const [stock] = optionFields({ stockSize: null }, {}, { stockSize: { min: 5, max: 30, step: 5 } });
         expect(formatOptionValue(stock)).toBe('Auto');

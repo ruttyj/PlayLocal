@@ -1,8 +1,8 @@
-import { HAND_SIZE, buildPileZoneId, handZoneId } from './table.js';
+import { HAND_SIZE, fitsAnyPile, handZoneId } from './table.js';
 
 // Moving cards between the deck and the rest of the table.
 //
-// A full build pile is shuffled straight back into the deck, so cleared cards never wait
+// Cards leaving a build pile are shuffled straight back into the deck, so they never wait
 // anywhere else: when the deck runs out, everything that could refill it is already in it.
 
 // Moves the top card of the deck to the zone. Returns false when the deck is empty.
@@ -31,19 +31,18 @@ const fillHand = (state, playerId, events) => {
     return drawn;
 };
 
-// Shuffles a full build pile back into the deck. Its wilds forget what they were played as,
-// since they are wild again once drawn.
-const clearBuildPile = (state, pileNumber, events) => {
-    for (const cardId of state.zones.cardsIn(buildPileZoneId(pileNumber))) {
+// Shuffles cards from a build pile back into the deck. Wilds and step cards forget what they were
+// played as, since they are open again once drawn.
+const shuffleIntoDeck = (state, cardIds, events) => {
+    for (const cardId of cardIds) {
         const card = state.cards.get(cardId);
-        if (card.hasTag('wild')) {
+        if (fitsAnyPile(card)) {
             card.state.playedAs = null;
         }
         state.zones.move(cardId, 'deck', events);
     }
 
     state.zones.shuffle('deck', state.rng);
-    events.emit('buildPileCleared', { pileNumber });
 };
 
-export { dealOne, fillHand, clearBuildPile };
+export { dealOne, fillHand, shuffleIntoDeck };

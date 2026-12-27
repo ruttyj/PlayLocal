@@ -100,6 +100,9 @@ function kindOf(defaultValue, hint) {
     if (typeof defaultValue === 'number' || defaultValue === null) {
         return 'number';
     }
+    if (typeof defaultValue === 'object') {
+        return 'custom';
+    }
     return 'text';
 }
 
@@ -107,7 +110,8 @@ function kindOf(defaultValue, hint) {
  * The form fields for a game's options, one per key of its defaultOptions, in that order.
  * `hints` are the plugin's per-option extras ({ label, min, max, step, choices, nullLabel }).
  * A null default is a number the game works out itself ("Auto") unless the host sets one.
- * Field: { key, label, kind: 'number'|'toggle'|'choice'|'text', value, min, max, step,
+ * An object default is 'custom': only the plugin's own OptionsEditor can change it.
+ * Field: { key, label, kind: 'number'|'toggle'|'choice'|'text'|'custom', value, min, max, step,
  *          choices, nullable, nullLabel, isDefault }
  */
 export function optionFields(defaultOptions, currentOptions, hints = {}) {
@@ -126,7 +130,7 @@ export function optionFields(defaultOptions, currentOptions, hints = {}) {
             choices: hint.choices ?? null,
             nullable: defaultValue === null,
             nullLabel: hint.nullLabel ?? 'Auto',
-            isDefault: value === defaultValue,
+            isDefault: JSON.stringify(value) === JSON.stringify(defaultValue),
         });
     }
     return fields;
@@ -139,6 +143,9 @@ export function formatOptionValue(field) {
     }
     if (field.kind === 'toggle') {
         return field.value ? 'On' : 'Off';
+    }
+    if (field.kind === 'custom') {
+        return field.isDefault ? 'Standard' : 'Custom';
     }
     return String(field.value);
 }

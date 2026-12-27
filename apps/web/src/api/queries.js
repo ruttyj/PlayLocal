@@ -2,13 +2,15 @@
 // socket (realtime/roomStore.js); these cover who you are, what games exist and the server's
 // public settings.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ApiError, api } from './http.js';
+import { toast } from 'sonner';
+import { ApiError, api, errorMessage } from './http.js';
 
 export const queryKeys = {
     identity: ['identity'],
     games: ['games'],
     config: ['config'],
     rooms: ['rooms'],
+    presets: (gameId) => ['presets', gameId],
 };
 
 // --- Identity -------------------------------------------------------------
@@ -76,6 +78,36 @@ export function useServerConfig() {
         },
         staleTime: 0,
     });
+}
+
+// --- Presets ----------------------------------------------------------------
+
+/** The caller's saved options for a game (PresetView[]), by name. */
+export function usePresets(gameId) {
+    return useQuery({
+        queryKey: queryKeys.presets(gameId),
+        queryFn: async () => (await api.get(`/api/presets/${gameId}`)).presets,
+    });
+}
+
+// Saving and deleting both answer with the presets as they are afterwards.
+function usePresetChange(gameId, send) {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: send,
+        onSuccess: ({ presets }) => queryClient.setQueryData(queryKeys.presets(gameId), presets),
+        onError: (error) => toast.error(errorMessage(error)),
+    });
+}
+
+/** Saves { name, options }; a preset with the same name is replaced. */
+export function useSavePreset(gameId) {
+    return usePresetChange(gameId, (preset) => api.post(`/api/presets/${gameId}`, preset));
+}
+
+/** Deletes the preset with this id. */
+export function useDeletePreset(gameId) {
+    return usePresetChange(gameId, (presetId) => api.delete(`/api/presets/${gameId}/${presetId}`));
 }
 
 // --- Rooms ------------------------------------------------------------------

@@ -22,7 +22,7 @@ import {
     useZoneAnchor,
     useZoneTransitions,
 } from '@play/ui-kit';
-import { faceOf, isWildCard } from './faces.js';
+import { faceOf } from './faces.js';
 import { CALLOUT } from './callouts.js';
 import { isBigMoment } from './events.js';
 import {
@@ -337,7 +337,7 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
                     definitions={definitions}
                     inFlight={inFlight}
                     targets={targeting.targets}
-                    selectedIsWild={Boolean(selectedCard) && isWildCard(selectedCard, definitions)}
+                    selectedCard={selectedCard}
                     bursts={bursts}
                     onTapTarget={targeting.tapZone}
                 />

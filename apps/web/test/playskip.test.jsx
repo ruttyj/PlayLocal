@@ -4,8 +4,8 @@ import { MotionGlobalConfig } from 'framer-motion';
 import { GameRuntime } from '@play/core';
 import { playSkip } from '@play/game-playskip';
 import { ZoneTransitionProvider, paper } from '@play/ui-kit';
-import { buildPileFace, cascadeFace, faceOf, numberFace, wildFace } from '../src/games/playskip/faces.js';
-import { buildHint, cascadeOf, landedCards, outcomeSummary, readBuildPiles, readOpponents, seatsAfter } from '../src/games/playskip/tableModel.js';
+import { buildPileFace, cascadeFace, faceOf, numberFace, shortLabel, stepFace, wildFace } from '../src/games/playskip/faces.js';
+import { buildHint, cascadeOf, landedCards, landedValue, outcomeSummary, playHint, readBuildPiles, readOpponents, seatsAfter } from '../src/games/playskip/tableModel.js';
 import { buildableCardIds, movesBySource, nextSelection, sourcelessMove, targetsFor } from '../src/games/playskip/targeting.js';
 import { clearedPiles, isBigMoment, splitAtClears } from '../src/games/playskip/events.js';
 import { PlaySkipTable } from '../src/games/playskip/PlaySkipTable.jsx';
@@ -28,7 +28,13 @@ import { StreakBadge } from '../src/games/playskip/StreakBadge.jsx';
 import { wideLayout } from '../src/games/playskip/wideLayout.js';
 import { dragCard } from './dragCard.js';
 
-const DEFINITIONS = { NUMBER_5: { number: 5 }, NUMBER_12: { number: 12 }, WILD: { tags: ['wild'] } };
+const DEFINITIONS = {
+    NUMBER_5: { number: 5 },
+    NUMBER_12: { number: 12 },
+    WILD: { tags: ['wild'] },
+    PLUS_2: { tags: ['step'], step: 2 },
+    MINUS_1: { tags: ['step'], step: -1 },
+};
 
 const play = (cardId, zoneId, buildPile) => ({
     command: { type: 'playCard', playerId: 1, cardId, buildPile },
@@ -67,12 +73,19 @@ describe('PlaySkip faces', () => {
         expect(cascadeFace({ id: 1, key: 'NUMBER_5' }, DEFINITIONS)).toEqual(numberFace(5));
     });
 
+    it('draws step cards as their step, or the number they took the pile to', () => {
+        expect(faceOf({ id: 1, key: 'PLUS_2', playedAs: null }, DEFINITIONS)).toMatchObject({ big: '+2', ariaLabel: '+2' });
+        expect(faceOf({ id: 2, key: 'MINUS_1', playedAs: 11 }, DEFINITIONS)).toMatchObject({ big: '11', corner: '−1', ariaLabel: '−1, played as 11' });
+        expect(shortLabel({ id: 2, key: 'MINUS_1', playedAs: null }, DEFINITIONS)).toBe('−1');
+    });
+
     it('gives every number its own colour, readable on the card, and wilds one of their own', () => {
         const tones = [];
         for (let number = 1; number <= 12; number += 1) {
             tones.push(numberFace(number).tone);
         }
-        expect(new Set([...tones, wildFace().tone]).size).toBe(13);
+        tones.push(stepFace(2).tone, stepFace(-1).tone);
+        expect(new Set([...tones, wildFace().tone]).size).toBe(15);
         for (const tone of tones) {
             expect(contrast(tone, paper.face)).toBeGreaterThan(3.5);
         }
@@ -89,6 +102,25 @@ describe('PlaySkip table model', () => {
         expect(buildHint(0)).toBe('empty · next 1');
         expect(buildHint(4)).toBe('next 5');
         expect(buildHint(11)).toBe('next 12 · clears');
+    });
+
+    it('says what the selected card would do to a pile, round past 12', () => {
+        const hintOn = (value, key) => playHint({ value, needs: value + 1 }, { id: 1, key }, DEFINITIONS);
+        expect(hintOn(4, 'WILD')).toBe('wild plays as 5');
+        expect(hintOn(4, 'NUMBER_5')).toBe('next 5');
+        expect(hintOn(11, 'PLUS_2')).toBe('+2 makes it 1');
+        expect(hintOn(10, 'PLUS_2')).toBe('+2 makes 12 · clears');
+        expect(hintOn(0, 'MINUS_1')).toBe('−1 makes it 11');
+        expect(hintOn(1, 'MINUS_1')).toBe('−1 empties it');
+    });
+
+    it('shows the number of the last card that landed while others fly', () => {
+        const cards = [{ id: 1, key: 'MINUS_1', playedAs: 11 }, { id: 2, key: 'MINUS_1', playedAs: 10 }];
+        const pile = { value: 10, cards };
+        expect(landedValue(pile, cards, DEFINITIONS)).toBe(10);
+        expect(landedValue(pile, cards.slice(0, 1), DEFINITIONS)).toBe(11);
+        expect(landedValue(pile, [], DEFINITIONS)).toBe(0);
+        expect(landedValue({ value: 7, cards: [{ id: 3, key: 'NUMBER_5' }, cards[0]] }, [{ id: 3, key: 'NUMBER_5' }], DEFINITIONS)).toBe(5);
     });
 
     it('reads build pile values from the view', () => {
@@ -537,6 +569,9 @@ async function letFlightsLand() {
     });
 }
 
+// A whole match takes a few seconds, close to vitest's 5 s limit on a busy machine.
+const WHOLE_MATCH_TIMEOUT_MS = 30_000;
+
 describe('PlaySkip table', () => {
     it.each([
         ['tapping cards and the places they go', selectAndTarget],
@@ -586,7 +621,7 @@ describe('PlaySkip table', () => {
         expect(runtime.outcome()).not.toBeNull();
         expect([...typesPlayed]).toEqual(expect.arrayContaining(['discard', 'playCard']));
         expect(container.querySelector('.pc-outcome')).not.toBeNull();
-    });
+    }, WHOLE_MATCH_TIMEOUT_MS);
 });
 
 /** Taps the move's card, then the place it goes (or End turn), the way a player would. */
