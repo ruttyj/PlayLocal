@@ -285,7 +285,7 @@ Card definitions travel **in the view** (`definitions`, `propertySets`), so the 
 
 ## PlaySkip
 
-Build four shared piles from 1 to 12 using your hand, the top of your stock, and your discard piles. Wilds stand in for any number. The first player to empty their stock wins.
+Build four shared piles from 1 to 12 using your hand, the top of your stock, and your discard piles. A +1 goes on any pile and counts as the next number. The first player to empty their stock wins.
 
 ```js
 defineZones({
@@ -310,7 +310,7 @@ stateDiagram-v2
 
 `draw` and `done` are transient. Only `play` waits for a player: the one on turn (`playCard`, `discard`, `endTurn`, `askUndo`), and anyone asked to approve an undo (`answerUndo`).
 
-The host's options are `stockSize`, `handSize` (what a hand is filled to, 1 to 10), `discardPiles` (how many each player has, 1 to 6), `stepCards` (whether the special cards are in play) and `deck`, how many there are of each card, as a flat `{ KEY: count }` of at most 1000 cards. The numbers and wilds are always listed, though a count can be 0. Special cards are optional, and the host can list any of them: the key is an operation and an amount from 1 to 99, such as `PLUS_2`, `MINUS_1`, `TIMES_3` or `DIVIDE_2`.
+The host's options are `stockSize`, `handSize` (what a hand is filled to, 1 to 10), `discardPiles` (how many each player has, 1 to 6), `stepCards` (whether special cards besides the +1 are in play) and `deck`, how many there are of each card, as a flat `{ KEY: count }` of at most 1000 cards. The numbers and the +1 (`PLUS_1`) are always listed, though a count can be 0. Other special cards are optional, and the host can list any of them: the key is an operation and an amount from 1 to 99, such as `PLUS_2`, `MINUS_1`, `TIMES_3`, `DIVIDE_2` or `PLUS_OR_MINUS_2`. Decks saved in an older form count `WILD` instead of `PLUS_1`, and are read as having that many +1s (`replaceWilds` in `specialCards.js`).
 
 A special card goes on any build pile, but × and ÷ not on an empty one, and moves its value round modulo 12, where 12 and 0 are the same place:
 
@@ -319,7 +319,9 @@ A special card goes on any build pile, but × and ÷ not on an empty one, and mo
 - going below 0 comes round from the top without completing anything: −1 on an empty pile makes 11;
 - landing on 0 (−1 on 1) empties the pile.
 
-**To add an operation,** add one entry at the end of `OPERATIONS` in `games/playskip/src/specialCards.js`: its symbol, whether it may go on an empty pile (`fitsEmptyPile`) and a `(value, amount) -> whole number`. The option check, the rules, the card definitions, the faces, the play previews and the deck editor all follow that table. The web client imports the same file as `@play/game-playskip/special-cards`, so it must stay free of imports.
+A ± is a + or a −, as its player chooses, so `playCard` says which for it: `operation: 'PLUS'` or `operation: 'MINUS'`. Without one of the two the play is refused, and `legalMoves` has a move for each of them on every pile. The command for any other card has no `operation`.
+
+**To add an operation,** add one entry at the end of `OPERATIONS` in `games/playskip/src/specialCards.js`: its symbol, whether it may go on an empty pile (`fitsEmptyPile`) and a `(value, amount) -> whole number` (`apply`) or, for a card like ±, the operations its player chooses from (`choices`). The option check, the rules, the card definitions, the faces, the play previews and the deck editor all follow that table. The web client imports the same file as `@play/game-playskip/special-cards`, so it must stay free of imports.
 
 The default counts, twelve +2s and six −1s, keep the average move at 1. A deck that can't be dealt is refused; an unbalanced one only gets a warning in the web client's deck editor.
 

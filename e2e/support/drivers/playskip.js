@@ -1,5 +1,6 @@
 // PlaySkip through its table: select a card (hand, stock top or a discard top), then tap the
 // build pile or discard pile it goes to; End turn when the hand is empty.
+import { expect } from '@playwright/test';
 import { handCard, selectCard, targetIn } from '../taps.js';
 
 // Emptying the stock wins, so stock cards go first, then discard tops (they free up the
@@ -37,6 +38,15 @@ async function sourceCard(player, source) {
     return page.locator(`[data-zone-id="${source.zoneId}"] [data-card-id="${source.cardId}"]`);
 }
 
+/** Where to tap for the move: a pile or, for a ±, the half of it for this way to play the card. */
+function placeFor(page, { command, targets }) {
+    const [{ zoneId }] = targets;
+    if (command.operation) {
+        return page.locator(`[data-drop-key="${zoneId}:${command.operation}"]`);
+    }
+    return targetIn(page, zoneId);
+}
+
 /** Makes one move for `player` by tapping; returns the move. */
 export async function playOneMove(player) {
     const move = chooseMove(player.legalMoves);
@@ -46,6 +56,16 @@ export async function playOneMove(player) {
     }
 
     await selectCard(await sourceCard(player, move.source));
-    await targetIn(player.page, move.targets[0].zoneId).tap();
+    await placeFor(player.page, move).tap();
     return move;
+}
+
+/** Every phone draws the build piles at the numbers the server has for them. */
+export async function expectPilesDrawn(players) {
+    for (const { page, match } of players) {
+        for (const { buildPile, value } of match.view.buildPiles) {
+            const name = `Build pile ${buildPile}: ${value === 0 ? 'empty' : `at ${value}`}`;
+            await expect(page.getByRole('img', { name, exact: true })).toBeVisible();
+        }
+    }
 }

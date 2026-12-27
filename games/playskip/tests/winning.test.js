@@ -32,7 +32,7 @@ describe('PlaySkip: winning', () => {
 
     it('refuses every command once the match is over, and offers none', () => {
         const runtime = startPlaySkip();
-        const lastCard = leaveOneStockCard(runtime, 1, 'WILD');
+        const lastCard = leaveOneStockCard(runtime, 1, 'PLUS_1');
         const [handCard] = setHandForTests(runtime, 1, ['NUMBER_4']);
 
         expectOk(playCard(runtime, 1, lastCard, 1));

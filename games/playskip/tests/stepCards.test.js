@@ -118,11 +118,11 @@ describe('PlaySkip: step cards', () => {
             assert.equal(runtime.getStateForTests().zones.whereIs(stepCard), 'deck');
         });
 
-        it('a wild after a step card counts on from its value', () => {
+        it('a +1 after a step card counts on from its value', () => {
             const { runtime } = playStepFrom(4, 'PLUS_2');
-            const [wild] = setHandForTests(runtime, 1, ['WILD', 'NUMBER_7']);
+            const [plusOne] = setHandForTests(runtime, 1, ['PLUS_1', 'NUMBER_7']);
 
-            expectOk(playCard(runtime, 1, wild, 1));
+            expectOk(playCard(runtime, 1, plusOne, 1));
 
             assert.equal(runtime.view(1).zones['build:1'].cards.at(-1).playedAs, 7);
         });
@@ -167,12 +167,15 @@ describe('PlaySkip: the host\'s deck', () => {
         return runtime.getStateForTests().cards.all().filter(card => card.key === key).length;
     };
 
-    it('leaves the step cards out until they are turned on', () => {
+    it('leaves the step cards out until they are turned on, and has 18 +1s either way', () => {
         const without = startPlaySkip();
         assert.equal(countCards(without), 162);
+        assert.equal(copiesOf(without, 'PLUS_1'), 18);
         assert.equal(copiesOf(without, 'PLUS_2'), 0);
 
         const withThem = startWithStepCards();
+        assert.equal(countCards(withThem), 180);
+        assert.equal(copiesOf(withThem, 'PLUS_1'), 18);
         assert.equal(copiesOf(withThem, 'PLUS_2'), 12);
         assert.equal(copiesOf(withThem, 'MINUS_1'), 6);
     });
@@ -186,10 +189,10 @@ describe('PlaySkip: the host\'s deck', () => {
     });
 
     it('builds the deck from the host\'s counts, none of a card included', () => {
-        const runtime = startPlaySkip({ options: { deck: { ...DEFAULT_DECK, NUMBER_5: 0, WILD: 30 } } });
+        const runtime = startPlaySkip({ options: { deck: { ...DEFAULT_DECK, NUMBER_5: 0, PLUS_1: 30 } } });
 
         assert.equal(copiesOf(runtime, 'NUMBER_5'), 0);
-        assert.equal(copiesOf(runtime, 'WILD'), 30);
+        assert.equal(copiesOf(runtime, 'PLUS_1'), 30);
         assert.equal(countCards(runtime), 162);
     });
 
@@ -200,10 +203,10 @@ describe('PlaySkip: the host\'s deck', () => {
 
     it('refuses counts that are not whole numbers from 0 to 1000, missing cards and unknown ones', () => {
         for (const count of [-1, 1001, 1.5, '3', null, undefined]) {
-            assert.match(problemWith({ deck: { ...DEFAULT_DECK, WILD: count } }), /WILD/, String(count));
+            assert.match(problemWith({ deck: { ...DEFAULT_DECK, PLUS_1: count } }), /PLUS_1/, String(count));
         }
         assert.match(problemWith({ deck: { ...DEFAULT_DECK, JOKER: 2 } }), /JOKER/);
-        for (const deck of [null, [], 'standard', { WILD: 20 }]) {
+        for (const deck of [null, [], 'standard', { PLUS_1: 20 }]) {
             assert.isString(problemWith({ deck }));
         }
         assert.match(problemWith({ stepCards: 'yes' }), /stepCards/);
@@ -215,10 +218,10 @@ describe('PlaySkip: the host\'s deck', () => {
             small[`NUMBER_${number}`] = 4;
         }
 
-        // 48 numbers and 18 wilds: enough for 2 x 30 + 5, not for 3 x 30 + 5.
+        // 48 numbers and 18 +1s: enough for 2 x 30 + 5, not for 3 x 30 + 5.
         assert.isNull(problemWith({ deck: small }));
         assert.match(problemWith({ deck: small }, { playerCount: 3 }), /needs 95 cards for 3 players, but the deck has 66/);
         assert.isNull(problemWith({ deck: small, stockSize: 10 }, { playerCount: 3 }));
-        assert.match(problemWith({ deck: { ...small, WILD: 10 } }), /needs 65 cards/);
+        assert.match(problemWith({ deck: { ...small, PLUS_1: 10 } }), /needs 65 cards/);
     });
 });

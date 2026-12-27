@@ -23,18 +23,36 @@ export function movesBySource(legalMoves) {
 }
 
 /**
- * Map zoneId -> move for the places the selected card can go (one move per place: PlaySkip
- * never offers two different moves onto the same zone). Empty when nothing is selected.
+ * The place a move puts its card: the zone or, for a ± card, which can be played two ways, the half
+ * of the zone for this way, such as 'build:2:MINUS'.
  */
+function placeOf(move) {
+    const zoneId = move.targets?.[0]?.zoneId;
+    const { operation } = move.command;
+    return operation ? `${zoneId}:${operation}` : zoneId;
+}
+
+/** Map place -> move for the places the selected card can go. Empty when nothing is selected. */
 export function targetsFor(bySource, selectedCardId) {
     const targets = new Map();
     for (const move of bySource.get(selectedCardId) ?? []) {
-        const zoneId = move.targets?.[0]?.zoneId;
-        if (zoneId && !targets.has(zoneId)) {
-            targets.set(zoneId, move);
+        const place = placeOf(move);
+        if (place) {
+            targets.set(place, move);
         }
     }
     return targets;
+}
+
+/** The places in one zone: [{ place, move }], two for the halves of a build pile, else one or none. */
+export function targetsIn(targets, zoneId) {
+    const inZone = [];
+    for (const [place, move] of targets) {
+        if (move.targets[0].zoneId === zoneId) {
+            inZone.push({ place, move });
+        }
+    }
+    return inZone;
 }
 
 /** The move of this type that has no card to select (endTurn, askUndo), or null. */

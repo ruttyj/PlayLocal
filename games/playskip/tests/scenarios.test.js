@@ -18,7 +18,7 @@ import { playBotTurn, playBotGame } from './bot.js';
 // --- Reading the table ------------------------------------------------
 
 // The keys of the cards in a zone the viewer sees whole, bottom first, numbers shortened:
-// ['WILD', '12', '3'].
+// ['PLUS_1', '12', '3'].
 const keysIn = (view, zoneId) => {
     return view.zones[zoneId].cards.map(card => card.key.replace('NUMBER_', ''));
 };
@@ -50,7 +50,7 @@ const checkTableIsSound = (runtime) => {
         const cardIds = state.zones.cardsIn(zoneId);
         cardIds.forEach((cardId, index) => {
             const card = state.cards.get(cardId);
-            const countsAs = card.hasTag('wild') ? card.state.playedAs : card.definition.number;
+            const countsAs = card.hasTag('special') ? card.state.playedAs : card.definition.number;
             assert.equal(countsAs, index + 1, `card ${index + 1} of ${zoneId}`);
         });
     }
@@ -108,12 +108,12 @@ const stackDeckForTests = (runtime, keysInDrawOrder) => {
     }
 };
 
-// The opening the scripted turns below are written for: player 1 holds a wild, 12, 3, 2 and 7
+// The opening the scripted turns below are written for: player 1 holds a +1, 12, 3, 2 and 7
 // over a 12 on their stock; player 2 has a 2 over a 7 on their stock; the deck then deals
 // player 2 a 7, 1, 8, 1, 8 and player 1 a 3, 9, 3, 10.
 const startScriptedOpening = () => {
     const runtime = startScenario();
-    setHandForTests(runtime, 1, ['WILD', 'NUMBER_12', 'NUMBER_3', 'NUMBER_2', 'NUMBER_7']);
+    setHandForTests(runtime, 1, ['PLUS_1', 'NUMBER_12', 'NUMBER_3', 'NUMBER_2', 'NUMBER_7']);
     setStockTopForTests(runtime, 1, ['NUMBER_12']);
     setStockTopForTests(runtime, 2, ['NUMBER_7', 'NUMBER_2']);
     stackDeckForTests(runtime, [
@@ -138,9 +138,9 @@ describe('PlaySkip: scenarios', () => {
         it('plays two turns through to the expected table', () => {
             const runtime = startScriptedOpening();
 
-            // Player 1: a wild as 1, then 2 and 3 from the hand onto build pile 1; discard the 7.
+            // Player 1: a +1 as 1, then 2 and 3 from the hand onto build pile 1; discard the 7.
             let view = runtime.view(1);
-            expectOk(playCard(runtime, 1, cardIdIn(view, 'hand:1', 'WILD'), 1));
+            expectOk(playCard(runtime, 1, cardIdIn(view, 'hand:1', 'PLUS_1'), 1));
             expectOk(playCard(runtime, 1, cardIdIn(view, 'hand:1', 'NUMBER_2'), 1));
             expectOk(playCard(runtime, 1, cardIdIn(view, 'hand:1', 'NUMBER_3'), 1));
             expectOk(discard(runtime, 1, cardIdIn(view, 'hand:1', 'NUMBER_7'), 1));
@@ -159,7 +159,7 @@ describe('PlaySkip: scenarios', () => {
 
             view = runtime.view(1);
             assert.deepEqual(buildValues(view), [3, 2, 1, 0]);
-            assert.deepEqual(keysIn(view, 'build:1'), ['WILD', '2', '3']);
+            assert.deepEqual(keysIn(view, 'build:1'), ['PLUS_1', '2', '3']);
             assert.deepEqual(keysIn(view, 'discard:1:1'), ['7']);
             assert.deepEqual(keysIn(view, 'discard:2:2'), ['8']);
             assert.equal(view.zones['stock:2'].count, 4);

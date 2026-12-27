@@ -9,7 +9,7 @@ import {
     stockZoneId,
     discardPileZoneId,
 } from './table.js';
-import { MAX_DECK_SIZE, parseSpecialKey } from './specialCards.js';
+import { MAX_DECK_SIZE, parseSpecialKey, replaceWilds } from './specialCards.js';
 import { legalMoves } from './legalMoves.js';
 import { dealOne } from './deck.js';
 import { phases, startTurn } from './turns.js';
@@ -23,14 +23,15 @@ import { answerUndoAction } from './actions/answerUndo.js';
 
 // PlaySkip: a race to empty your stock pile. Each player has a stock pile with its top card
 // face up, a hand, and face-up discard piles. Four shared build piles climb 1, 2, ... 12
-// (a wild counts as whatever number is needed) and are shuffled back into the deck when they
-// reach 12. The host may add special cards (+2, -1, ×3, ÷2, ...), which change a build pile's
-// value, round modulo 12, whatever it is at (but × and ÷ don't go on an empty pile). On your turn
-// your hand is filled up; play as many cards as you like from your hand or the tops of your stock
-// and discard piles onto the build piles (an emptied hand is filled up again), then end the turn by
-// discarding one hand card onto one of your discard piles. Whoever empties their stock pile first
-// wins. The host sets how many cards a hand is filled to and how many discard piles each player has.
-// A play that showed no new cards can be taken back when all the other players approve.
+// (a +1 goes on any of them and moves it on by 1) and are shuffled back into the deck when they
+// reach 12. The host may add more special cards (+2, -1, ×3, ÷2, ...), which change a build pile's
+// value, round modulo 12, whatever it is at (but × and ÷ don't go on an empty pile). A ±2 is a +2 or
+// a -2, as its player chooses. On your turn your hand is filled up; play as many cards as you like
+// from your hand or the tops of your stock and discard piles onto the build piles (an emptied hand
+// is filled up again), then end the turn by discarding one hand card onto one of your discard piles.
+// Whoever empties their stock pile first wins. The host sets how many cards a hand is filled to and
+// how many discard piles each player has. A play that showed no new cards can be taken back when all
+// the other players approve.
 //
 // Rules are in turns.js (the turn and when a match is blocked), actions/ (each command), undo.js
 // (which plays can go back, and how) and outcome.js (who wins).
@@ -46,8 +47,8 @@ const MAX_DISCARD_PILES = 6;
 //   for two to four players, 20 for five or six.
 // handSize: cards a hand is filled to at the start of a turn, and again when it empties mid-turn.
 // discardPiles: discard piles each player has.
-// stepCards: whether the deck's special cards are played with. The name is from when +2 and -1
-//   were the only ones; saved presets and matches still use it.
+// stepCards: whether the deck's special cards other than the +1 are played with. The name is from
+//   when +2 and -1 were the only ones; saved presets and matches still use it.
 // deck: how many copies of each card there are, by key: every ordinary card (0 leaves one out) and
 //   whichever special cards the host adds. The special cards' counts wait here, unused, while
 //   stepCards is off.
@@ -116,7 +117,7 @@ const whyDeckSizeIsWrong = (options, playerCount) => {
 // must then be enough for the smallest table, and is checked again once the count is given
 // (GameRuntime.create always gives it).
 const validateOptions = (options, { playerCount = MIN_PLAYERS } = {}) => {
-    const { stockSize, handSize, discardPiles, stepCards, deck } = options;
+    const { stockSize, handSize, discardPiles, stepCards } = options;
     if (stockSize !== null && !isWholeNumberIn(stockSize, 1, MAX_STOCK_SIZE)) {
         return `stockSize must be null or a whole number from 1 to ${MAX_STOCK_SIZE}`;
     }
@@ -129,6 +130,7 @@ const validateOptions = (options, { playerCount = MIN_PLAYERS } = {}) => {
     if (typeof stepCards !== 'boolean') {
         return 'stepCards must be true or false';
     }
+    const { deck } = replaceWilds(options);
     return whyDeckIsWrong(deck) ?? whyDeckSizeIsWrong(options, playerCount);
 };
 

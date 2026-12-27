@@ -5,20 +5,21 @@
 // only while stepCards is on. So decks are counted, compared and shown by the cards they deal
 // (dealtCards), never by the stored JSON: a deck with stepCards off may still list some.
 import { LIMITS } from '@play/protocol';
-import { TOP_NUMBER, parseSpecialKey, specialCardsIn, specialLabel } from '@play/game-playskip/special-cards';
+import { TOP_NUMBER, replaceWilds, specialCardsIn, specialLabel } from '@play/game-playskip/special-cards';
 import { deckSize } from './deckBalance.js';
 
-/** The keys of the cards every deck lists: 'NUMBER_1' to 'NUMBER_12', then 'WILD'. */
+/** The keys of the cards every deck lists: 'NUMBER_1' to 'NUMBER_12', then 'PLUS_1'. */
 export const ORDINARY_KEYS = [];
 for (let number = 1; number <= TOP_NUMBER; number += 1) {
     ORDINARY_KEYS.push(`NUMBER_${number}`);
 }
-ORDINARY_KEYS.push('WILD');
+ORDINARY_KEYS.push('PLUS_1');
 
 // --- The cards in a deck ----------------------------------------------------------
 
 /** The cards a deck deals, { KEY: count }: ordinary cards first, and none it has no copies of. */
-export function dealtCards({ stepCards, deck }) {
+export function dealtCards(options) {
+    const { stepCards, deck } = replaceWilds(options);
     const keys = [...ORDINARY_KEYS];
     if (stepCards) {
         for (const { key } of specialCardsIn(deck)) {
@@ -74,7 +75,7 @@ export function builtInDecks({ deck }) {
  */
 export function savedDecks(presets, defaultOptions) {
     const decks = presets.map((preset) => {
-        const { stepCards, deck } = { ...defaultOptions, ...preset.options };
+        const { stepCards, deck } = replaceWilds({ ...defaultOptions, ...preset.options });
         return { id: preset.id, name: preset.name, options: { stepCards, deck } };
     });
     return decks.sort((deck, otherDeck) => deck.name.localeCompare(otherDeck.name, undefined, { numeric: true }));
@@ -118,7 +119,7 @@ export function showcaseCards(options, limit) {
     const special = [];
     const ordinary = [];
     for (const key of Object.keys(cards)) {
-        const group = parseSpecialKey(key) === null ? ordinary : special;
+        const group = ORDINARY_KEYS.includes(key) ? ordinary : special;
         group.push(key);
     }
 
@@ -126,15 +127,14 @@ export function showcaseCards(options, limit) {
     return [...special.sort(mostFirst), ...ordinary.sort(mostFirst)].slice(0, limit);
 }
 
-/** What is in a deck, for a screen reader: '12 of each number, 18 wilds, 12 of +2, 6 of −1'. */
+/** What is in a deck, for a screen reader: '12 of each number, 18 of +1, 12 of +2, 6 of −1'. */
 export function describeCards(options) {
     const cards = dealtCards(options);
-    const numbers = ORDINARY_KEYS.filter((key) => key !== 'WILD').map((key) => cards[key] ?? 0);
+    const numbers = ORDINARY_KEYS.filter((key) => key !== 'PLUS_1').map((key) => cards[key] ?? 0);
     const isEven = numbers.every((count) => count === numbers[0]);
-    const wilds = cards.WILD ?? 0;
 
     const parts = [isEven ? `${numbers[0]} of each number` : `numbers 1 to ${TOP_NUMBER}: ${numbers.join(', ')}`];
-    parts.push(`${wilds} ${wilds === 1 ? 'wild' : 'wilds'}`);
+    parts.push(`${cards.PLUS_1 ?? 0} of +1`);
     for (const { key, ...card } of specialCardsIn(cards)) {
         parts.push(`${cards[key]} of ${specialLabel(card)}`);
     }

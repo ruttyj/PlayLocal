@@ -51,16 +51,16 @@ describe('PlaySkip: turns', () => {
             assert.deepInclude(result.events, { type: CoreEvent.PHASE_CHANGED, playerId: 2, phase: 'play' });
         });
 
-        it('takes any hand card, wilds included, onto any of the four piles, stacking them', () => {
+        it('takes any hand card, special cards included, onto any of the four piles, stacking them', () => {
             const runtime = startPlaySkip();
-            const [wild, five] = setHandForTests(runtime, 1, ['WILD', 'NUMBER_5']);
+            const [plusOne, five] = setHandForTests(runtime, 1, ['PLUS_1', 'NUMBER_5']);
             moveCardForTests(runtime, 'NUMBER_2', 'deck', 'discard:1:4');
 
-            expectOk(discard(runtime, 1, wild, 4));
+            expectOk(discard(runtime, 1, plusOne, 4));
 
             const pile = runtime.view(2).zones['discard:1:4'].cards;
             assert.lengthOf(pile, 2);
-            assert.deepEqual(pile[1], { id: wild, key: 'WILD', playedAs: null });
+            assert.deepEqual(pile[1], { id: plusOne, key: 'PLUS_1', playedAs: null });
             assert.equal(runtime.getStateForTests().zones.whereIs(five), 'hand:1');
         });
 

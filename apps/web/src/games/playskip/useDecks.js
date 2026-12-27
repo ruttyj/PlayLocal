@@ -4,6 +4,7 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { LIMITS } from '@play/protocol';
+import { replaceWilds } from '@play/game-playskip/special-cards';
 import { errorMessage } from '@/api/http.js';
 import { useCreatePreset, useDeletePreset, usePresets, useUpdatePreset } from '@/api/queries.js';
 import {
@@ -110,7 +111,7 @@ export function useDecks({ gameId, options, defaultOptions, onChange }) {
 
         async function restore() {
             try {
-                onRestored(await create(preset.name, preset.options));
+                onRestored(await create(preset.name, replaceWilds(preset.options)));
             } catch (error) {
                 // Such as a new deck with this name: the player can put that right, then try again.
                 toast.error(errorMessage(error), { duration: UNDO_MS, action: { label: 'Try again', onClick: restore } });

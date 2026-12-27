@@ -3,13 +3,13 @@
 //
 // The view's zones, as core's ZoneLayout sends them:
 //   deck                 { count }
-//   build:1 .. build:4   { count, cards }            cards bottom first; wilds and special cards carry playedAs
+//   build:1 .. build:4   { count, cards }            cards bottom first; special cards carry playedAs
 //   hand:<seat>          { count, cards } for the viewer, { count } for everyone else
 //   stock:<seat>         { count, top }              top: the face-up top card, or null
 //   discard:<seat>:1..   { count, cards }            as many as the host chose for the match
 // Player ids are seat numbers, in turn order in view.players.
-import { TOP_NUMBER, playResult, specialLabel } from '@play/game-playskip/special-cards';
-import { cardWord, isWildCard, numberOf, specialOf } from './faces.js';
+import { TOP_NUMBER, definitionPlayed, playResult, specialLabel } from '@play/game-playskip/special-cards';
+import { cardWord, numberOf } from './faces.js';
 
 const BUILD_PILE_NUMBERS = [1, 2, 3, 4];
 // How many characters of names the turn bar has room for on a small phone, upright or on its side.
@@ -89,19 +89,13 @@ export function buildHint(value) {
     return `next ${value + 1}`;
 }
 
-/** A play as a sentence: 'wild plays as 5', '+2 makes it 1 · clears', '−1 empties it'. */
-function describePlay(pile, card, definitions, { value, isComplete }) {
-    const clears = isComplete ? ' · clears' : '';
-    if (isWildCard(card, definitions)) {
-        return `wild plays as ${value}${clears}`;
-    }
-
-    const special = specialOf(card, definitions);
-    if (special === null) {
+/** A play as a sentence: 'next 5', '+2 makes it 1 · clears', '−1 empties it'. label is null for a number. */
+function describePlay(pile, label, { value, isComplete }) {
+    if (label === null) {
         return buildHint(pile.value);
     }
 
-    const label = specialLabel(special);
+    const clears = isComplete ? ' · clears' : '';
     if (value === 0) {
         return pile.value === 0 ? `${label} leaves it empty` : `${label} empties it`;
     }
@@ -112,13 +106,17 @@ function describePlay(pile, card, definitions, { value, isComplete }) {
 }
 
 /**
- * What the selected card would make of a build pile it fits: { value, isComplete, text }. value is
- * where the pile would be (12 when it lands on a full pile, 0 when it is emptied) and isComplete
- * whether it clears; both come from the game's own playResult. text says it as a sentence.
+ * What the selected card would make of a build pile it fits: { value, isComplete, label, text }. value
+ * is where the pile would be (12 when it lands on a full pile, 0 when it is emptied) and isComplete
+ * whether it clears; both come from the game's own playResult. label is the card as it is played,
+ * '−2' for a ±2 whose move has the operation MINUS, or null for a number. text says it all as a
+ * sentence.
  */
-export function previewPlay(pile, card, definitions) {
-    const result = playResult(pile.value, definitions[card.key]);
-    return { ...result, text: describePlay(pile, card, definitions, result) };
+export function previewPlay(pile, card, definitions, operation) {
+    const definition = definitionPlayed(definitions[card.key], operation);
+    const result = playResult(pile.value, definition);
+    const label = definition.operation ? specialLabel(definition) : null;
+    return { ...result, label, text: describePlay(pile, label, result) };
 }
 
 /**
@@ -148,7 +146,8 @@ export function landedCards(cards, inFlight) {
     return cards.slice(0, end);
 }
 
-// More than this many cards in a discard pile shows a "+N" badge instead of more cascade.
+// More cards than this in a discard pile, and a badge says how many there are instead of more
+// cascade. Just the number, as on a stock pile: a "+2" there would look like a card.
 const MAX_CASCADE = 3;
 
 /** The part of a discard pile to draw cascaded: { shown: its top cards, bottom first, notShown: how many are under them }. */

@@ -22,11 +22,11 @@ describe('PlaySkip: what each player sees', () => {
     describe('views', () => {
         it('shows your own hand, and only the count of anyone else\'s', () => {
             const runtime = startPlaySkip();
-            const hand = setHandForTests(runtime, 1, ['NUMBER_3', 'WILD']);
+            const hand = setHandForTests(runtime, 1, ['NUMBER_3', 'PLUS_1']);
 
             assert.deepEqual(runtime.view(1).zones['hand:1'], {
                 count: 2,
-                cards: [{ id: hand[0], key: 'NUMBER_3' }, { id: hand[1], key: 'WILD', playedAs: null }],
+                cards: [{ id: hand[0], key: 'NUMBER_3' }, { id: hand[1], key: 'PLUS_1', playedAs: null }],
             });
             assert.deepEqual(runtime.view(2).zones['hand:1'], { count: 2 });
         });
@@ -87,7 +87,7 @@ describe('PlaySkip: what each player sees', () => {
             assert.deepEqual(view.players, [4, 2, 7]);
             assert.deepEqual(view.turn, { playerId: 4, phase: 'play' });
             assert.deepEqual(view.definitions.NUMBER_12, { number: 12 });
-            assert.deepEqual(view.definitions.WILD, { tags: ['wild'] });
+            assert.deepEqual(view.definitions.PLUS_1, { tags: ['special'], operation: 'PLUS', amount: 1 });
         });
 
         it('shares nothing with the state', () => {
@@ -96,11 +96,11 @@ describe('PlaySkip: what each player sees', () => {
 
             view.zones['hand:1'].cards.pop();
             view.players.push(9);
-            view.definitions.WILD.tags.push('changed');
+            view.definitions.PLUS_1.tags.push('changed');
 
             assert.lengthOf(runtime.view(1).zones['hand:1'].cards, 5);
             assert.deepEqual(runtime.view(1).players, [1, 2]);
-            assert.deepEqual(runtime.view(1).definitions.WILD, { tags: ['wild'] });
+            assert.deepEqual(runtime.view(1).definitions.PLUS_1.tags, ['special']);
         });
     });
 

@@ -142,8 +142,8 @@ describe('validateClientMessage', () => {
 
 describe('validatePreset', () => {
     it('tidies the name and keeps only the fields it reads', () => {
-        const preset = validatePreset({ name: '  Wild   night ', options: { deck: { WILD: 30 } }, extra: 1 });
-        assert.deepEqual(preset.value, { name: 'Wild night', options: { deck: { WILD: 30 } } });
+        const preset = validatePreset({ name: '  Wild   night ', options: { deck: { PLUS_1: 30 } }, extra: 1 });
+        assert.deepEqual(preset.value, { name: 'Wild night', options: { deck: { PLUS_1: 30 } } });
     });
 
     it('refuses a missing or long name, and options that are not plain small values', () => {
@@ -151,7 +151,7 @@ describe('validatePreset', () => {
         assertRefused(validatePreset({ name: ' ', options: {} }));
         assertRefused(validatePreset({ name: 'x'.repeat(LIMITS.PRESET_NAME_MAX + 1), options: {} }));
         assertRefused(validatePreset({ name: 'Fine' }));
-        assertRefused(validatePreset({ name: 'Fine', options: { deck: { WILD: 1.5 } } }));
+        assertRefused(validatePreset({ name: 'Fine', options: { deck: { PLUS_1: 1.5 } } }));
     });
 });
 
@@ -166,7 +166,7 @@ describe('validatePresetChanges', () => {
         assertRefused(validatePresetChanges(undefined));
         assertRefused(validatePresetChanges({ name: ' ' }));
         assertRefused(validatePresetChanges({ name: null }));
-        assertRefused(validatePresetChanges({ name: 'Fine', options: { deck: { WILD: 1.5 } } }));
+        assertRefused(validatePresetChanges({ name: 'Fine', options: { deck: { PLUS_1: 1.5 } } }));
     });
 });
 

@@ -3,7 +3,7 @@
 // Every pile is a flight anchor, and the avatar is their seat anchor, so a card drawn into a
 // hand nobody else sees flies to its owner.
 import { Avatar, Card, describeFace, useZoneAnchor } from '@play/ui-kit';
-import { cascadeFace, faceOf, isWildCard, shortLabel } from './faces.js';
+import { faceOf, shortLabel } from './faces.js';
 import { StockPile } from './StockPile.jsx';
 import { cascadeOf, landedCards } from './tableModel.js';
 
@@ -56,7 +56,7 @@ function EmptyDiscard({ useMiniTiles }) {
 
 /** One card of an opponent's cascade; `index` is how many of the shown cards are under it. */
 function DiscardCard({ card, index, isTop, definitions, useMiniTiles }) {
-    const face = cascadeFace(card, definitions);
+    const face = faceOf(card, definitions);
     const position = { top: `calc(${index} * var(--opp-cascade))`, zIndex: index };
     if (useMiniTiles) {
         return (
@@ -66,8 +66,7 @@ function DiscardCard({ card, index, isTop, definitions, useMiniTiles }) {
         );
     }
     // The corners are bigger here, and a special card's (×12) would print over its label.
-    const label = isWildCard(card, definitions) ? face.label : undefined;
-    return <Card face={{ ...face, label }} size="sm" className="pc-opp-discard__card" style={position} />;
+    return <Card face={{ ...face, label: undefined }} size="sm" className="pc-opp-discard__card" style={position} />;
 }
 
 /** What a screen reader says for a pile, top card first: 'Discard 2: 7, on 5, 3 and 4 more'. */
@@ -89,7 +88,8 @@ function describeDiscard(pileNumber, { shown, notShown }, definitions) {
 
 function OpponentDiscard({ pile, definitions, inFlight, useMiniTiles }) {
     const anchorRef = useZoneAnchor(pile.zoneId);
-    const cascade = cascadeOf(landedCards(pile.cards, inFlight));
+    const cards = landedCards(pile.cards, inFlight);
+    const cascade = cascadeOf(cards);
     const { shown, notShown } = cascade;
 
     return (
@@ -111,7 +111,7 @@ function OpponentDiscard({ pile, definitions, inFlight, useMiniTiles }) {
                     useMiniTiles={useMiniTiles}
                 />
             ))}
-            {notShown > 0 && <span className="pc-discard__more">+{notShown}</span>}
+            {notShown > 0 && <span className="pc-discard__count">{cards.length}</span>}
         </div>
     );
 }

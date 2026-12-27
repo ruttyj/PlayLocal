@@ -62,8 +62,13 @@ const setHandForTests = (runtime, playerId, keys) => {
 
 // --- Commands ---------------------------------------------------------
 
-const playCard = (runtime, playerId, cardId, buildPile) => {
-    return runtime.dispatch({ type: 'playCard', playerId, cardId, buildPile });
+// operation: how a ± is played. The command for any other card has none.
+const playCard = (runtime, playerId, cardId, buildPile, operation) => {
+    const command = { type: 'playCard', playerId, cardId, buildPile };
+    if (operation !== undefined) {
+        command.operation = operation;
+    }
+    return runtime.dispatch(command);
 };
 
 const discard = (runtime, playerId, cardId, discardPile) => {

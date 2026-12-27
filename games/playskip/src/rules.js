@@ -4,7 +4,6 @@ import {
     handZoneId,
     stockZoneId,
     discardPileZoneId,
-    hasNoNumber,
 } from './table.js';
 import { OPERATIONS } from './specialCards.js';
 
@@ -20,7 +19,7 @@ const buildPileValue = (state, pileNumber) => {
     }
 
     const card = state.cards.get(topCardId);
-    if (hasNoNumber(card)) {
+    if (card.hasTag('special')) {
         return card.state.playedAs;
     }
     return card.definition.number;
@@ -38,16 +37,16 @@ const isDiscardPileNumber = (state, value) => {
     return Number.isInteger(value) && value >= 1 && value <= state.settings.discardPiles;
 };
 
-// Whether the card may go on the build pile: a wild always fits, a number only when it is the one
-// the pile needs, and a special card on any pile, though its operation may rule out an empty one. A
-// full pile is cleared straight away, so it never needs more than 12.
+// Whether the card may go on the build pile: a number only when it is the one the pile needs, and a
+// special card on any pile, though its operation may rule out an empty one. A full pile is cleared
+// straight away, so it never needs more than 12.
 const cardFits = (state, cardId, pileNumber) => {
     const card = state.cards.get(cardId);
     if (card.hasTag('special')) {
         const isPileEmpty = buildPileValue(state, pileNumber) === 0;
         return !isPileEmpty || OPERATIONS[card.definition.operation].fitsEmptyPile;
     }
-    return card.hasTag('wild') || card.definition.number === neededNumber(state, pileNumber);
+    return card.definition.number === neededNumber(state, pileNumber);
 };
 
 // --- Playable cards ---------------------------------------------------

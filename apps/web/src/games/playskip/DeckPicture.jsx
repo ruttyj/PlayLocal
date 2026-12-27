@@ -25,7 +25,7 @@ export function DeckFan({ options }) {
 function chartColumns(options) {
     const cards = dealtCards(options);
     const columns = ORDINARY_KEYS.map((key) => {
-        return { label: shortLabel({ key }), count: cards[key] ?? 0, kind: key === 'WILD' ? 'wild' : 'number' };
+        return { label: shortLabel({ key }), count: cards[key] ?? 0, kind: key === 'PLUS_1' ? 'special' : 'number' };
     });
 
     const special = specialCardsIn(cards);

@@ -37,6 +37,16 @@ describe('deck balance', () => {
         expect(warningsFor({})).toEqual([]);
     });
 
+    it('takes a ± for neutral, as its player picks the way, but for one more special card', () => {
+        const withPlusOrMinus = (count) => withSteps({ PLUS_2: 0, MINUS_1: 0, PLUS_OR_MINUS_7: count });
+        expect(deckSize(withPlusOrMinus(40))).toBe(202);
+        expect(specialCardWarnings(withPlusOrMinus(40))).toEqual([]);
+        expect(specialCardWarnings(withPlusOrMinus(41))).toEqual([expect.stringMatching(/one card in five is a special card/)]);
+        // Nor does it make up for other cards that are off balance.
+        expect(specialCardWarnings(withSteps({ PLUS_2: 24, PLUS_OR_MINUS_2: 6 }))).toEqual([expect.stringMatching(/special cards.* fill faster/)]);
+        expect(hasOnlyStepCards({ ...DEFAULTS.deck, PLUS_OR_MINUS_2: 1 })).toBe(false);
+    });
+
     it('counts a play that completes a pile only as far as the next pile starts', () => {
         // One ×3 in the standard deck. On 8 it makes 24, which is only the last 4 cards of the pile.
         expect(specialCardWarnings(withSteps({ TIMES_3: 1 }))).toEqual([]);

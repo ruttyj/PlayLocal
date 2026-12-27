@@ -5,7 +5,7 @@
 // An ordinary card moves a build pile on by 1. A special card's pull is how much further than that
 // it moves one on average: 1 for a +2, -2 for a -1, 5 for a ×2. When the pulls in a deck cancel
 // out, as two +2s for every -1 do, piles complete at the usual pace.
-import { OPERATIONS, TOP_NUMBER, playResult, specialCardsIn } from '@play/game-playskip/special-cards';
+import { OPERATIONS, TOP_NUMBER, choicesOf, playResult, replaceWilds, specialCardsIn } from '@play/game-playskip/special-cards';
 
 const PLUS_TWOS_PER_MINUS_ONE = 2;
 // One -1 for this many ordinary cards, so with its two +2s the special cards are a tenth of the deck.
@@ -16,7 +16,7 @@ const MAX_DRIFT = 0.05;
 const MAX_SPECIAL_SHARE = 0.2;
 
 function countOrdinary(deck) {
-    let count = deck.WILD;
+    let count = deck.PLUS_1;
     for (let number = 1; number <= TOP_NUMBER; number += 1) {
         count += deck[`NUMBER_${number}`];
     }
@@ -32,12 +32,13 @@ function countSpecial(deck) {
 }
 
 /** How many cards are dealt from: the special cards count only when they are on. */
-export function deckSize({ deck, stepCards }) {
+export function deckSize(options) {
+    const { deck, stepCards } = replaceWilds(options);
     const ordinary = countOrdinary(deck);
     return stepCards ? ordinary + countSpecial(deck) : ordinary;
 }
 
-/** The +2 and -1 counts that balance these numbers and wilds: { PLUS_2, MINUS_1 }. */
+/** The +2 and -1 counts that balance these numbers and +1s: { PLUS_2, MINUS_1 }. */
 export function balancedStepCards(deck) {
     const minusOnes = Math.max(1, Math.round(countOrdinary(deck) / ORDINARY_CARDS_PER_MINUS_ONE));
     return { PLUS_2: minusOnes * PLUS_TWOS_PER_MINUS_ONE, MINUS_1: minusOnes };
@@ -64,6 +65,11 @@ function distanceMoved(value, { operation, amount }) {
 
 /** How much further than an ordinary card a special card moves a pile, averaged over every value it can be played on. */
 function pullOf(card) {
+    // A ± goes the way its player needs, so it has no pull of its own.
+    if (choicesOf(card) !== null) {
+        return 0;
+    }
+
     const lowest = OPERATIONS[card.operation].fitsEmptyPile ? 0 : 1;
     let moved = 0;
     for (let value = lowest; value < TOP_NUMBER; value += 1) {

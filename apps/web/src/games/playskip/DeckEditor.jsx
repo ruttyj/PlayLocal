@@ -101,7 +101,7 @@ function CardMaker({ counts, isFull, onAdd }) {
             <div className="dk-maker__choices">
                 <div className="dk-maker__operations" role="group" aria-label="Operation">
                     {Object.entries(OPERATIONS).map(([name, { symbol }]) => (
-                        <button key={name} type="button" aria-label={name.toLowerCase()} aria-pressed={name === operation} onClick={() => setOperation(name)}>
+                        <button key={name} type="button" aria-label={name.toLowerCase().replaceAll('_', ' ')} aria-pressed={name === operation} onClick={() => setOperation(name)}>
                             {symbol}
                         </button>
                     ))}
@@ -300,8 +300,8 @@ export function DeckEditor({ open, deck, isInUse, onSave, onClose }) {
                     <DeckChart options={options} />
                 </div>
                 <div className="dk-editor__cards">
-                    <section aria-label="Numbers and wilds">
-                        <h3 className="tiny mb-2">Numbers and wilds</h3>
+                    <section aria-label="Numbers and +1">
+                        <h3 className="tiny mb-2">Numbers and +1</h3>
                         <ul className="dk-counts">
                             {ORDINARY_KEYS.map((key) => (
                                 <CardCount key={key} cardKey={key} count={counts[key] ?? 0} roomLeft={roomLeft} onChange={changeCount} />

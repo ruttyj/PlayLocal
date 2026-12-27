@@ -111,9 +111,9 @@ describe('option fields', () => {
     });
 
     it('leaves an object option to the plugin, and says only whether it was changed', () => {
-        const defaults = { deck: { WILD: 18 } };
-        const [standard] = optionFields(defaults, { deck: { WILD: 18 } });
-        const [changed] = optionFields(defaults, { deck: { WILD: 3 } });
+        const defaults = { deck: { PLUS_1: 18 } };
+        const [standard] = optionFields(defaults, { deck: { PLUS_1: 18 } });
+        const [changed] = optionFields(defaults, { deck: { PLUS_1: 3 } });
         expect(standard).toMatchObject({ kind: 'custom', isDefault: true });
         expect(formatOptionValue(standard)).toBe('Standard');
         expect(changed.isDefault).toBe(false);
@@ -121,13 +121,13 @@ describe('option fields', () => {
     });
 
     it('lets a plugin put an option into words, from all of the options', () => {
-        const defaults = { extras: false, deck: { WILD: 18 } };
-        const describeExtras = ({ extras, deck }) => (extras ? `${deck.WILD} wilds` : null);
+        const defaults = { extras: false, deck: { PLUS_1: 18 } };
+        const describeExtras = ({ extras, deck }) => (extras ? `${deck.PLUS_1} of +1` : null);
         const fieldsFor = (options) => optionFields(defaults, options, { extras: { label: 'Extras', describe: describeExtras } });
 
         // Left to the plugin's own editor, though it is a toggle by its default.
         expect(fieldsFor({ extras: true })[0]).toMatchObject({ kind: 'custom', label: 'Extras', isDefault: false });
-        expect(formatOptionValue(fieldsFor({ extras: true })[0])).toBe('18 wilds');
+        expect(formatOptionValue(fieldsFor({ extras: true })[0])).toBe('18 of +1');
         expect(fieldsFor({})[0].isDefault).toBe(true);
     });
 
@@ -144,6 +144,12 @@ describe('option fields', () => {
         ]);
         // Special cards that are listed but turned off are not in play.
         expect(pillsFor({ deck: { ...defaultOptions.deck, TIMES_3: 4 } })).toEqual([]);
+
+        // A room from before the +1 took the place of the wild.
+        const { PLUS_1, ...withoutPlusOnes } = defaultOptions.deck;
+        const oldDeck = { ...withoutPlusOnes, WILD: PLUS_1 };
+        expect(pillsFor({ ...defaultOptions, deck: oldDeck })).toEqual([]);
+        expect(pillsFor({ ...defaultOptions, stepCards: true, deck: oldDeck })).toEqual(['Special cards +2, −1', 'Deck 180 cards']);
     });
 
     it('formats and steps values inside the range', () => {

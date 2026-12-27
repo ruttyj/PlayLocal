@@ -1,12 +1,14 @@
 // The four shared build piles, big in the middle (D1 option A). Each shows its top card with the
 // 1→12 tick bar and a "next N" hint; once a card is selected, the piles it fits glow, show the
-// number the play would make and take the tap (G1). A pile that reaches 12 bursts before its cards
-// fly back to the deck (F1 cinematic).
+// number the play would make and take the tap (G1). For a ± each pile is split in two halves, with a
+// number and a tap of their own: minus on the left, plus on the right. A pile that reaches 12 bursts
+// before its cards fly back to the deck (F1 cinematic).
 import { motion } from 'framer-motion';
 import { TOP_NUMBER } from '@play/game-playskip/special-cards';
 import { Card, dropTargetProps, useMotionPreset, useZoneAnchor } from '@play/ui-kit';
 import { buildPileFace, numberFace } from './faces.js';
 import { buildHint, landedCards, landedValue, previewPlay } from './tableModel.js';
+import { targetsIn } from './targeting.js';
 
 const BUILD_CARD_STYLE = { '--w': 'var(--pc-build-w)' };
 
@@ -48,64 +50,87 @@ function ClearBurst() {
     );
 }
 
-/** The pile's face-up content: the card under the top for depth, the top card, or the empty slot. */
+/**
+ * The pile's face-up content: the card under the top for depth, the top card, or the empty slot. Not
+ * read out, because the label of whatever it is drawn in says it.
+ */
 function PileContent({ cards, value, definitions }) {
     const top = cards.at(-1);
     if (!top) {
-        return <span className="pc-build__empty">0</span>;
+        return <span className="pc-build__empty" aria-hidden="true">0</span>;
     }
     return (
         <>
             {cards.length > 1 && <span className="pc-build__under" style={{ transform: 'translate(2px, 3px)' }} aria-hidden="true" />}
-            <Card face={buildPileFace(top, definitions, value)} size="lg" style={BUILD_CARD_STYLE} />
+            <Card face={buildPileFace(top, definitions, value)} size="lg" style={BUILD_CARD_STYLE} aria-hidden="true" />
         </>
     );
 }
 
-/** The number the pile would be at after the play, over its card. The button's label says it too. */
-function PlayPreview({ value, isComplete }) {
+/**
+ * A place to put the selected card: the whole pile, over its card (children), or one half of it. Shows
+ * the number the pile would be at after the play. The label says it too.
+ */
+function PlayTarget({ pile, target, isHalf, selectedCard, definitions, onTapTarget, children }) {
+    const { place, move } = target;
+    const { value, isComplete, label, text } = previewPlay(pile, selectedCard, definitions, move.command.operation);
     return (
-        <span className="pc-build__preview" aria-hidden="true">
-            {value}
-            {isComplete && <small>clears</small>}
-        </span>
+        <button
+            type="button"
+            className={isHalf ? 'pc-build__half' : 'pc-build__slot'}
+            data-targetable=""
+            {...dropTargetProps(place)}
+            aria-label={`Play on build pile ${pile.pileNumber} (${text})`}
+            onClick={() => onTapTarget(place)}
+        >
+            {children}
+            <span className="pc-build__preview" aria-hidden="true">
+                {isHalf && <b>{label}</b>}
+                {value}
+                {isComplete && <small>clears</small>}
+            </span>
+        </button>
     );
 }
 
 /**
  * props:
  *   pile          tableModel.readBuildPiles entry
- *   target        the move that puts the selected card here, or undefined
- *   selectedCard  the card about to be played; never null when there is a target
+ *   targets       the places on the pile the selected card can go (targeting.targetsIn)
+ *   selectedCard  the card about to be played; never null when there are targets
  *   burstKey      set while the pile's clear burst shows
  */
-function BuildPile({ pile, definitions, inFlight, target, selectedCard, burstKey, onTapTarget }) {
+function BuildPile({ pile, definitions, inFlight, targets, selectedCard, burstKey, onTapTarget }) {
     const anchorRef = useZoneAnchor(pile.zoneId);
     // A card still flying here isn't drawn yet, so the pile shows the number under it meanwhile.
     const cards = landedCards(pile.cards, inFlight);
     const value = landedValue(pile, cards, definitions);
     const hint = buildHint(value);
+    const label = `Build pile ${pile.pileNumber}: ${value === 0 ? 'empty' : `at ${value}`}`;
     const content = <PileContent cards={cards} value={value} definitions={definitions} />;
+    const playProps = { pile, selectedCard, definitions, onTapTarget };
 
     let slot;
-    if (target) {
-        const preview = previewPlay(pile, selectedCard, definitions);
+    if (targets.length > 1) {
         slot = (
-            <button
-                type="button"
-                className="pc-build__slot"
-                data-targetable=""
-                {...dropTargetProps(pile.zoneId)}
-                aria-label={`Play on build pile ${pile.pileNumber} (${preview.text})`}
-                onClick={() => onTapTarget(pile.zoneId)}
-            >
+            <div className="pc-build__slot" data-split="" role="group" aria-label={label}>
                 {content}
-                <PlayPreview value={preview.value} isComplete={preview.isComplete} />
-            </button>
+                <div className="pc-build__halves">
+                    {targets.map((target) => (
+                        <PlayTarget key={target.place} target={target} isHalf {...playProps} />
+                    ))}
+                </div>
+            </div>
+        );
+    } else if (targets.length === 1) {
+        slot = (
+            <PlayTarget target={targets[0]} {...playProps}>
+                {content}
+            </PlayTarget>
         );
     } else {
         slot = (
-            <div className="pc-build__slot" role="img" aria-label={`Build pile ${pile.pileNumber}: ${value === 0 ? 'empty' : `at ${value}`}`}>
+            <div className="pc-build__slot" role="img" aria-label={label}>
                 {content}
             </div>
         );
@@ -124,7 +149,7 @@ function BuildPile({ pile, definitions, inFlight, target, selectedCard, burstKey
     );
 }
 
-/** props: piles, definitions, inFlight, targets (Map zoneId -> move), selectedCard, bursts, onTapTarget */
+/** props: piles, definitions, inFlight, targets (Map place -> move), selectedCard, bursts, onTapTarget */
 export function BuildRow({ piles, definitions, inFlight, targets, selectedCard, bursts, onTapTarget }) {
     return (
         <section className="pc-builds" aria-label="Build piles">
@@ -134,7 +159,7 @@ export function BuildRow({ piles, definitions, inFlight, targets, selectedCard, 
                     pile={pile}
                     definitions={definitions}
                     inFlight={inFlight}
-                    target={targets.get(pile.zoneId)}
+                    targets={targetsIn(targets, pile.zoneId)}
                     selectedCard={selectedCard}
                     burstKey={bursts.get(pile.pileNumber)}
                     onTapTarget={onTapTarget}

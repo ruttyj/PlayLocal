@@ -1,13 +1,13 @@
 // A PlaySkip player for server tests, the same strategy as games/playskip/tests/bot.js but
 // reading only a seat's MatchUpdate: it plays the first card that fits a build pile (stock top,
-// then discard pile tops, then hand; numbers before wilds), else discards its highest hand
+// then discard pile tops, then hand; numbers before special cards), else discards its highest hand
 // card, else ends its turn. Returns null when it isn't the seat's turn, or the match is over.
 
 const DISCARD_PILE_COUNT = 4;
 
 // --- Choosing ---------------------------------------------------------
 
-/** The number a card counts as, or null for a wild. */
+/** The number a card counts as, or null for a special card. */
 function numberOf(view, card) {
     const definition = view.definitions[card.key];
     if (definition.number === undefined) {
@@ -49,32 +49,44 @@ function fitsPile(view, card, pile) {
     return !isTimesOrDivide || pile.value > 0;
 }
 
-/** The first build pile the card fits, or null. */
+/** The first build pile the card fits, as the view shows it, or null. */
 function buildPileFor(view, card) {
     for (const pile of view.buildPiles) {
         if (fitsPile(view, card, pile)) {
-            return pile.buildPile;
+            return pile;
         }
     }
     return null;
 }
 
-/** { cardId, buildPile } for the next play, or null when nothing fits. */
+/**
+ * { cardId, buildPile } to play the card on the pile, with an operation for a ±: on from an even
+ * number and back from an odd one, so that a match has both.
+ */
+function playOnto(view, card, { buildPile, value }) {
+    const play = { cardId: card.id, buildPile };
+    if (view.definitions[card.key].operation === 'PLUS_OR_MINUS') {
+        play.operation = value % 2 === 0 ? 'PLUS' : 'MINUS';
+    }
+    return play;
+}
+
+/** The next play (see playOnto), or null when nothing fits. */
 function choosePlay(view) {
     const cards = playableCards(view);
     const numbers = cards.filter((card) => numberOf(view, card) !== null);
-    const wilds = cards.filter((card) => numberOf(view, card) === null);
+    const specials = cards.filter((card) => numberOf(view, card) === null);
 
-    for (const card of [...numbers, ...wilds]) {
-        const buildPile = buildPileFor(view, card);
-        if (buildPile !== null) {
-            return { cardId: card.id, buildPile };
+    for (const card of [...numbers, ...specials]) {
+        const pile = buildPileFor(view, card);
+        if (pile !== null) {
+            return playOnto(view, card, pile);
         }
     }
     return null;
 }
 
-/** The hand card to discard: the highest number, a wild only when nothing else is left. */
+/** The hand card to discard: the highest number, a special card only when nothing else is left. */
 function chooseDiscard(view) {
     let best = null;
     let bestRank = -1;

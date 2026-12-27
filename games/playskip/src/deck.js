@@ -1,4 +1,4 @@
-import { handZoneId, hasNoNumber } from './table.js';
+import { handZoneId } from './table.js';
 
 // Moving cards between the deck and the rest of the table.
 //
@@ -31,12 +31,12 @@ const fillHand = (state, playerId, events) => {
     return drawn;
 };
 
-// Shuffles cards from a build pile back into the deck. Wilds and special cards forget what they
-// were played as, since they are open again once drawn.
+// Shuffles cards from a build pile back into the deck. Special cards forget what they were played
+// as, since they are open again once drawn.
 const shuffleIntoDeck = (state, cardIds, events) => {
     for (const cardId of cardIds) {
         const card = state.cards.get(cardId);
-        if (hasNoNumber(card)) {
+        if (card.hasTag('special')) {
             card.state.playedAs = null;
         }
         state.zones.move(cardId, 'deck', events);

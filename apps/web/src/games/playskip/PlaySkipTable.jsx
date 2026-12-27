@@ -22,7 +22,7 @@ import {
     useZoneAnchor,
     useZoneTransitions,
 } from '@play/ui-kit';
-import { cardWord, cascadeFace, faceOf } from './faces.js';
+import { cardWord, faceOf } from './faces.js';
 import { CALLOUT } from './callouts.js';
 import { isBigMoment, undoEnding } from './events.js';
 import {
@@ -278,10 +278,8 @@ function OutcomeBanner({ summary }) {
 
 // --- Hand -----------------------------------------------------------------------
 
-function HandArea({ cards, hasBigHand, definitions, mySeat, inFlight, targeting, isMyTurn, isCompact, cardWidth, dragHandleProps }) {
-    // A big hand overlaps so far that a card may show only its corner, so a wild needs its star there.
-    const faceInHand = hasBigHand ? cascadeFace : faceOf;
-    const handCards = cards.map((card) => ({ id: card.id, face: faceInHand(card, definitions) }));
+function HandArea({ cards, definitions, mySeat, inFlight, targeting, isMyTurn, isCompact, cardWidth, dragHandleProps }) {
+    const handCards = cards.map((card) => ({ id: card.id, face: faceOf(card, definitions) }));
     return (
         <div className="pc-hand">
             <Hand
@@ -453,14 +451,13 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
                     targets={targeting.targets}
                     selectedCard={selectedCard}
                     bursts={bursts}
-                    onTapTarget={targeting.tapZone}
+                    onTapTarget={targeting.tapPlace}
                 />
             </div>
             <div className="pc-right" data-my-turn={isMyTurn ? '' : undefined}>
                 <OwnBoard board={board} mySeat={mySeat} run={run} definitions={definitions} inFlight={inFlight} targeting={targeting} dragHandleProps={dragHandleProps} />
                 <HandArea
                     cards={board.hand}
-                    hasBigHand={hasBigHand}
                     definitions={definitions}
                     mySeat={mySeat}
                     inFlight={inFlight}

@@ -66,14 +66,12 @@
 .dk-deck:hover .dk-fan,
 .dk-deck[aria-current='true'] .dk-fan { --step: 0.86; --tilt: 14deg; }
 
-/* The numbers stay grey, so what makes a deck its own stands out: wilds and special cards. */
+/* The numbers stay grey, so what makes a deck its own stands out: its special cards. */
 .dk-chart { --bar: #6b7694; container-type: inline-size; display: flex; gap: 2px; }
 .dk-chart__column { display: flex; flex: 1 1 0; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
-.dk-chart__column[data-kind='wild'] { --bar: #8b7cff; }
 /* Room for a label such as −12. The bars stay as wide as the others (--columns is how many there are). */
 .dk-chart__column[data-kind='special'] { --bar: #1fae9f; flex-grow: 1.5; }
-.dk-chart__column[data-kind='number'] + [data-kind='wild'],
-.dk-chart__column[data-kind='wild'] + [data-kind='special'] { margin-left: 6px; }
+.dk-chart__column[data-kind='number'] + [data-kind='special'] { margin-left: 6px; }
 .dk-chart__space { display: flex; align-items: flex-end; justify-content: center; width: 100%; height: 30px; border-bottom: 1px solid var(--hair-2); }
 .dk-chart__space > i { width: min(62cqi / var(--columns), 14px); min-height: 3px; border-radius: 4px 4px 0 0; background: var(--bar); transition: height 0.2s ease-out; }
 .dk-chart__column[data-empty] i { min-height: 0; }
@@ -104,20 +102,21 @@
 .dk-stepper > input { width: 100%; max-width: 76px; height: 44px; border: 1px solid var(--hair-2); border-radius: 12px; background: var(--ink-1); font-family: var(--font-display); font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; text-align: center; }
 /* With a card between the buttons, the number goes below all three. */
 .dk-stepper > .pk-card + input { grid-area: 2 / 1 / auto / -1; }
-/* After the twelve numbers the wild has a row to itself: its card, then the number between its buttons. */
-.dk-count[data-card='WILD'] { grid-column: 1 / -1; }
-.dk-count[data-card='WILD'] .dk-stepper { grid-template-columns: auto 44px 76px 44px; justify-content: center; column-gap: 12px; max-width: none; }
-.dk-count[data-card='WILD'] .dk-stepper > * { grid-area: 1 / auto; }
-.dk-count[data-card='WILD'] .pk-card { order: -1; margin-right: 8px; }
+/* After the twelve numbers the +1 has a row to itself: its card, then the number between its buttons. */
+.dk-count[data-card='PLUS_1'] { grid-column: 1 / -1; }
+.dk-count[data-card='PLUS_1'] .dk-stepper { grid-template-columns: auto 44px 76px 44px; justify-content: center; column-gap: 12px; max-width: none; }
+.dk-count[data-card='PLUS_1'] .dk-stepper > * { grid-area: 1 / auto; }
+.dk-count[data-card='PLUS_1'] .pk-card { order: -1; margin-right: 8px; }
 
 .dk-maker { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px 12px; margin-bottom: 10px; padding: 12px; border: 1px solid var(--hair-2); border-radius: 18px; background: var(--ink-3); }
 .dk-maker .pk-card[data-size] { --w: 68px; }
-@media (max-width: 359px) {
-    /* Leaves the four operations 44px each. */
-    .dk-maker .pk-card[data-size] { --w: 56px; }
-}
 .dk-maker__choices { display: grid; justify-items: center; gap: 8px; }
-.dk-maker__operations { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; width: 100%; }
+.dk-maker__operations { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; width: 100%; }
+@media (max-width: 377px) {
+    /* Beside the card the five operations would be under 44px each, so they get a row of their own. */
+    .dk-maker__choices { display: contents; }
+    .dk-maker__operations { grid-column: 1 / -1; order: -1; }
+}
 .dk-maker__operations button { height: 44px; border: 1px solid transparent; border-radius: 12px; background: var(--ink-2); color: var(--tx-1); font-family: var(--font-display); font-size: 24px; font-weight: 700; line-height: 1; }
 .dk-maker__operations button[aria-pressed='true'] { border-color: rgb(var(--acc-rgb) / 0.6); background: rgb(var(--acc-rgb) / 0.18); color: var(--acc); }
 .dk-maker__add { grid-column: 1 / -1; height: 48px; font-size: 16px; }

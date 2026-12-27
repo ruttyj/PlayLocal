@@ -1,5 +1,5 @@
 import { EventLog } from '@play/core';
-import { buildPileZoneId, hasNoNumber } from './table.js';
+import { buildPileZoneId } from './table.js';
 
 // Taking back a play. On their turn a player may ask to take back their last play. Once every other
 // player has approved it is undone, and the play before it can be asked about next. One "no" and
@@ -86,14 +86,14 @@ const undoLastPlay = (state, events) => {
             continue;
         }
         const pileCard = state.cards.get(cardId);
-        if (hasNoNumber(pileCard)) {
+        if (pileCard.hasTag('special')) {
             pileCard.state.playedAs = playedAs;
         }
         state.zones.move(cardId, pileZoneId, events);
     }
 
     const card = state.cards.get(play.cardId);
-    if (hasNoNumber(card)) {
+    if (card.hasTag('special')) {
         card.state.playedAs = null;
     }
     // By way of the pile, because the card may be in the deck too: nobody but its owner would see

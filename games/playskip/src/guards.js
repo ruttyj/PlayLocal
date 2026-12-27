@@ -1,6 +1,6 @@
 import { error, CoreErrors } from '@play/core';
 import { handZoneId } from './table.js';
-import { specialLabel } from './specialCards.js';
+import { choicesOf, specialLabel } from './specialCards.js';
 import {
     neededNumber,
     isBuildPileNumber,
@@ -79,6 +79,17 @@ const cardFitsBuildPile = (state, command) => {
     return error(PlaySkipErrors.CARD_CANT_DO_THAT, `Build pile ${buildPile} needs a ${neededNumber(state, buildPile)}`);
 };
 
+// { operation }: one of the ways the card can be played, for a card that has a choice (±). List
+// after cardIsPlayable, which proves the card exists.
+const choiceIsMade = (state, command) => {
+    const { definition } = state.cards.get(command.cardId);
+    const choices = choicesOf(definition);
+    if (choices !== null && !choices.includes(command.operation)) {
+        return error(PlaySkipErrors.BAD_COMMAND, `Choose how to play the ${specialLabel(definition)}: ${choices.join(' or ')}`);
+    }
+    return null;
+};
+
 // A turn ends with a discard. Ending it without one is only for a player whose hand is empty
 // because the deck ran out.
 const handIsEmpty = (state, command) => {
@@ -134,6 +145,7 @@ export {
     cardIsPlayable,
     cardIsInHand,
     cardFitsBuildPile,
+    choiceIsMade,
     handIsEmpty,
     hasPlayToUndo,
     isYesOrNo,

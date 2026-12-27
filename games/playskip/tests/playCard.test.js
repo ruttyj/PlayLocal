@@ -25,7 +25,7 @@ describe('PlaySkip: playing onto build piles', () => {
             assert.deepInclude(runtime.view(2).buildPiles, { buildPile: 3, value: 1, needs: 2 });
         });
 
-        it('refuses anything but a 1 or a wild on an empty build pile', () => {
+        it('refuses any number but a 1 on an empty build pile', () => {
             const runtime = startPlaySkip();
             const [two] = setHandForTests(runtime, 1, ['NUMBER_2']);
 
@@ -46,17 +46,17 @@ describe('PlaySkip: playing onto build piles', () => {
             assert.equal(runtime.view(1).buildPiles[1].value, 6);
         });
 
-        it('plays a wild as whatever number the build pile needs, and shows it', () => {
+        it('plays a +1 on any build pile, and shows the number it makes', () => {
             const runtime = startPlaySkip();
             buildPileForTests(runtime, 4, 6);
-            const [firstWild, secondWild] = setHandForTests(runtime, 1, ['WILD', 'WILD', 'NUMBER_9']);
+            const [onEmpty, onSix] = setHandForTests(runtime, 1, ['PLUS_1', 'PLUS_1', 'NUMBER_9']);
 
-            expectOk(playCard(runtime, 1, firstWild, 1));
-            expectOk(playCard(runtime, 1, secondWild, 4));
+            expectOk(playCard(runtime, 1, onEmpty, 1));
+            expectOk(playCard(runtime, 1, onSix, 4));
 
             const view = runtime.view(2);
-            assert.deepEqual(view.zones['build:1'].cards, [{ id: firstWild, key: 'WILD', playedAs: 1 }]);
-            assert.deepEqual(view.zones['build:4'].cards[6], { id: secondWild, key: 'WILD', playedAs: 7 });
+            assert.deepEqual(view.zones['build:1'].cards, [{ id: onEmpty, key: 'PLUS_1', playedAs: 1 }]);
+            assert.deepEqual(view.zones['build:4'].cards[6], { id: onSix, key: 'PLUS_1', playedAs: 7 });
             assert.deepEqual(view.buildPiles[3], { buildPile: 4, value: 7, needs: 8 });
         });
 
@@ -165,22 +165,22 @@ describe('PlaySkip: playing onto build piles', () => {
             assert.equal(runtime.getStateForTests().zones.whereIs(twelve), 'deck');
         });
 
-        it('finishes a build pile with a wild as 12, and the wilds in it forget their number', () => {
+        it('finishes a build pile with a +1 on 11, and the +1s in it forget their number', () => {
             const runtime = startPlaySkip();
             buildPileForTests(runtime, 1, 5);
-            const middleWild = moveCardForTests(runtime, 'WILD', 'deck', 'build:1');
+            const middleCard = moveCardForTests(runtime, 'PLUS_1', 'deck', 'build:1');
             for (let number = 7; number <= 11; number += 1) {
                 moveCardForTests(runtime, `NUMBER_${number}`, 'deck', 'build:1');
             }
             const state = runtime.getStateForTests();
-            state.cards.get(middleWild).state.playedAs = 6;
-            const [lastWild] = setHandForTests(runtime, 1, ['WILD', 'NUMBER_3']);
+            state.cards.get(middleCard).state.playedAs = 6;
+            const [lastCard] = setHandForTests(runtime, 1, ['PLUS_1', 'NUMBER_3']);
 
-            expectOk(playCard(runtime, 1, lastWild, 1));
+            expectOk(playCard(runtime, 1, lastCard, 1));
 
             assert.equal(runtime.view(1).buildPiles[0].value, 0);
-            assert.isNull(state.cards.get(middleWild).state.playedAs);
-            assert.isNull(state.cards.get(lastWild).state.playedAs);
+            assert.isNull(state.cards.get(middleCard).state.playedAs);
+            assert.isNull(state.cards.get(lastCard).state.playedAs);
         });
 
         it('starts the cleared pile again from 1', () => {

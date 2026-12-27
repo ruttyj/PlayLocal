@@ -22,7 +22,7 @@ import {
 // Taking back plays (src/undo.js).
 
 const { PLUS_2, MINUS_1, ...ORDINARY_DECK } = playSkip.defaultOptions.deck;
-const SPECIAL_CARDS = { PLUS_2: 8, PLUS_12: 4, MINUS_1: 8, MINUS_12: 4, TIMES_2: 8, DIVIDE_2: 8 };
+const SPECIAL_CARDS = { PLUS_2: 8, PLUS_12: 4, MINUS_1: 8, MINUS_12: 4, TIMES_2: 8, DIVIDE_2: 8, PLUS_OR_MINUS_2: 8 };
 
 // Other numbers of cards in hand and discard piles than the usual 5 and 4, as well as those.
 const TABLE_SIZES = [
@@ -52,8 +52,8 @@ const stackPile = (runtime, buildPile, cards) => {
 };
 
 const AT_1 = [['PLUS_2', 2], ['MINUS_1', 1]];
-const AT_6 = [['WILD', 1], ['PLUS_2', 3], ['NUMBER_4'], ['NUMBER_5'], ['WILD', 6]];
-const AT_11 = [...AT_6, ['NUMBER_7'], ['PLUS_2', 9], ['NUMBER_10'], ['WILD', 11]];
+const AT_6 = [['PLUS_1', 1], ['PLUS_2', 3], ['NUMBER_4'], ['NUMBER_5'], ['PLUS_1', 6]];
+const AT_11 = [...AT_6, ['NUMBER_7'], ['PLUS_2', 9], ['NUMBER_10'], ['PLUS_1', 11]];
 
 // --- Comparing --------------------------------------------------------
 
@@ -95,10 +95,11 @@ const takeBack = (runtime) => {
     return result;
 };
 
-// Plays the card and takes it back, and checks that nothing is left of it, for anyone.
-const expectNoTraceAfterUndo = (runtime, cardId, buildPile) => {
+// Plays the card (a ± as `operation`) and takes it back, and checks that nothing is left of it, for
+// anyone.
+const expectNoTraceAfterUndo = (runtime, cardId, buildPile, operation) => {
     const before = { table: tableOf(runtime), seats: everySeat(runtime) };
-    expectOk(playCard(runtime, 1, cardId, buildPile));
+    expectOk(playCard(runtime, 1, cardId, buildPile, operation));
     assert.notDeepEqual(tableOf(runtime), before.table);
 
     takeBack(runtime);
@@ -110,12 +111,12 @@ describe('PlaySkip: taking back a play', () => {
     describe('puts everything back as it was', () => {
         const PLAYS = [
             ['a number', AT_6, 'NUMBER_7'],
-            ['a wild', AT_6, 'WILD'],
-            ['a special card', AT_6, 'MINUS_1'],
+            ['a +1', AT_6, 'PLUS_1'],
+            ['a −1', AT_6, 'MINUS_1'],
             ['the first card of a pile', [], 'NUMBER_1'],
             ['a −1 on an empty pile, which makes it 11', [], 'MINUS_1'],
             ['a 12', AT_11, 'NUMBER_12'],
-            ['a wild as 12', AT_11, 'WILD'],
+            ['a +1 as 12', AT_11, 'PLUS_1'],
             ['a ×2 landing on 12', AT_6, 'TIMES_2'],
             ['a +2 going past 12, which starts the next pile', AT_11, 'PLUS_2'],
             ['a ×2 going past 12', AT_11, 'TIMES_2'],
@@ -123,9 +124,12 @@ describe('PlaySkip: taking back a play', () => {
             ['a ÷2 emptying a pile', AT_1, 'DIVIDE_2'],
             ['a +12 on an empty pile, which goes straight to the deck', [], 'PLUS_12'],
             ['a −12 on an empty pile, which goes straight to the deck', [], 'MINUS_12'],
+            ['a ±2 as −2', AT_6, 'PLUS_OR_MINUS_2', 'MINUS'],
+            ['a ±2 as −2 on an empty pile, which makes it 10', [], 'PLUS_OR_MINUS_2', 'MINUS'],
+            ['a ±2 as +2 going past 12, which starts the next pile', AT_11, 'PLUS_OR_MINUS_2', 'PLUS'],
         ];
 
-        for (const [what, pile, key] of PLAYS) {
+        for (const [what, pile, key, operation] of PLAYS) {
             it(`${what}, played from the hand`, () => {
                 for (const options of TABLE_SIZES) {
                     const runtime = startMatch({ options });
@@ -133,7 +137,7 @@ describe('PlaySkip: taking back a play', () => {
                     // In the middle, so the hand's order shows too.
                     const [, cardId] = setHandForTests(runtime, 1, ['NUMBER_3', key, 'NUMBER_8']);
 
-                    expectNoTraceAfterUndo(runtime, cardId, 2);
+                    expectNoTraceAfterUndo(runtime, cardId, 2, operation);
                 }
             });
 
@@ -145,7 +149,7 @@ describe('PlaySkip: taking back a play', () => {
                     moveCardForTests(runtime, 'NUMBER_8', 'deck', discardPile);
                     const cardId = moveCardForTests(runtime, key, 'deck', discardPile);
 
-                    expectNoTraceAfterUndo(runtime, cardId, 2);
+                    expectNoTraceAfterUndo(runtime, cardId, 2, operation);
                 }
             });
         }
@@ -172,17 +176,30 @@ describe('PlaySkip: taking back a play', () => {
             expectNoTraceAfterUndo(runtime, one, 1);
             expectNoTraceAfterUndo(runtime, one, 3);
         });
+
+        it('lets a ± be played the other way, and names it as the card it is', () => {
+            const runtime = startMatch();
+            stackPile(runtime, 1, AT_6);
+            const [plusOrMinus] = setHandForTests(runtime, 1, ['PLUS_OR_MINUS_2', 'NUMBER_8']);
+
+            expectNoTraceAfterUndo(runtime, plusOrMinus, 1, 'MINUS');
+            expectOk(playCard(runtime, 1, plusOrMinus, 1, 'PLUS'));
+
+            assert.equal(runtime.view(1).buildPiles[0].value, 8);
+            expectOk(askUndo(runtime, 1));
+            assert.deepEqual(runtime.view(2).undoRequest.card, { id: plusOrMinus, key: 'PLUS_OR_MINUS_2' });
+        });
     });
 
     describe('one play at a time', () => {
         it('goes back to the start of the turn, in every seat\'s view', () => {
             const runtime = startMatch({ players: [1, 2, 3], options: { discardPiles: 2 } });
             stackPile(runtime, 1, AT_11);
-            const [twelve, wild] = setHandForTests(runtime, 1, ['NUMBER_12', 'WILD', 'NUMBER_8']);
+            const [twelve, plusOne] = setHandForTests(runtime, 1, ['NUMBER_12', 'PLUS_1', 'NUMBER_8']);
             const two = moveCardForTests(runtime, 'NUMBER_2', 'deck', 'discard:1:2');
 
             const before = [];
-            for (const cardId of [twelve, wild, two]) {
+            for (const cardId of [twelve, plusOne, two]) {
                 before.push({ table: tableOf(runtime), seats: everySeat(runtime) });
                 expectOk(playCard(runtime, 1, cardId, 1));
             }

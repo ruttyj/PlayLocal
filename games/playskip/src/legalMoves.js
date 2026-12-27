@@ -1,5 +1,6 @@
 import { makeMove } from '@play/core';
 import { buildPileZoneId, handZoneId, discardPileZoneId } from './table.js';
+import { choicesOf } from './specialCards.js';
 import { possiblePlays, isHandEmpty, isGameOver } from './rules.js';
 import { lastPlay, playersToAnswer } from './undo.js';
 
@@ -9,17 +10,29 @@ import { lastPlay, playersToAnswer } from './undo.js';
 // asking to take back the last play, which the other players then answer. legalActions is the
 // default: the types of these moves.
 
+// The commands that play a card onto a build pile: one for each way a ± can go, else just one.
+const playCommands = (state, playerId, { cardId, pileNumber }) => {
+    const command = { type: 'playCard', playerId, cardId, buildPile: pileNumber };
+    const choices = choicesOf(state.cards.get(cardId).definition);
+    if (choices === null) {
+        return [command];
+    }
+    return choices.map(operation => ({ ...command, operation }));
+};
+
 // Each playable card onto each build pile it fits. The card's source is where it is now: the
 // hand, the stock pile or a discard pile.
 const playMoves = (state, playerId) => {
     const moves = [];
-    for (const { zoneId, cardId, pileNumber } of possiblePlays(state, playerId)) {
-        moves.push(makeMove({
-            command: { type: 'playCard', playerId, cardId, buildPile: pileNumber },
-            label: 'Play',
-            source: { zoneId, cardId },
-            targets: [{ zoneId: buildPileZoneId(pileNumber) }],
-        }));
+    for (const play of possiblePlays(state, playerId)) {
+        for (const command of playCommands(state, playerId, play)) {
+            moves.push(makeMove({
+                command,
+                label: 'Play',
+                source: { zoneId: play.zoneId, cardId: play.cardId },
+                targets: [{ zoneId: buildPileZoneId(play.pileNumber) }],
+            }));
+        }
     }
     return moves;
 };

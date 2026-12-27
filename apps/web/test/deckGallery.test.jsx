@@ -16,6 +16,9 @@ const DEFAULTS = playSkip.defaultOptions;
 const optionsWith = (counts, stepCards = true) => ({ stepCards, deck: { ...DEFAULTS.deck, ...counts } });
 /** The options a deck is saved with: no special cards it has no copies of. */
 const { PLUS_2, MINUS_1, ...ORDINARY } = DEFAULTS.deck;
+/** The default deck as it was saved when it had wilds instead of +1s. */
+const { PLUS_1, ...withoutPlusOnes } = DEFAULTS.deck;
+const OLD_DECK = { ...withoutPlusOnes, WILD: PLUS_1 };
 
 // The sheets are big for jsdom: on a busy computer they need time, and whether each element is
 // hidden is left to the end-to-end tests.
@@ -97,7 +100,7 @@ function SheetWithRoom({ startOptions, onChangeOptions }) {
 beforeEach(() => {
     presets = [
         { id: 'night', name: 'Triple night', options: optionsWith({ TIMES_3: 4 }) },
-        { id: 'west', name: 'Wild west', options: optionsWith({ WILD: 60 }, false) },
+        { id: 'west', name: 'Wild west', options: optionsWith({ PLUS_1: 60 }, false) },
     ];
     requests = [];
     answerNextChange = null;
@@ -152,10 +155,10 @@ describe('the deck gallery', () => {
         expect(tileNames('Your decks')).toEqual(['Triple night', 'Wild west']);
         expect(deckInUse()).toBe('Standard');
         expect(tile('Triple night')).toHaveTextContent('184 cards');
-        expect(chart('Triple night')).toHaveAccessibleName('12 of each number, 18 wilds, 12 of +2, 6 of −1, 4 of ×3');
+        expect(chart('Triple night')).toHaveAccessibleName('12 of each number, 18 of +1, 12 of +2, 6 of −1, 4 of ×3');
         // The special cards the deck lists are turned off, so they are not in it.
         expect(tile('Wild west')).toHaveTextContent('204 cards');
-        expect(chart('Wild west')).toHaveAccessibleName('12 of each number, 60 wilds');
+        expect(chart('Wild west')).toHaveAccessibleName('12 of each number, 60 of +1');
     });
 
     it('offers no more than using and duplicating a built-in deck', async () => {
@@ -189,6 +192,19 @@ describe('the deck gallery', () => {
         await renderSheet({ stockSize: null });
         expect(deckInUse()).toBe('Standard');
         expect(tile('First')).toHaveTextContent('180 cards');
+    });
+
+    it('shows a room and a deck saved with wilds as the same decks with +1s', async () => {
+        presets = [{ id: 'old', name: 'Old', options: { stepCards: true, deck: { ...OLD_DECK, WILD: 30 } } }];
+        const onChangeOptions = await renderSheet({ ...DEFAULTS, deck: OLD_DECK });
+        expect(deckInUse()).toBe('Standard');
+        expect(screen.queryByText('Unsaved deck')).toBeNull();
+        expect(tile('Old')).toHaveTextContent('192 cards');
+        expect(chart('Old')).toHaveAccessibleName('12 of each number, 30 of +1, 12 of +2, 6 of −1');
+
+        click('Use Old');
+        await waitFor(() => expect(deckInUse()).toBe('Old'));
+        expect(onChangeOptions.mock.calls).toEqual([[optionsWith({ PLUS_1: 30 })]]);
     });
 
     it('marks the deck picked last when a copy has the same cards', async () => {
@@ -230,9 +246,9 @@ describe('the deck gallery', () => {
     it('takes no more decks at the limit, and says why', async () => {
         presets = [];
         for (let number = 1; number <= LIMITS.MAX_PRESETS_PER_GAME; number += 1) {
-            presets.push({ id: `deck-${number}`, name: `Deck ${number}`, options: optionsWith({ WILD: number }) });
+            presets.push({ id: `deck-${number}`, name: `Deck ${number}`, options: optionsWith({ PLUS_1: number }) });
         }
-        await renderSheet({ ...DEFAULTS, ...optionsWith({ WILD: 99 }) });
+        await renderSheet({ ...DEFAULTS, ...optionsWith({ PLUS_1: 99 }) });
         expect(screen.getByText(/the most you can keep. Delete one to make room/)).toBeInTheDocument();
         for (const name of ['New deck', 'Duplicate Deck 2', 'Duplicate Standard', 'Save this deck']) {
             expect(screen.getByRole('button', { name })).toBeDisabled();
@@ -251,7 +267,7 @@ describe('managing a saved deck', () => {
         click('Duplicate Standard');
         await waitFor(() => expect(tile('Standard copy')).toHaveFocus());
         expect(changes()).toEqual([
-            { method: 'POST', id: undefined, body: { name: 'Wild west copy', options: { stepCards: false, deck: { ...ORDINARY, WILD: 60 } } } },
+            { method: 'POST', id: undefined, body: { name: 'Wild west copy', options: { stepCards: false, deck: { ...ORDINARY, PLUS_1: 60 } } } },
             { method: 'POST', id: undefined, body: { name: 'Standard copy', options: { stepCards: false, deck: ORDINARY } } },
         ]);
     });
@@ -294,6 +310,15 @@ describe('managing a saved deck', () => {
         await waitFor(() => expect(tileNames('Your decks')).toEqual(['Old', 'Triple night', 'Wild west']));
         expect(presets.at(-1)).toMatchObject({ name: 'Old', options: { stepCards: true } });
         expect(presets.at(-1).options).not.toHaveProperty('deck');
+    });
+
+    it('brings back a deleted deck that was saved with wilds with as many +1s', async () => {
+        presets = [{ id: 'old', name: 'Old', options: { stepCards: true, deck: OLD_DECK } }];
+        await renderSheet();
+        click('Delete Old');
+        fireEvent.click(await screen.findByText('Undo'));
+        await screen.findByRole('listitem', { name: 'Old' });
+        expect(presets).toEqual([{ id: expect.any(String), name: 'Old', options: optionsWith({}) }]);
     });
 
     it('can try an undo again after the reason it was refused is gone', async () => {
@@ -361,8 +386,8 @@ describe('the deck editor', () => {
         await openEditor('New deck', 'New deck');
         expect(total()).toBe(162);
         click('Less 5 cards');
-        click('More Wild cards');
-        click('More Wild cards');
+        click('More +1 cards');
+        click('More +1 cards');
         type('7 cards', '20');
         expect(total()).toBe(171);
         expect(changes()).toEqual([]);
@@ -371,7 +396,7 @@ describe('the deck editor', () => {
         click('Save');
         await gallery();
         expect(changes()).toEqual([
-            { method: 'POST', id: undefined, body: { name: 'Friday special', options: { stepCards: false, deck: { ...ORDINARY, NUMBER_5: 11, WILD: 20, NUMBER_7: 20 } } } },
+            { method: 'POST', id: undefined, body: { name: 'Friday special', options: { stepCards: false, deck: { ...ORDINARY, NUMBER_5: 11, PLUS_1: 20, NUMBER_7: 20 } } } },
         ]);
         expect(tileNames('Your decks')).toEqual(['Friday special', 'Triple night', 'Wild west']);
         expect(tile('Friday special')).toHaveFocus();
@@ -382,10 +407,10 @@ describe('the deck editor', () => {
     it('saves and uses a deck in one step', async () => {
         const onChangeOptions = await renderSheet();
         await openEditor('Edit Wild west');
-        type('Wild cards', '40');
+        type('+1 cards', '40');
         click('Save and use');
         await waitFor(() => expect(deckInUse()).toBe('Wild west'));
-        const saved = { stepCards: false, deck: { ...ORDINARY, WILD: 40 } };
+        const saved = { stepCards: false, deck: { ...ORDINARY, PLUS_1: 40 } };
         expect(changes()).toEqual([{ method: 'PATCH', id: 'west', body: { name: 'Wild west', options: saved } }]);
         expect(onChangeOptions.mock.calls).toEqual([[saved]]);
     });
@@ -415,7 +440,7 @@ describe('the deck editor', () => {
     it('adds special cards by operation and amount, one more copy at a time', async () => {
         await renderSheet();
         await openEditor('New deck', 'New deck');
-        expect(within(screen.getByRole('group', { name: 'Operation' })).getAllByRole('button').map((button) => button.textContent)).toEqual(['+', '−', '×', '÷']);
+        expect(within(screen.getByRole('group', { name: 'Operation' })).getAllByRole('button').map((button) => button.textContent)).toEqual(['+', '−', '×', '÷', '±']);
         click('times');
         type('Amount', '100');
         expect(screen.getByLabelText('Amount')).toHaveValue(String(MAX_AMOUNT));
@@ -428,6 +453,11 @@ describe('the deck editor', () => {
         type('Amount', '3');
         click('Add ÷3');
         expect(total()).toBe(165);
+        click('plus or minus');
+        click('Add ±3');
+        expect(screen.getByText('1 of ±3 in the deck')).toBeInTheDocument();
+        expect(screen.getByLabelText('±3 cards')).toHaveValue('1');
+        expect(total()).toBe(166);
 
         click('Remove ×12 cards');
         expect(screen.queryByLabelText('×12 cards')).toBeNull();
@@ -435,7 +465,43 @@ describe('the deck editor', () => {
         type('Deck name', 'Thirds');
         click('Save');
         await gallery();
-        expect(presets.at(-1)).toMatchObject({ name: 'Thirds', options: { stepCards: true, deck: { ...ORDINARY, DIVIDE_3: 1 } } });
+        expect(presets.at(-1)).toMatchObject({ name: 'Thirds', options: { stepCards: true, deck: { ...ORDINARY, DIVIDE_3: 1, PLUS_OR_MINUS_3: 1 } } });
+        expect(chart('Thirds')).toHaveAccessibleName('12 of each number, 18 of +1, 1 of ÷3, 1 of ±3');
+    });
+
+    it('makes a +1 as one more of those every deck has', async () => {
+        await renderSheet();
+        await openEditor('New deck', 'New deck');
+        type('Amount', '1');
+        expect(screen.getByText('18 of +1 in the deck')).toBeInTheDocument();
+        click('Add +1');
+        expect(screen.getByText('19 of +1 in the deck')).toBeInTheDocument();
+        expect(total()).toBe(163);
+        // The one count, where it was.
+        expect(within(screen.getByRole('region', { name: 'Numbers and +1' })).getByLabelText('+1 cards')).toHaveValue('19');
+        expect(within(screen.getByRole('region', { name: 'Special cards' })).queryAllByRole('listitem')).toEqual([]);
+
+        type('Deck name', 'One more');
+        click('Save');
+        await gallery();
+        expect(changes()[0].body.options).toEqual({ stepCards: false, deck: { ...ORDINARY, PLUS_1: 19 } });
+    });
+
+    it('opens a deck saved with wilds with as many +1s, and saves it that way', async () => {
+        presets = [{ id: 'old', name: 'Old', options: { stepCards: true, deck: { ...OLD_DECK, WILD: 30 } } }];
+        await renderSheet();
+        await openEditor('Edit Old');
+        expect(total()).toBe(192);
+        expect(screen.getByLabelText('+1 cards')).toHaveValue('30');
+        click('Close');
+        // Nothing was changed, so nothing is asked.
+        await gallery();
+
+        await openEditor('Edit Old');
+        click('More +1 cards');
+        click('Save');
+        await gallery();
+        expect(changes()).toEqual([{ method: 'PATCH', id: 'old', body: { name: 'Old', options: optionsWith({ PLUS_1: 31 }) } }]);
     });
 
     it('turns the special cards off with the last of them', async () => {
@@ -454,24 +520,24 @@ describe('the deck editor', () => {
     it('takes a typed count up to what fits, and goes back from an empty field', async () => {
         await renderSheet();
         await openEditor('New deck', 'New deck');
-        const wilds = screen.getByLabelText('Wild cards');
-        type('Wild cards', '');
-        expect(wilds).toHaveValue('');
+        const plusOnes = screen.getByLabelText('+1 cards');
+        type('+1 cards', '');
+        expect(plusOnes).toHaveValue('');
         expect(total()).toBe(162);
-        fireEvent.blur(wilds);
-        expect(wilds).toHaveValue('18');
+        fireEvent.blur(plusOnes);
+        expect(plusOnes).toHaveValue('18');
 
-        type('Wild cards', '12 cards');
-        expect(wilds).toHaveValue('12');
-        type('Wild cards', '9999');
-        expect(wilds).toHaveValue('856');
+        type('+1 cards', '12 cards');
+        expect(plusOnes).toHaveValue('12');
+        type('+1 cards', '9999');
+        expect(plusOnes).toHaveValue('856');
         expect(screen.getByText(/of 1000 cards · full/)).toBeInTheDocument();
 
         // Full: nothing goes in until something comes out.
         click('More 5 cards');
         click('Add +3');
         expect(total()).toBe(1000);
-        click('Less Wild cards');
+        click('Less +1 cards');
         click('Add +3');
         expect(screen.getByLabelText('+3 cards')).toHaveValue('1');
     });
@@ -515,7 +581,7 @@ describe('the deck editor', () => {
     it('keeps the draft and says why when saving fails', async () => {
         const onChangeOptions = await renderSheet();
         await openEditor('New deck', 'New deck');
-        type('Wild cards', '33');
+        type('+1 cards', '33');
         type('Deck name', 'Triple night');
         click('Save and use');
         expect(await screen.findByRole('alert')).toHaveTextContent('You already have one called "Triple night".');
@@ -531,40 +597,40 @@ describe('the deck editor', () => {
         };
         click('Save and use');
         await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Can\'t reach the server'));
-        expect(screen.getByLabelText('Wild cards')).toHaveValue('33');
+        expect(screen.getByLabelText('+1 cards')).toHaveValue('33');
         expect(onChangeOptions).not.toHaveBeenCalled();
 
         click('Save and use');
         await waitFor(() => expect(deckInUse()).toBe('Thirty-three'));
-        expect(onChangeOptions.mock.calls).toEqual([[{ stepCards: false, deck: { ...ORDINARY, WILD: 33 } }]]);
+        expect(onChangeOptions.mock.calls).toEqual([[{ stepCards: false, deck: { ...ORDINARY, PLUS_1: 33 } }]]);
     });
 
     it('saves a deck that was deleted on another device meanwhile as a new one', async () => {
         await renderSheet();
         await openEditor('Edit Wild west');
         presets = presets.filter((preset) => preset.id !== 'west');
-        type('Wild cards', '61');
+        type('+1 cards', '61');
         click('Save');
         await gallery();
         expect(tile('Wild west')).toHaveTextContent('205 cards');
-        expect(presets.at(-1)).toMatchObject({ name: 'Wild west', options: { deck: { WILD: 61 } } });
+        expect(presets.at(-1)).toMatchObject({ name: 'Wild west', options: { deck: { PLUS_1: 61 } } });
     });
 
     it('asks before it drops changes, and only then', async () => {
         await renderSheet();
         await openEditor('Edit Wild west');
-        click('More Wild cards');
-        click('Less Wild cards');
+        click('More +1 cards');
+        click('Less +1 cards');
         click('Close');
         await gallery();
 
         await openEditor('Edit Wild west');
-        click('More Wild cards');
+        click('More +1 cards');
         fireEvent.keyDown(document.activeElement, { key: 'Escape' });
         await sheetOnTop('Discard your changes?');
         click('Keep editing');
         await sheetOnTop('Edit deck');
-        expect(screen.getByLabelText('Wild cards')).toHaveValue('61');
+        expect(screen.getByLabelText('+1 cards')).toHaveValue('61');
 
         click('Close');
         await sheetOnTop('Discard your changes?');
@@ -574,6 +640,6 @@ describe('the deck editor', () => {
 
         // The next visit starts from the deck, not from what was dropped.
         await openEditor('Edit Wild west');
-        expect(screen.getByLabelText('Wild cards')).toHaveValue('60');
+        expect(screen.getByLabelText('+1 cards')).toHaveValue('60');
     });
 });

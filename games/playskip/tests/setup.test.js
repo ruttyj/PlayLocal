@@ -4,7 +4,7 @@ import { startPlaySkip, seatPlayers } from './helpers.js';
 
 describe('PlaySkip setup', () => {
     describe('the deck', () => {
-        it('has 162 cards: twelve of each number 1 to 12, and 18 wilds', () => {
+        it('has 162 cards: twelve of each number 1 to 12, and 18 +1s', () => {
             const cards = startPlaySkip().getStateForTests().cards.all();
 
             const copiesByKey = {};
@@ -17,7 +17,7 @@ describe('PlaySkip setup', () => {
             for (let number = 1; number <= 12; number += 1) {
                 assert.equal(copiesByKey[`NUMBER_${number}`], 12, `copies of ${number}`);
             }
-            assert.equal(copiesByKey.WILD, 18);
+            assert.equal(copiesByKey.PLUS_1, 18);
         });
 
         it('shuffles with the seed: the same seed deals the same table, another seed another', () => {

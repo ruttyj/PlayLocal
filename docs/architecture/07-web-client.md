@@ -211,7 +211,7 @@ classDiagram
 A deck is a preset of the options `{ stepCards, deck }`. The player's decks and the room are separate: the gallery (`DeckGallery.jsx`, `useDecks.js`) saves, renames, copies and deletes decks, and the room plays one of them.
 
 - **The editor works on a draft** (`DeckEditor.jsx`). It reaches the server when it is saved, and the room only with "Save and use" or when the room already plays that deck.
-- **Decks are compared by the cards they deal** (`dealtCards` in `decks.js`), not by what is stored. `stepCards` follows from the deck: it is on exactly when the deck has special cards. An older deck with `stepCards` off doesn't deal the special cards it lists.
+- **Decks are compared by the cards they deal** (`dealtCards` in `decks.js`), not by what is stored. `stepCards` follows from the deck: it is on exactly when the deck has special cards besides the +1. An older deck with `stepCards` off doesn't deal those it lists, and one that counts `WILD` deals +1s.
 - If no deck has the room's cards, such as after deleting the deck in use, the gallery shows them as an unsaved deck.
 - `deckBalance.js` has the advice on unbalanced decks.
 
@@ -231,7 +231,7 @@ flowchart LR
 - **Narration** turns each update's redacted events into log lines and "big moments" (a win, a takeover, a completed set, a "No"), played one after another through the playback queue.
 - **`model/picks.js` mirrors one server rule** (the payment total) so the sheet can explain a problem before sending. The server still decides.
 
-PlaySkip and PlayFlip follow the same pattern with their own model, hooks and components. In PlaySkip a player who is asked to approve an undo has legal moves in somebody else's turn, so its table and its cues (`cues` in the registry) tell whose turn it is from `view.turn.playerId`, not from having moves.
+PlaySkip and PlayFlip follow the same pattern with their own model, hooks and components. A PlaySkip ± has two moves onto each build pile, so while one is selected or dragged every pile is split into two halves, each a button and a drop place of its own (`build:2:MINUS` and `build:2:PLUS`, see `targeting.js`). In PlaySkip a player who is asked to approve an undo has legal moves in somebody else's turn, so its table and its cues (`cues` in the registry) tell whose turn it is from `view.turn.playerId`, not from having moves.
 
 ## Voice chat
 

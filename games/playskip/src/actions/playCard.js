@@ -1,5 +1,5 @@
-import { TOP_NUMBER, buildPileZoneId, hasNoNumber, stockZoneId } from '../table.js';
-import { playResult } from '../specialCards.js';
+import { TOP_NUMBER, buildPileZoneId, stockZoneId } from '../table.js';
+import { definitionPlayed, playResult } from '../specialCards.js';
 import { buildPileValue, isHandEmpty } from '../rules.js';
 import { fillHand, shuffleIntoDeck } from '../deck.js';
 import { phases } from '../turns.js';
@@ -9,17 +9,18 @@ import {
     buildPileExists,
     cardIsPlayable,
     cardFitsBuildPile,
+    choiceIsMade,
 } from '../guards.js';
 
-// command: { type: 'playCard', playerId, cardId, buildPile }
+// command: { type: 'playCard', playerId, cardId, buildPile, operation }
 // Plays a card from the hand, or the top of the stock pile or of a discard pile, onto a build
 // pile. Emptying the stock pile wins at once. A build pile that reaches 12, or that a special card
 // takes back to 0, is shuffled back into the deck, and a hand that runs out mid-turn is filled up
-// again.
+// again. operation is only for a ±: 'PLUS' or 'MINUS', whichever it is played as.
 
 // `value` is what the pile is at with the card on it.
 const placeOnBuildPile = (state, card, buildPile, value, events) => {
-    if (hasNoNumber(card)) {
+    if (card.hasTag('special')) {
         card.state.playedAs = value;
     }
     state.zones.move(card.id, buildPileZoneId(buildPile), events);
@@ -51,15 +52,15 @@ const refillEmptyHand = (state, playerId, events) => {
 
 const playCardAction = {
     type: 'playCard',
-    guards: [isTurnOwner, phases.guard, buildPileExists, cardIsPlayable, cardFitsBuildPile],
+    guards: [isTurnOwner, phases.guard, buildPileExists, cardIsPlayable, cardFitsBuildPile, choiceIsMade],
     apply(state, command, events) {
-        const { playerId, cardId, buildPile } = command;
+        const { playerId, cardId, buildPile, operation } = command;
         const card = state.cards.get(cardId);
         dropUndoRequest(state, events);
         const isFromStock = state.zones.whereIs(cardId) === stockZoneId(playerId);
         const play = recordPlay(state, cardId, buildPile);
 
-        const result = playResult(buildPileValue(state, buildPile), card.definition);
+        const result = playResult(buildPileValue(state, buildPile), definitionPlayed(card.definition, operation));
         placeOnBuildPile(state, card, buildPile, result.value, events);
         state.turn.madeProgress = true;
 

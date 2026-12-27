@@ -3,7 +3,7 @@
 // selectable (or draggable) when legalMoves offer them; a selected hand card makes the discard
 // piles glow.
 import { Card, dropTargetProps, useZoneAnchor } from '@play/ui-kit';
-import { cascadeFace, faceOf } from './faces.js';
+import { faceOf } from './faces.js';
 import { StockPile } from './StockPile.jsx';
 import { cascadeOf, landedCards } from './tableModel.js';
 
@@ -46,7 +46,7 @@ function CascadeCard({ card, index, isTop, definitions, targeting, isInteractive
     const canSelect = isTop && isInteractive && targeting.isSource(card.id);
     return (
         <Card
-            face={cascadeFace(card, definitions)}
+            face={faceOf(card, definitions)}
             data-card-id={card.id}
             size="sm"
             className={`pc-discard__card ${isTop ? playableClass(card.id, targeting) : ''}`.trim()}
@@ -60,7 +60,8 @@ function CascadeCard({ card, index, isTop, definitions, targeting, isInteractive
 
 function OwnDiscardPile({ pile, definitions, inFlight, targeting, dragHandleProps }) {
     const anchorRef = useZoneAnchor(pile.zoneId);
-    const { shown, notShown } = cascadeOf(landedCards(pile.cards, inFlight));
+    const cards = landedCards(pile.cards, inFlight);
+    const { shown, notShown } = cascadeOf(cards);
     const isTarget = targeting.targets.has(pile.zoneId);
     const height = `calc(var(--w) * 1.4 + ${Math.max(shown.length - 1, 0)} * var(--pc-cascade))`;
 
@@ -79,7 +80,12 @@ function OwnDiscardPile({ pile, definitions, inFlight, targeting, dragHandleProp
                     dragHandleProps={dragHandleProps}
                 />
             ))}
-            {notShown > 0 && <span className="pc-discard__more">+{notShown}</span>}
+            {notShown > 0 && (
+                <span className="pc-discard__count">
+                    {cards.length}
+                    <span className="sr-only"> cards</span>
+                </span>
+            )}
         </>
     );
 
@@ -94,7 +100,7 @@ function OwnDiscardPile({ pile, definitions, inFlight, targeting, dragHandleProp
                 {...dropTargetProps(pile.zoneId)}
                 style={{ height }}
                 aria-label={`Discard onto pile ${pile.pileNumber} and end your turn`}
-                onClick={() => targeting.tapZone(pile.zoneId)}
+                onClick={() => targeting.tapPlace(pile.zoneId)}
             >
                 {content}
             </button>

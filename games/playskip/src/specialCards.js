@@ -1,6 +1,7 @@
 // PlaySkip's special cards: each changes the number a build pile is at by an operation and an
-// amount, such as +2, −1, ×3 or ÷2. The key says both (PLUS_2, DIVIDE_3), so a deck stays a flat
-// { KEY: count } and the host can put any of them in it.
+// amount, such as +2, −1, ×3 or ÷2, or ±2, which its player plays as a +2 or a −2. The key says both
+// (PLUS_2, DIVIDE_3), so a deck stays a flat { KEY: count } and the host can put any of them in it.
+// Every deck counts the +1.
 //
 // The web client imports this file too, as '@play/game-playskip/special-cards'. Keep it free of
 // imports, so nothing else of the game (or of @play/core) ends up in the browser.
@@ -15,12 +16,15 @@
 //                  they would leave it at 0, which only makes them a free way to be rid of a card.
 //   apply          (value, amount) -> a whole number, for a build pile at `value` (0 to 11).
 //                  playResult takes it round modulo 12.
+//   choices        instead of apply: the operations the card can be played as. Its player picks one
+//                  with each play, and the table shows them in this order, from left to right.
 const OPERATIONS = {
     PLUS: { symbol: '+', fitsEmptyPile: true, apply: (value, amount) => value + amount },
     MINUS: { symbol: '−', fitsEmptyPile: true, apply: (value, amount) => value - amount },
     TIMES: { symbol: '×', fitsEmptyPile: false, apply: (value, amount) => value * amount },
     // Rounds down: 7 ÷ 2 is 3.
     DIVIDE: { symbol: '÷', fitsEmptyPile: false, apply: (value, amount) => Math.floor(value / amount) },
+    PLUS_OR_MINUS: { symbol: '±', fitsEmptyPile: true, choices: ['MINUS', 'PLUS'] },
 };
 
 // --- Limits -----------------------------------------------------------
@@ -67,16 +71,34 @@ const compareSpecialCards = (a, b) => {
     return operations.indexOf(a.operation) - operations.indexOf(b.operation);
 };
 
-// The special cards a deck lists, by operation and then amount: [{ key, operation, amount }].
+// The special cards a deck lists besides the +1, which every deck counts. By operation and then
+// amount: [{ key, operation, amount }].
 const specialCardsIn = (deck) => {
     const specialCards = [];
     for (const key of Object.keys(deck)) {
         const card = parseSpecialKey(key);
-        if (card !== null) {
+        if (card !== null && key !== 'PLUS_1') {
             specialCards.push({ key, ...card });
         }
     }
     return specialCards.sort(compareSpecialCards);
+};
+
+// --- Cards with a choice ----------------------------------------------
+
+// The operations a card can be played as, from its definition: ['MINUS', 'PLUS'] for a ±, and null
+// for a card that leaves its player no choice.
+const choicesOf = ({ operation }) => {
+    return OPERATIONS[operation]?.choices ?? null;
+};
+
+// The definition a card is played by. A ±2 played as MINUS is a −2; for a card without a choice,
+// `operation` means nothing.
+const definitionPlayed = (definition, operation) => {
+    if (choicesOf(definition) === null) {
+        return definition;
+    }
+    return { ...definition, operation };
 };
 
 // --- What a play makes of a build pile --------------------------------
@@ -85,8 +107,8 @@ const specialCardsIn = (deck) => {
 const TOP_NUMBER = 12;
 
 // What a card makes of a build pile at `value` (0 to 11, where 0 is empty): { value, isComplete }.
-//   definition  the card's. A special card has { operation, amount }; any other card moves the
-//               pile on by 1, as a +1 would.
+//   definition  the one it is played by (see definitionPlayed). A special card has { operation,
+//               amount }; a number moves the pile on by 1, as a +1 does.
 //   value       the pile's new number, round modulo 12. Landing exactly on a multiple of 12 is
 //               12, a full pile; 0 means the card emptied it.
 //   isComplete  whether the pile reached 12 or went past it, so it is cleared. Going below 0
@@ -101,6 +123,27 @@ const playResult = (value, { operation = 'PLUS', amount = 1 }) => {
     return { value: wrapped, isComplete };
 };
 
+// --- Decks saved with wilds -------------------------------------------
+
+// Gives options whose deck counts wilds as many +1s instead. Any other options come back unchanged.
+//
+// The +1 replaced a card called WILD, which stood for whatever number a pile needed and so moved it
+// on by 1 too. Decks, rooms and matches saved before that still say WILD. The +1s are dealt right
+// after the numbers, as the wilds were, so they get the same card ids and a saved match replays.
+//
+// The host could already make +1s then, as special cards. Those join the wilds only while the special
+// cards are on, since they weren't dealt otherwise.
+const replaceWilds = (options) => {
+    const { stepCards, deck } = options;
+    if (!Object.hasOwn(deck ?? {}, 'WILD')) {
+        return options;
+    }
+
+    const { WILD, PLUS_1, ...otherCards } = deck;
+    const dealtBoth = stepCards && PLUS_1 > 0;
+    return { ...options, deck: { ...otherCards, PLUS_1: dealtBoth ? WILD + PLUS_1 : WILD } };
+};
+
 export {
     OPERATIONS,
     MAX_AMOUNT,
@@ -110,5 +153,8 @@ export {
     parseSpecialKey,
     specialLabel,
     specialCardsIn,
+    choicesOf,
+    definitionPlayed,
     playResult,
+    replaceWilds,
 };

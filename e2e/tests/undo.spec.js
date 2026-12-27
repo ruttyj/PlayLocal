@@ -49,16 +49,6 @@ async function askOnSmallScreen({ asker, other }) {
     expect(await placesOf(page)).toEqual(placesBefore);
 }
 
-/** Every phone draws the build piles at the numbers the server has for them. */
-async function expectPilesDrawn(players) {
-    for (const { page, match } of players) {
-        for (const { buildPile, value } of match.view.buildPiles) {
-            const name = `Build pile ${buildPile}: ${value === 0 ? 'empty' : `at ${value}`}`;
-            await expect(page.getByRole('img', { name, exact: true })).toBeVisible();
-        }
-    }
-}
-
 test('PlaySkip: a play goes back when the other player approves, and stands when they decline', async ({ openPhone, server }) => {
     const table = await openRoom(openPhone, server);
     const { players } = table;
@@ -71,7 +61,7 @@ test('PlaySkip: a play goes back when the other player approves, and stands when
     await approved.other.page.reload();
     await approved.other.tapButton('Approve');
     await expect.poll(() => viewsOf(players)).toEqual(approved.viewsBefore);
-    await expectPilesDrawn(players);
+    await playSkip.expectPilesDrawn(players);
 
     // Everything is as it was, so the same play comes again.
     const declined = await playUntilUndoable(players);
@@ -82,7 +72,7 @@ test('PlaySkip: a play goes back when the other player approves, and stands when
     await expect(declined.asker.page.getByText(`${declined.other.name} said no`)).toBeVisible();
     await expect(declined.asker.button('Undo')).toBeHidden();
     await expect.poll(() => viewsOf(players)).toEqual(viewsAfter);
-    await expectPilesDrawn(players);
+    await playSkip.expectPilesDrawn(players);
 
     await autoplay(players, playSkip, { maxMoves: 4 });
 });

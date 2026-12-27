@@ -8,7 +8,7 @@ import { makeDataDir, removeDataDir } from '../support/serviceFixture.js';
 // Saved game options over HTTP, on a file database so a restart can be tested.
 
 const PATH = '/api/presets/playskip';
-const WILD_DECK = { stepCards: true, deck: { ...playSkip.defaultOptions.deck, WILD: 30, TIMES_3: 5 } };
+const CUSTOM_DECK = { stepCards: true, deck: { ...playSkip.defaultOptions.deck, PLUS_1: 30, TIMES_3: 5 } };
 // One of each card: too few to deal two players.
 const TINY_DECK = { deck: Object.fromEntries(Object.keys(playSkip.defaultOptions.deck).map((key) => [key, 1])) };
 
@@ -30,7 +30,7 @@ async function newPlayer(displayName) {
 }
 
 /** Saves a preset for the player and returns it as the server lists it. */
-async function savePreset(player, name, options = WILD_DECK) {
+async function savePreset(player, name, options = CUSTOM_DECK) {
     const { body } = await player.post(PATH, { name, options });
     return body.presets.find((preset) => preset.name === name);
 }
@@ -48,12 +48,12 @@ describe('/api/presets', () => {
 
     it('saves, lists by name and deletes', async () => {
         const player = await newPlayer('Sam');
-        await player.post(PATH, { name: ' Wild  night ', options: WILD_DECK });
+        await player.post(PATH, { name: ' Wild  night ', options: CUSTOM_DECK });
         const saved = await player.post(PATH, { name: 'Classic', options: { stepCards: false } });
 
         assert.equal(saved.status, 200);
         assert.deepEqual(saved.body.presets.map((preset) => preset.name), ['Classic', 'Wild night']);
-        assert.deepEqual(saved.body.presets[1].options, WILD_DECK);
+        assert.deepEqual(saved.body.presets[1].options, CUSTOM_DECK);
         assert.deepEqual((await player.get(PATH)).body, saved.body);
 
         const deleted = await player.delete(`${PATH}/${saved.body.presets[0].id}`);
@@ -63,7 +63,7 @@ describe('/api/presets', () => {
     it('keeps each player\'s presets to themselves', async () => {
         const owner = await newPlayer('Owner');
         const other = await newPlayer('Other');
-        const { presets } = (await owner.post(PATH, { name: 'Mine', options: WILD_DECK })).body;
+        const { presets } = (await owner.post(PATH, { name: 'Mine', options: CUSTOM_DECK })).body;
 
         assert.deepEqual((await other.get(PATH)).body, { presets: [] });
         assert.equal((await other.delete(`${PATH}/${presets[0].id}`)).status, 404);
@@ -84,7 +84,7 @@ describe('/api/presets', () => {
     it('changes the name and the options of a preset, which keeps its id', async () => {
         const player = await newPlayer('Sam');
         const { id } = await savePreset(player, 'Wild night');
-        const options = { stepCards: false, deck: WILD_DECK.deck };
+        const options = { stepCards: false, deck: CUSTOM_DECK.deck };
 
         const changed = await player.patch(`${PATH}/${id}`, { name: ' Calm  night ', options });
 
@@ -98,7 +98,7 @@ describe('/api/presets', () => {
         const { id } = await savePreset(player, 'Wild night');
 
         await player.patch(`${PATH}/${id}`, { name: 'Renamed' });
-        assert.deepEqual(await listPresets(player), [{ id, name: 'Renamed', options: WILD_DECK }]);
+        assert.deepEqual(await listPresets(player), [{ id, name: 'Renamed', options: CUSTOM_DECK }]);
 
         await player.patch(`${PATH}/${id}`, { options: { stepCards: false } });
         assert.deepEqual(await listPresets(player), [{ id, name: 'Renamed', options: { stepCards: false } }]);
@@ -112,7 +112,7 @@ describe('/api/presets', () => {
         assert.equal((await player.patch(`/api/presets/playflip/${id}`, { name: 'New' })).status, 404);
         assert.equal((await player.patch(`/api/presets/chess/${id}`, { name: 'New' })).body.code, ERROR_CODE.UNKNOWN_GAME);
         assert.equal((await new HttpClient(server.baseUrl).patch(`${PATH}/${id}`, { name: 'New' })).status, 401);
-        assert.deepEqual(await listPresets(player), [{ id, name: 'Wild night', options: WILD_DECK }]);
+        assert.deepEqual(await listPresets(player), [{ id, name: 'Wild night', options: CUSTOM_DECK }]);
     });
 
     it('refuses a name the player already uses, and overwrites nothing', async () => {
@@ -120,7 +120,7 @@ describe('/api/presets', () => {
         const calm = await savePreset(player, 'Calm night', { stepCards: false });
         const wild = await savePreset(player, 'Wild night');
 
-        const created = await player.post(PATH, { name: ' Calm  night ', options: WILD_DECK });
+        const created = await player.post(PATH, { name: ' Calm  night ', options: CUSTOM_DECK });
         const renamed = await player.patch(`${PATH}/${wild.id}`, { name: 'Calm night', options: { stepCards: false } });
 
         for (const refused of [created, renamed]) {
@@ -142,13 +142,13 @@ describe('/api/presets', () => {
 
     it('refuses options the game would refuse, and saves nothing', async () => {
         const player = await newPlayer('Sam');
-        const tooManyWilds = { deck: { ...WILD_DECK.deck, WILD: 1001 } };
-        const unknownCard = { deck: { ...WILD_DECK.deck, DIVIDE_0: 1 } };
+        const tooManyPlusOnes = { deck: { ...CUSTOM_DECK.deck, PLUS_1: 1001 } };
+        const unknownCard = { deck: { ...CUSTOM_DECK.deck, DIVIDE_0: 1 } };
 
-        assert.equal((await player.post(PATH, { name: 'Bad', options: tooManyWilds })).body.code, ERROR_CODE.BAD_OPTIONS);
+        assert.equal((await player.post(PATH, { name: 'Bad', options: tooManyPlusOnes })).body.code, ERROR_CODE.BAD_OPTIONS);
         assert.equal((await player.post(PATH, { name: 'Bad', options: unknownCard })).body.code, ERROR_CODE.BAD_OPTIONS);
         assert.equal((await player.post(PATH, { name: 'Bad', options: { teams: true } })).body.code, ERROR_CODE.BAD_OPTIONS);
-        assert.equal((await player.post(PATH, { name: '', options: WILD_DECK })).status, 400);
+        assert.equal((await player.post(PATH, { name: '', options: CUSTOM_DECK })).status, 400);
         assert.deepEqual((await player.get(PATH)).body, { presets: [] });
     });
 
@@ -170,28 +170,28 @@ describe('/api/presets', () => {
     it('stops at the limit, but still changes the ones there are', async () => {
         const player = await newPlayer('Sam');
         for (let index = 1; index <= LIMITS.MAX_PRESETS_PER_GAME; index += 1) {
-            assert.equal((await player.post(PATH, { name: `Deck ${index}`, options: WILD_DECK })).status, 200);
+            assert.equal((await player.post(PATH, { name: `Deck ${index}`, options: CUSTOM_DECK })).status, 200);
         }
 
-        const oneMore = await player.post(PATH, { name: 'One more', options: WILD_DECK });
+        const oneMore = await player.post(PATH, { name: 'One more', options: CUSTOM_DECK });
         assert.equal(oneMore.status, 409);
         assert.equal(oneMore.body.code, ERROR_CODE.TOO_MANY_PRESETS);
 
         const [preset] = await listPresets(player);
         assert.equal((await player.patch(`${PATH}/${preset.id}`, { name: 'Renamed' })).status, 200);
         await player.delete(`${PATH}/${preset.id}`);
-        assert.equal((await player.post(PATH, { name: 'One more', options: WILD_DECK })).status, 200);
+        assert.equal((await player.post(PATH, { name: 'One more', options: CUSTOM_DECK })).status, 200);
     });
 
     it('gives a saved deck back to be played, after a server restart too', async () => {
         const player = await newPlayer('Sam');
-        await player.post(PATH, { name: 'Keep', options: WILD_DECK });
+        await player.post(PATH, { name: 'Keep', options: CUSTOM_DECK });
         const cookie = player.cookieHeader;
         await server.close();
         server = await startTestServer({ dataDir });
 
         const response = await fetch(`${server.baseUrl}${PATH}`, { headers: { cookie } });
         const { presets } = await response.json();
-        assert.deepEqual(presets.map((preset) => preset.options), [WILD_DECK]);
+        assert.deepEqual(presets.map((preset) => preset.options), [CUSTOM_DECK]);
     });
 });

@@ -302,7 +302,7 @@
     line-height: var(--opp-cascade);
 }
 /* Above the pile rather than on it, where it would cover the lowest number. */
-.pc-opp-discard[data-mini] .pc-discard__more {
+.pc-opp-discard[data-mini] .pc-discard__count {
     top: -10px;
     right: -3px;
     min-width: 14px;
@@ -691,17 +691,17 @@
 button.pc-build__slot {
     cursor: pointer;
 }
-.pc-build__slot[data-targetable] {
+.pc-build__slot:is([data-targetable], [data-split]) {
     box-shadow: 0 0 0 2px var(--acc), 0 0 0 6px color-mix(in srgb, var(--acc) 22%, transparent), 0 0 26px color-mix(in srgb, var(--acc) 50%, transparent);
     animation: pc-beckon 1.4s ease-in-out infinite;
 }
 /* While a card is selected or dragged, the build piles it doesn't fit step back. */
-.pc-table[data-choosing] .pc-build__slot:not([data-targetable]) {
+.pc-table[data-choosing] .pc-build__slot:not([data-targetable], [data-split]) {
     opacity: 0.35;
     filter: saturate(0.4);
 }
 /* The place itself lights up, over its card, not only the glow around it. */
-.pc-build__slot[data-targetable]::after,
+.pc-build__slot:is([data-targetable], [data-split])::after,
 .pc-discard[data-targetable]::after {
     content: '';
     position: absolute;
@@ -712,7 +712,11 @@ button.pc-build__slot {
     box-shadow: inset 0 0 0 3px var(--acc);
     pointer-events: none;
 }
-.pc-build__slot[data-drop-hover],
+/* The halves of a split pile have a light of their own, below. */
+.pc-build__slot[data-split]::after {
+    background: none;
+}
+.pc-build__slot:is([data-drop-hover], :has([data-drop-hover])),
 .pc-discard[data-drop-hover] {
     transform: scale(1.07);
 }
@@ -774,6 +778,66 @@ button.pc-build__slot {
    (ui-kit's DragGhost), so it is reached from the body. */
 body:has(.pc-build__slot[data-drop-hover]) .pk-drag-ghost {
     opacity: 0.3;
+}
+/* The numbers on the halves are smaller, so the card fades more there. */
+body:has(.pc-build__half[data-drop-hover]) .pk-drag-ghost {
+    opacity: 0.18;
+}
+/* For a ± the pile is split down the middle, with a half for each way to play it. The halves meet, so
+   that a card dropped anywhere on the pile is played. The background keeps the pile's card from shining
+   through where they meet at a fraction of a pixel. */
+.pc-build__halves {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    overflow: hidden;
+    border-radius: inherit;
+    background: var(--acc);
+}
+.pc-build__half {
+    position: relative;
+    padding: 0;
+    border: 0;
+    background: color-mix(in srgb, var(--acc) 20%, #070a12);
+    color: var(--tx-0);
+    cursor: pointer;
+}
+.pc-build__half + .pc-build__half {
+    box-shadow: inset 2px 0 0 var(--acc);
+}
+/* The sign, the number and "clears" each have a row, so that the numbers of both halves line up. They
+   sit above the middle, where the finger that holds the card hides less of them. The padding at the
+   sides is what the pile's frame and the line between the halves cover. */
+.pc-build__half .pc-build__preview {
+    grid-template-rows: 1fr auto 1fr;
+    padding: 0 0 calc(var(--w) * 0.16) 3px;
+    background: none;
+    color: inherit;
+    font-size: calc(var(--w) * 0.52);
+}
+.pc-build__half + .pc-build__half .pc-build__preview {
+    padding-inline: 2px 3px;
+}
+.pc-build__half b {
+    align-self: end;
+    color: var(--acc);
+    font-size: calc(var(--w) * 0.26);
+    line-height: 1.2;
+}
+.pc-build__half small {
+    font-size: calc(var(--w) * 0.14);
+    letter-spacing: 0;
+}
+/* The half that would be played lights up, instead of getting an outline. */
+.pc-build__half:is(:hover, :focus-visible, [data-drop-hover]) {
+    outline-color: transparent;
+    background: var(--acc);
+    color: #04201d;
+}
+.pc-build__half:is(:hover, :focus-visible, [data-drop-hover]) :is(b, small) {
+    color: inherit;
 }
 .pc-build__hint {
     font-size: 11.5px;
@@ -876,7 +940,7 @@ button.pc-discard {
     border: 1.5px dashed var(--hair-2);
     border-radius: inherit;
 }
-.pc-discard__more {
+.pc-discard__count {
     position: absolute;
     top: -7px;
     right: -6px;

@@ -1,6 +1,6 @@
 // A scripted PlaySkip player that, like a real client, sees only its own view and
 // legalActions. It plays the first card that fits a build pile, in this order: the top of its
-// stock, the tops of its discard piles, its hand. Wilds are saved for last. When nothing fits
+// stock, the tops of its discard piles, its hand. Special cards are saved for last. When nothing fits
 // it discards its highest hand card, spreading discards over the four piles, or ends the turn
 // when its hand is empty.
 
@@ -8,7 +8,7 @@ const DISCARD_PILE_COUNT = 4;
 
 // --- Choosing ---------------------------------------------------------
 
-// The number a card counts as when played: its own number, or null for a wild.
+// The number a card counts as when played: its own number, or null for a special card.
 const numberOf = (view, card) => {
     const definition = view.definitions[card.key];
     if (definition.number === undefined) {
@@ -48,18 +48,28 @@ const fitsPile = (view, card, pile) => {
     return !isTimesOrDivide || pile.value > 0;
 };
 
-// The first build pile the card fits, or null.
+// The first build pile the card fits, as the view shows it, or null.
 const buildPileFor = (view, card) => {
     for (const pile of view.buildPiles) {
         if (fitsPile(view, card, pile)) {
-            return pile.buildPile;
+            return pile;
         }
     }
     return null;
 };
 
-// { cardId, buildPile } for the bot's next play, or null when nothing fits. Numbers go before
-// wilds, keeping the stock-first order within each.
+// { cardId, buildPile } to play the card on the pile, with an operation for a ±: on from an even
+// number and back from an odd one, so that matches have both.
+const playOnto = (view, card, { buildPile, value }) => {
+    const play = { cardId: card.id, buildPile };
+    if (view.definitions[card.key].operation === 'PLUS_OR_MINUS') {
+        play.operation = value % 2 === 0 ? 'PLUS' : 'MINUS';
+    }
+    return play;
+};
+
+// The bot's next play (see playOnto), or null when nothing fits. Numbers go before special cards,
+// keeping the stock-first order within each.
 const choosePlay = (view) => {
     const cards = playableCards(view);
     const numbersFirst = [
@@ -68,15 +78,15 @@ const choosePlay = (view) => {
     ];
 
     for (const card of numbersFirst) {
-        const buildPile = buildPileFor(view, card);
-        if (buildPile !== null) {
-            return { cardId: card.id, buildPile };
+        const pile = buildPileFor(view, card);
+        if (pile !== null) {
+            return playOnto(view, card, pile);
         }
     }
     return null;
 };
 
-// How much the bot would rather discard a card: its number, and 0 for a wild, which it keeps.
+// How much the bot would rather discard a card: its number, and 0 for a special card, which it keeps.
 const discardRank = (view, card) => {
     const number = numberOf(view, card);
     if (number === null) {

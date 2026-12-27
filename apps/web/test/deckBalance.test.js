@@ -5,9 +5,9 @@ import { balancedStepCards, missingNumbersWarning } from '@/games/playskip/deckB
 
 const DEFAULTS = playSkip.defaultOptions;
 
-// A deck with only NUMBER_1 cards: `count` ordinary cards and no wilds or step cards.
+// A deck with only NUMBER_1 cards: `count` ordinary cards and no +1s or step cards.
 function onlyOneNumber(count) {
-    const deck = { ...DEFAULTS.deck, WILD: 0, PLUS_2: 0, MINUS_1: 0 };
+    const deck = { ...DEFAULTS.deck, PLUS_1: 0, PLUS_2: 0, MINUS_1: 0 };
     for (let number = 1; number <= 12; number += 1) {
         deck[`NUMBER_${number}`] = 0;
     }
