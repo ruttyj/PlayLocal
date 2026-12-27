@@ -11,6 +11,8 @@ import {
     playCard,
     discard,
     endTurn,
+    askUndo,
+    answerUndo,
     expectOk,
     expectRefused,
 } from './helpers.js';
@@ -218,7 +220,7 @@ describe('PlaySkip: turns', () => {
             assert.deepEqual(playSkip.phases.allowedActions(stateIn({ hasDrawn: false, isOver: false })), []);
             assert.deepEqual(
                 playSkip.phases.allowedActions(stateIn({ hasDrawn: true, isOver: false })),
-                ['playCard', 'discard', 'endTurn'],
+                ['playCard', 'discard', 'endTurn', 'askUndo', 'answerUndo'],
             );
             assert.deepEqual(playSkip.phases.allowedActions(stateIn({ hasDrawn: true, isOver: true })), []);
         });
@@ -266,6 +268,37 @@ describe('PlaySkip: turns', () => {
             assert.isNull(runtime.outcome());
             expectOk(endTurn(runtime, 2));
             assert.isNotNull(runtime.outcome());
+        });
+
+        it('ends all the same when the only card built was taken back', () => {
+            const runtime = startPlaySkip({ options: { stockSize: 3 } });
+            blockTable(runtime, [1, 2]);
+            const one = moveCardForTests(runtime, 'NUMBER_1', 'discard:1:4', 'discard:1:2');
+
+            expectOk(playCard(runtime, 1, one, 1));
+            expectOk(askUndo(runtime, 1));
+            expectOk(answerUndo(runtime, 2, true));
+            expectOk(endTurn(runtime, 1));
+            expectOk(endTurn(runtime, 2));
+
+            assert.isNotNull(runtime.outcome());
+        });
+
+        it('leaves no request to take a play back open', () => {
+            const runtime = startPlaySkip({ options: { stockSize: 3 } });
+            blockTable(runtime, [1, 2]);
+            const one = moveCardForTests(runtime, 'NUMBER_1', 'discard:1:4', 'discard:1:2');
+            expectOk(playCard(runtime, 1, one, 1));
+            // As if the round had been idle but for this play.
+            runtime.getStateForTests().turn.madeProgress = false;
+            runtime.getStateForTests().turnsWithoutProgress = 1;
+            expectOk(askUndo(runtime, 1));
+
+            expectOk(endTurn(runtime, 1));
+
+            assert.isNotNull(runtime.outcome());
+            assert.isNull(runtime.view(2).undoRequest);
+            assert.deepEqual(runtime.legalMoves(2), []);
         });
     });
 });

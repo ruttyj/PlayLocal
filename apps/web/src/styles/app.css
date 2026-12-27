@@ -127,6 +127,34 @@
         @apply animate-pulse rounded-md bg-ink-3/70;
     }
 
+    /* Room round the tiles, so their rings aren't cut off where the body scrolls. */
+    .pk-sheet__body:has(> .game-sheet) {
+        margin: 8px -6px 0;
+        padding: 6px 6px 0;
+    }
+
+    /* A game's own options editor goes under the rest, or beside it when there is room. */
+    .game-sheet__editor {
+        margin-top: 22px;
+    }
+
+    @media (min-width: 900px) {
+        .pk-sheet:has(.game-sheet__editor) {
+            max-width: 1120px;
+        }
+
+        .game-sheet:has(.game-sheet__editor) {
+            display: grid;
+            grid-template-columns: 340px minmax(0, 1fr);
+            align-items: start;
+            gap: 28px;
+        }
+
+        .game-sheet__editor {
+            margin-top: 0;
+        }
+    }
+
     /* The QR code as a playing card: ivory face, a thin accent frame inset from the edge, and
        a soft accent glow on the ink page. The frame sits in the padding, clear of the code. */
     .qr-card {

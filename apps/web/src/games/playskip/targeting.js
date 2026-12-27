@@ -3,8 +3,8 @@
 // moves target glow. Nothing here knows PlaySkip's rules.
 //
 // A move: { command, label?, source?: { zoneId, cardId }, targets: [{ zoneId }], ... }
-// PlaySkip sends playCard (source -> build:n), discard (hand card -> discard:<seat>:n) and,
-// with an empty hand, endTurn (no source, no target).
+// PlaySkip sends playCard (source -> build:n), discard (hand card -> discard:<seat>:n) and, with no
+// source or target, endTurn (with an empty hand), askUndo and, in another player's turn, answerUndo.
 
 /** Map cardId -> the moves that start by selecting that card. */
 export function movesBySource(legalMoves) {
@@ -37,7 +37,7 @@ export function targetsFor(bySource, selectedCardId) {
     return targets;
 }
 
-/** The move with no card to select (PlaySkip's endTurn), or null. */
+/** The move of this type that has no card to select (endTurn, askUndo), or null. */
 export function sourcelessMove(legalMoves, type) {
     for (const move of legalMoves ?? []) {
         if (!move.source && move.command?.type === type) {

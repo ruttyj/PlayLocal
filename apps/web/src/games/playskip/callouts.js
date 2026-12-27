@@ -2,9 +2,9 @@
 // at a time; when several come at once the most useful goes first and the others wait their turn.
 // Pure, so it is tested without React.
 
-export const CALLOUT = { TURN: 'turn', LOW_STOCK: 'lowStock', STREAK: 'streak' };
+export const CALLOUT = { TURN: 'turn', LOW_STOCK: 'lowStock', STREAK: 'streak', UNDO: 'undo' };
 
-const PRIORITY = [CALLOUT.TURN, CALLOUT.LOW_STOCK, CALLOUT.STREAK];
+const PRIORITY = [CALLOUT.TURN, CALLOUT.LOW_STOCK, CALLOUT.STREAK, CALLOUT.UNDO];
 
 /**
  * The queue with `callout` added: { kind, moment (ui-kit FullScreenMoment), holdMs }. The first in

@@ -92,13 +92,17 @@
 .pc-table[data-stacked] .pc-hand {
     width: 100%;
 }
+/* The length of its text has no say in how wide the columns are: that would shift the hand. */
 .pc-table[data-wide] .pc-actions {
+    contain: inline-size;
     grid-column: 1 / -1;
     justify-content: center;
+    justify-self: stretch;
 }
 .pc-table[data-wide] .pc-actions__hint {
-    flex: none;
+    flex: 0 1 auto;
     font-size: 15px;
+    text-align: center;
 }
 .pc-table[data-wide] .pc-builds {
     gap: calc(var(--pc-build-w) * 0.2);
@@ -514,27 +518,61 @@
     flex: 1;
     font-size: 14px;
     font-weight: 700;
+    container-type: inline-size;
 }
 .pc-turnbar__who span:last-child {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-/* Your turn: a bar in the game's colour that can't be taken for the quiet line in other turns. */
+/* Your turn: a bar in the game's colour that can't be taken for the quiet line in other turns. Its
+   text shrinks to the room that Undo leaves it on a narrow screen. */
 .pc-turn-banner {
     flex: 1;
-    padding: 2px 14px;
+    padding: 2px 6px;
     border-radius: 12px;
     background: var(--acc);
     box-shadow: 0 0 22px color-mix(in srgb, var(--acc) 55%, transparent);
     color: #04201d;
     font-family: var(--font-display);
-    font-size: 23px;
+    font-size: min(23px, 18cqw);
     font-weight: 800;
     letter-spacing: 0.06em;
     line-height: 26px;
     text-align: center;
     text-transform: uppercase;
+}
+/* Waiting for the answers about an undo: who from, on a second line. The banner stays as high as it
+   was, so that nothing moves under a player about to tap a card. */
+.pc-turn-banner[data-waiting] {
+    font-size: 14px;
+    line-height: 11px;
+}
+.pc-turn-banner__waiting {
+    display: block;
+    margin-top: 1px;
+    overflow: hidden;
+    font: 700 min(12px, 6.8cqw) / 14px var(--font-ui);
+    letter-spacing: 0;
+    text-overflow: ellipsis;
+    text-transform: none;
+    white-space: nowrap;
+}
+/* Outlined in the turn's colour: the draw pile's pill beside it is no button. */
+.pc-turnbar .pc-undo {
+    position: relative;
+    align-self: stretch;
+    height: auto;
+    padding: 0 10px;
+    border-color: var(--acc);
+    border-radius: 12px;
+}
+/* The bar is 30px high with the build piles right under it, so a finger gets the rest of its 44px
+   above. (From inside the button's border.) */
+.pc-undo::before {
+    content: '';
+    position: absolute;
+    inset: -15px -1px -1px;
 }
 .pc-table[data-wide] .pc-turnbar {
     min-height: 44px;
@@ -543,10 +581,21 @@
     font-size: 32px;
     line-height: 40px;
 }
+.pc-table[data-wide] .pc-turn-banner[data-waiting] {
+    font-size: 22px;
+    line-height: 21px;
+}
+.pc-table[data-wide] .pc-turn-banner__waiting {
+    font-size: 14px;
+    line-height: 18px;
+}
+.pc-table[data-wide] .pc-undo {
+    padding-inline: 18px;
+    font-size: 16px;
+}
 @media (orientation: landscape) and (max-height: 520px) {
     .pc-turn-banner {
-        padding: 2px 14px;
-        font-size: 19px;
+        font-size: min(19px, 18cqw);
         line-height: 24px;
     }
 }
@@ -562,6 +611,47 @@
     border-radius: 2px;
     background: linear-gradient(160deg, #1d2640, #0b1020);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acc) 60%, transparent);
+}
+
+/* --- Taking a play back --------------------------------------------------------------------- */
+
+/* The question to the other players. It moves the piles down rather than cover anything: in the turn
+   bar's place, or over both columns of a landscape phone. */
+.pc-ask {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    grid-column: 1 / -1;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+    max-width: 640px;
+    margin-inline: auto;
+    padding: 6px 10px;
+    border: 2px solid var(--pc-gold);
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--pc-gold) 22%, var(--ink-2));
+    box-shadow: 0 0 14px color-mix(in srgb, var(--pc-gold) 40%, transparent);
+    animation: pc-ask 1.4s ease-in-out infinite;
+}
+@keyframes pc-ask {
+    50% {
+        box-shadow: 0 0 30px color-mix(in srgb, var(--pc-gold) 75%, transparent);
+    }
+}
+/* Fills what the answers leave of a wide row; on a phone they go under it. */
+.pc-ask__question {
+    flex: 999 1 230px;
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+}
+.pc-ask .btn-sm {
+    flex: 1 0 auto;
+    padding-inline: 10px;
 }
 
 /* --- Build piles -------------------------------------------------------------------------- */
@@ -914,7 +1004,7 @@ button.pc-discard {
 }
 
 /* Reduced motion (the viewer's setting): the same colours and glows, holding still. */
-.pc-table[data-reduced] :is(.pc-stock, .pc-count, .pc-turn-glow, .pc-build__slot) {
+.pc-table[data-reduced] :is(.pc-stock, .pc-count, .pc-turn-glow, .pc-ask, .pc-build__slot) {
     animation: none;
 }
 .pc-table[data-reduced] .pc-embers {

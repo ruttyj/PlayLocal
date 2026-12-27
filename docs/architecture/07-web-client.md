@@ -193,7 +193,7 @@ classDiagram
         +Table(match, room, players, me, sendCommand, readOnly, onPlayedThrough)
         +RulesSheet(open, onOpenChange)
         +Thumbnail()
-        +OptionsEditor(gameId, options, defaultOptions, disabled, onChange)
+        +OptionsEditor(gameId, options, defaultOptions, onChange)
     }
     class MatchScreen {
         +useMatchCues(match)
@@ -204,7 +204,16 @@ classDiagram
 - `Table` draws `match.view` and offers `match.legalMoves`. It calls `sendCommand(command)`, which rejects on a refusal, so the table can react itself.
 - A table that plays events back over time calls `onPlayedThrough(match.commandCount)` once it has caught up (ui-kit's `usePlaybackQueue` does this). That lets the results screen wait for the final moment, such as the winning animation. A table that never calls it is held for a short cap instead (`useFinalMoment`).
 
-- `OptionsEditor` is optional (`hasOptionsEditor: true` in the registry). The generated `OptionsForm` skips options that are objects, and this edits them. PlaySkip's is the deck editor, with the host's own special cards, saved presets and balance warnings (`playskip/deckBalance.js`).
+- `OptionsEditor` is optional (`hasOptionsEditor: true` in the registry). The generated `OptionsForm` skips options that are objects or have a `describe` hint, and this edits them. `describe(options, defaultOptions)` puts such an option into words for the lobby, where everyone sees what the host changed. PlaySkip's editor is its deck gallery.
+
+### PlaySkip's decks
+
+A deck is a preset of the options `{ stepCards, deck }`. The player's decks and the room are separate: the gallery (`DeckGallery.jsx`, `useDecks.js`) saves, renames, copies and deletes decks, and the room plays one of them.
+
+- **The editor works on a draft** (`DeckEditor.jsx`). It reaches the server when it is saved, and the room only with "Save and use" or when the room already plays that deck.
+- **Decks are compared by the cards they deal** (`dealtCards` in `decks.js`), not by what is stored. `stepCards` follows from the deck: it is on exactly when the deck has special cards. An older deck with `stepCards` off doesn't deal the special cards it lists.
+- If no deck has the room's cards, such as after deleting the deck in use, the gallery shows them as an unsaved deck.
+- `deckBalance.js` has the advice on unbalanced decks.
 
 ### Inside a table (PlayDeal)
 
@@ -222,7 +231,7 @@ flowchart LR
 - **Narration** turns each update's redacted events into log lines and "big moments" (a win, a takeover, a completed set, a "No"), played one after another through the playback queue.
 - **`model/picks.js` mirrors one server rule** (the payment total) so the sheet can explain a problem before sending. The server still decides.
 
-PlaySkip and PlayFlip follow the same pattern with their own model, hooks and components.
+PlaySkip and PlayFlip follow the same pattern with their own model, hooks and components. In PlaySkip a player who is asked to approve an undo has legal moves in somebody else's turn, so its table and its cues (`cues` in the registry) tell whose turn it is from `view.turn.playerId`, not from having moves.
 
 ## Voice chat
 

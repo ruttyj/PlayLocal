@@ -44,7 +44,9 @@ function segmentHold(step) {
     if (step.endsTheGame) {
         return FINAL_MOVE_MS;
     }
-    return CLEAR_AFTER_MS;
+    // Nothing has to land after, say, an answer to a request: five of them mustn't hold up the undo.
+    const movesCards = step.events.some((event) => event.type === 'cardMoved');
+    return movesCards ? CLEAR_AFTER_MS : 0;
 }
 
 /**
@@ -132,6 +134,11 @@ export function usePlaySkipCues(segmentEvents, mySeat) {
  */
 export function useSeenCards(view) {
     const seenRef = useRef(new Map());
+    // A play asked back may have completed its pile, and gone into the deck before anyone saw it.
+    const askedBack = view?.undoRequest?.card;
+    if (askedBack) {
+        seenRef.current.set(askedBack.id, askedBack);
+    }
     for (const zone of Object.values(view?.zones ?? {})) {
         for (const card of zone.cards ?? []) {
             seenRef.current.set(card.id, card);

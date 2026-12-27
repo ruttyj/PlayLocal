@@ -1,10 +1,11 @@
 // A game's options as a form, generated from its defaultOptions (B2): a stepper for numbers
 // (with "Auto" for a null default), a switch for booleans, a segmented control for choices and a
-// text field otherwise. An object option is left to the plugin's own OptionsEditor. Each change is sent at once as setOptions, which also clears ready marks.
+// text field otherwise. The 'custom' ones (an object, or put into words by the plugin) are left to
+// the plugin's own OptionsEditor. Each change is sent at once as setOptions, which also clears
+// ready marks.
 import { formatOptionValue, optionFields, stepValue } from './lobbyLogic.js';
 
-/** `children` replaces the number between the buttons, for a form that lets it be typed. */
-export function Stepper({ field, onChange, disabled, children }) {
+function Stepper({ field, onChange, disabled }) {
     const isAtMin = field.value !== null && field.value <= field.min;
     const isAtMax = field.value !== null && field.value >= field.max;
     return (
@@ -29,11 +30,9 @@ export function Stepper({ field, onChange, disabled, children }) {
             >
                 −
             </button>
-            {children ?? (
-                <span className="min-w-[2.5ch] text-center font-display text-lg font-bold tabular-nums" aria-live="polite">
-                    {field.value === null ? '–' : field.value}
-                </span>
-            )}
+            <span className="min-w-[2.5ch] text-center font-display text-lg font-bold tabular-nums" aria-live="polite">
+                {field.value === null ? '–' : field.value}
+            </span>
             <button
                 type="button"
                 className="grid h-8 w-8 place-items-center rounded-[7px] text-lg font-bold text-tx-1 disabled:opacity-30"

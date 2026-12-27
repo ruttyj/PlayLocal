@@ -277,13 +277,15 @@ const BODY_CHECKS = new Map([
     [ROOM_ACTION.VOICE_UNMUTE, checkVoiceMuteBody],
 ]);
 
+const checkPresetName = (raw) => checkName(raw, 'A preset name', { min: 1, max: LIMITS.PRESET_NAME_MAX });
+
 // A preset to save: { name, options }. The options are checked like setOptions'; the game then
 // checks their values.
 export const validatePreset = (body) => {
     if (!isPlainObject(body)) {
         return refuse('A preset is an object');
     }
-    const name = checkName(body.name, 'A preset name', { min: 1, max: LIMITS.PRESET_NAME_MAX });
+    const name = checkPresetName(body.name);
     if (!name.ok) {
         return name;
     }
@@ -292,6 +294,31 @@ export const validatePreset = (body) => {
         return options;
     }
     return accept({ name: name.value, options: options.value.options });
+};
+
+// Changes to a saved preset: { name?, options? }, checked like a new one. A field that is left out
+// is left out of the result too, so a rename can't put back options changed on another device.
+export const validatePresetChanges = (body) => {
+    if (!isPlainObject(body)) {
+        return refuse('A preset is an object');
+    }
+
+    const changes = {};
+    if (body.name !== undefined) {
+        const name = checkPresetName(body.name);
+        if (!name.ok) {
+            return name;
+        }
+        changes.name = name.value;
+    }
+    if (body.options !== undefined) {
+        const options = checkSetOptionsBody(body);
+        if (!options.ok) {
+            return options;
+        }
+        changes.options = options.value.options;
+    }
+    return accept(changes);
 };
 
 // The body of room action `name`, checked and reduced to the fields the action reads. A missing

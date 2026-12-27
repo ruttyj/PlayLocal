@@ -9,9 +9,11 @@
 //   discard:<seat>:1..   { count, cards }            as many as the host chose for the match
 // Player ids are seat numbers, in turn order in view.players.
 import { TOP_NUMBER, playResult, specialLabel } from '@play/game-playskip/special-cards';
-import { isWildCard, numberOf, specialOf } from './faces.js';
+import { cardWord, isWildCard, numberOf, specialOf } from './faces.js';
 
 const BUILD_PILE_NUMBERS = [1, 2, 3, 4];
+// How many characters of names the turn bar has room for on a small phone, upright or on its side.
+const TURN_BAR_NAMES_LENGTH = 15;
 
 // A stock this small or smaller heats up for everyone: the race is close (D1, stockPile.js).
 export const LOW_STOCK = 3;
@@ -206,6 +208,50 @@ export function nameOf(players, seat, mySeat) {
     return players.find((player) => player.seat === seat)?.name ?? `Seat ${seat}`;
 }
 
+/** ['Mia'] -> 'Mia', ['Mia', 'Jo', 'You'] -> 'Mia, Jo and You' */
+function joinNames(names) {
+    if (names.length === 1) {
+        return names[0];
+    }
+    return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+}
+
+// --- Undo ---------------------------------------------------------------------
+// view.undoRequest is null, or the play somebody asks to take back:
+// { playerId, card: { id, key }, buildPile, approvedBy: [seat], waitingFor: [seat] }
+
+/** What the players still to answer are asked: 'Hana wants to take back the ×2 from pile 3'. */
+export function undoQuestion({ playerId, card, buildPile }, players, mySeat, definitions) {
+    return `${nameOf(players, playerId, mySeat)} wants to take back the ${cardWord(card, definitions)} from pile ${buildPile}`;
+}
+
+function namesToAnswer({ waitingFor }, players, mySeat) {
+    return joinNames(waitingFor.map((seat) => nameOf(players, seat, mySeat)));
+}
+
+/**
+ * The line in the turn bar of the player asking: 'Waiting for Gus and Jo', or 'Waiting for 5 players' when
+ * the names would be cut off, because then not every answer would change what the line shows.
+ */
+export function undoWaitingLine(undoRequest, players, mySeat) {
+    const count = undoRequest.waitingFor.length;
+    const names = namesToAnswer(undoRequest, players, mySeat);
+    if (count > 1 && names.length > TURN_BAR_NAMES_LENGTH) {
+        return `Waiting for ${count} players`;
+    }
+    return `Waiting for ${names}`;
+}
+
+/** What the others read meanwhile: the player asking, and those who have approved. */
+export function undoWaitingText(undoRequest, players, mySeat) {
+    const { playerId } = undoRequest;
+    const names = namesToAnswer(undoRequest, players, mySeat);
+    if (playerId === mySeat) {
+        return `Waiting for ${names} to approve. Playing on drops the request.`;
+    }
+    return `You approved. Waiting for ${names}.`;
+}
+
 // --- Outcome ------------------------------------------------------------------
 
 /**
@@ -239,12 +285,4 @@ export function outcomeSummary(outcome, players, mySeat) {
         detail: `Nobody could play on. Fewest stock cards left: ${joinNames(names)}.`,
         isWin,
     };
-}
-
-/** ['Mia'] -> 'Mia', ['Mia', 'Jo', 'You'] -> 'Mia, Jo and You' */
-function joinNames(names) {
-    if (names.length === 1) {
-        return names[0];
-    }
-    return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 }

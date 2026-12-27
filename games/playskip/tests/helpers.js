@@ -74,6 +74,15 @@ const endTurn = (runtime, playerId) => {
     return runtime.dispatch({ type: 'endTurn', playerId });
 };
 
+const askUndo = (runtime, playerId) => {
+    return runtime.dispatch({ type: 'askUndo', playerId });
+};
+
+// Answers the open request. cardId is the card it is about, unless a test sends another.
+const answerUndo = (runtime, playerId, approve, cardId = runtime.view(playerId).undoRequest?.card.id) => {
+    return runtime.dispatch({ type: 'answerUndo', playerId, cardId, approve });
+};
+
 const expectOk = (result) => {
     assert.isTrue(result.ok, JSON.stringify(result.error));
     return result;
@@ -121,6 +130,8 @@ export {
     playCard,
     discard,
     endTurn,
+    askUndo,
+    answerUndo,
     expectOk,
     expectRefused,
     shownCardIds,

@@ -10,6 +10,7 @@ import {
     validateDisplayName,
     validateGameCommand,
     validatePreset,
+    validatePresetChanges,
     validateRoomCode,
 } from '../src/index.js';
 
@@ -151,6 +152,21 @@ describe('validatePreset', () => {
         assertRefused(validatePreset({ name: 'x'.repeat(LIMITS.PRESET_NAME_MAX + 1), options: {} }));
         assertRefused(validatePreset({ name: 'Fine' }));
         assertRefused(validatePreset({ name: 'Fine', options: { deck: { WILD: 1.5 } } }));
+    });
+});
+
+describe('validatePresetChanges', () => {
+    it('takes a name, options or both, and leaves out what the body leaves out', () => {
+        assert.deepEqual(validatePresetChanges({ name: '  Wild   night ', extra: 1 }).value, { name: 'Wild night' });
+        assert.deepEqual(validatePresetChanges({ options: { stepCards: true } }).value, { options: { stepCards: true } });
+        assert.deepEqual(validatePresetChanges({ name: 'Both', options: {} }).value, { name: 'Both', options: {} });
+    });
+
+    it('checks what is there like a new preset', () => {
+        assertRefused(validatePresetChanges(undefined));
+        assertRefused(validatePresetChanges({ name: ' ' }));
+        assertRefused(validatePresetChanges({ name: null }));
+        assertRefused(validatePresetChanges({ name: 'Fine', options: { deck: { WILD: 1.5 } } }));
     });
 });
 

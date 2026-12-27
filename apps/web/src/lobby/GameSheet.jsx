@@ -1,5 +1,6 @@
 // The host's "Change game" sheet (B2): a tile per game with its thumbnail, player range, length
-// and pitch, then the chosen game's options and the room's voice chat switch.
+// and pitch, then the chosen game's options and the room's voice chat switch. A game's own options
+// editor comes last, or beside the rest on a wide screen: it can be long.
 import { Suspense } from 'react';
 import { GameTheme, Sheet } from '@play/ui-kit';
 import { playerRange } from '@/games/registry.js';
@@ -39,21 +40,22 @@ function GameTile({ game, isChosen, onChoose, disabled }) {
 }
 
 /** The chosen game's own editor, for the options a generated form can't show. */
-function PluginOptions({ game, room, disabled, onChangeOptions }) {
+function PluginOptions({ game, room, onChangeOptions }) {
     const { OptionsEditor } = useGamePlugin(game.id);
     if (!OptionsEditor) {
         return null;
     }
     return (
-        <Suspense fallback={<div className="skeleton mt-3 h-24" />}>
-            <OptionsEditor
-                gameId={game.id}
-                options={{ ...game.defaultOptions, ...room.options }}
-                defaultOptions={game.defaultOptions}
-                disabled={disabled}
-                onChange={onChangeOptions}
-            />
-        </Suspense>
+        <div className="game-sheet__editor">
+            <Suspense fallback={<div className="skeleton h-24" />}>
+                <OptionsEditor
+                    gameId={game.id}
+                    options={{ ...game.defaultOptions, ...room.options }}
+                    defaultOptions={game.defaultOptions}
+                    onChange={onChangeOptions}
+                />
+            </Suspense>
+        </div>
     );
 }
 
@@ -72,7 +74,7 @@ function VoiceSwitch({ isOn, disabled, onChange }) {
 
 /**
  * props: open, onOpenChange, games (pickable, with plugin), room, onChooseGame(id),
- * onChangeOptions({ key: value }), isBusy, isVoiceOn, onChangeVoice(enabled)
+ * onChangeOptions({ key: value }) -> Promise, isBusy, isVoiceOn, onChangeVoice(enabled)
  */
 export function GameSheet({ open, onOpenChange, games, room, onChooseGame, onChangeOptions, isBusy, isVoiceOn, onChangeVoice }) {
     const chosen = games.find((game) => game.id === room.gameId);
@@ -87,31 +89,35 @@ export function GameSheet({ open, onOpenChange, games, room, onChooseGame, onCha
                 </button>
             }
         >
-            <div className="flex flex-col gap-2.5">
-                {games.map((game) => (
-                    <GameTile
-                        key={game.id}
-                        game={game}
-                        isChosen={game.id === room.gameId}
-                        disabled={isBusy}
-                        onChoose={() => onChooseGame(game.id)}
-                    />
-                ))}
+            <div className="game-sheet">
+                <div>
+                    <div className="flex flex-col gap-2.5">
+                        {games.map((game) => (
+                            <GameTile
+                                key={game.id}
+                                game={game}
+                                isChosen={game.id === room.gameId}
+                                disabled={isBusy}
+                                onChoose={() => onChooseGame(game.id)}
+                            />
+                        ))}
+                    </div>
+                    {chosen && (
+                        <>
+                            <div className="tiny mb-2 mt-[18px]">{chosen.name} options</div>
+                            <OptionsForm
+                                game={chosen}
+                                options={room.options}
+                                editable
+                                disabled={isBusy}
+                                onChange={(key, value) => onChangeOptions({ [key]: value })}
+                            />
+                        </>
+                    )}
+                    <VoiceSwitch isOn={isVoiceOn} disabled={isBusy} onChange={onChangeVoice} />
+                </div>
+                {chosen && <PluginOptions game={chosen} room={room} onChangeOptions={onChangeOptions} />}
             </div>
-            {chosen && (
-                <>
-                    <div className="tiny mb-2 mt-[18px]">{chosen.name} options</div>
-                    <OptionsForm
-                        game={chosen}
-                        options={room.options}
-                        editable
-                        disabled={isBusy}
-                        onChange={(key, value) => onChangeOptions({ [key]: value })}
-                    />
-                    <PluginOptions game={chosen} room={room} disabled={isBusy} onChangeOptions={onChangeOptions} />
-                </>
-            )}
-            <VoiceSwitch isOn={isVoiceOn} disabled={isBusy} onChange={onChangeVoice} />
             <p className="mt-3 text-xs text-tx-2">Ready marks reset when the game or an option changes.</p>
         </Sheet>
     );

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { CardRow } from '../src/components/CardRow.jsx';
 import { GameTheme } from '../src/components/GameTheme.jsx';
 import { FullScreenMoment, MomentBanner } from '../src/components/Moments.jsx';
@@ -132,6 +132,39 @@ describe('Sheet', () => {
         );
         fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
         expect(onOpenChange).not.toHaveBeenCalled();
+    });
+
+    it('gives the focus back to what opened it, unless it is somewhere new', async () => {
+        updateFeedbackSettings({ motion: 'reduced' });
+        function Page() {
+            const [isOpen, setIsOpen] = useState(false);
+            return (
+                <>
+                    <button type="button" onClick={() => setIsOpen(true)}>Invite</button>
+                    <button type="button">Elsewhere</button>
+                    <Sheet open={isOpen} title="Invite friends" onOpenChange={setIsOpen}>
+                        <button type="button">Copy</button>
+                    </Sheet>
+                </>
+            );
+        }
+        render(<Page />);
+        const opener = screen.getByRole('button', { name: 'Invite' });
+        const elsewhere = screen.getByRole('button', { name: 'Elsewhere' });
+
+        opener.focus();
+        fireEvent.click(opener);
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Copy' })).toHaveFocus());
+        fireEvent.keyDown(document.activeElement, { key: 'Escape' });
+        await waitFor(() => expect(opener).toHaveFocus());
+
+        fireEvent.click(opener);
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Copy' })).toHaveFocus());
+        fireEvent.keyDown(document.activeElement, { key: 'Escape' });
+        elsewhere.focus();
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(elsewhere).toHaveFocus();
     });
 });
 

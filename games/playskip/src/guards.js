@@ -9,6 +9,7 @@ import {
     isPlayableBy,
     isHandEmpty,
 } from './rules.js';
+import { lastPlay, playersToAnswer } from './undo.js';
 
 // Guards for PlaySkip's commands. Each reads the state and returns null or an error. A
 // command's fields are untrusted until a guard has checked them, and guards run in order, so
@@ -17,6 +18,8 @@ import {
 const PlaySkipErrors = {
     ...CoreErrors,
     HAND_NOT_EMPTY: 'HAND_NOT_EMPTY', // ending the turn without discarding while holding cards
+    NOTHING_TO_UNDO: 'NOTHING_TO_UNDO', // no play this turn can be taken back
+    UNDO_ALREADY_ASKED: 'UNDO_ALREADY_ASKED', // the others are still answering the last request
 };
 
 const isTurnOwner = (state, command) => {
@@ -85,6 +88,44 @@ const handIsEmpty = (state, command) => {
     return null;
 };
 
+// --- Undo -------------------------------------------------------------
+
+const hasPlayToUndo = (state) => {
+    if (state.turn.undoRequest !== null) {
+        return error(PlaySkipErrors.UNDO_ALREADY_ASKED, 'You have already asked to take that play back');
+    }
+    if (lastPlay(state) === null) {
+        return error(PlaySkipErrors.NOTHING_TO_UNDO, 'There is no play you can take back');
+    }
+    return null;
+};
+
+// { approve }: true or false and nothing else, so that a client sending the text "false" doesn't
+// count as a yes.
+const isYesOrNo = (state, command) => {
+    if (typeof command.approve !== 'boolean') {
+        return error(PlaySkipErrors.BAD_COMMAND, 'approve must be true or false');
+    }
+    return null;
+};
+
+// { cardId }: the card the open request is about. An answer names it because it can arrive late,
+// when the player has played on and is already asking about another play.
+const isUndoOpen = (state, command) => {
+    const isOpen = state.turn.undoRequest !== null && lastPlay(state).cardId === command.cardId;
+    if (!isOpen) {
+        return error(PlaySkipErrors.REQUEST_NOT_OPEN, 'Nobody is asking to take that play back any more');
+    }
+    return null;
+};
+
+const isStillToAnswer = (state, command) => {
+    if (!playersToAnswer(state).includes(command.playerId)) {
+        return error(PlaySkipErrors.NOT_YOUR_RESPONSE, 'You have no answer to give about that play');
+    }
+    return null;
+};
+
 export {
     PlaySkipErrors,
     isTurnOwner,
@@ -94,4 +135,8 @@ export {
     cardIsInHand,
     cardFitsBuildPile,
     handIsEmpty,
+    hasPlayToUndo,
+    isYesOrNo,
+    isUndoOpen,
+    isStillToAnswer,
 };

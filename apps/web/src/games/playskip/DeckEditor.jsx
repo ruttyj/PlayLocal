@@ -1,139 +1,161 @@
-// The host's deck editor in the lobby: the special cards they make up (an operation and an amount,
-// such as ×3), how many of each card there are, advice on the balance, and the player's saved
-// decks. A preset is the deck and whether the special cards are on; the stock size is not part of
-// it. Each change goes to the room at once, like every other option.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { toast } from 'sonner';
-import {
-    MAX_AMOUNT,
-    MAX_DECK_SIZE,
-    OPERATIONS,
-    parseSpecialKey,
-    specialCardsIn,
-    specialKey,
-    specialLabel,
-} from '@play/game-playskip/special-cards';
-import { LIMITS } from '@play/protocol';
-import { useDeletePreset, usePresets, useSavePreset } from '@/api/queries.js';
-import { Stepper } from '@/lobby/OptionsForm.jsx';
+// A deck being made or changed, in a sheet of its own: its name, how many of each card, and the
+// special cards the player makes up (an operation and an amount, such as ×3). It all happens on a
+// draft in here, so it answers at once, and nothing else changes until the draft is saved.
+import { useEffect, useRef, useState } from 'react';
+import { ERROR_CODE, LIMITS } from '@play/protocol';
+import { MAX_AMOUNT, MAX_DECK_SIZE, OPERATIONS, specialCardsIn, specialKey, specialLabel } from '@play/game-playskip/special-cards';
+import { Card, Sheet, useIsMotionReduced } from '@play/ui-kit';
+import { errorMessage } from '@/api/http.js';
+import { ConfirmSheet } from '@/components/ConfirmSheet.jsx';
+import { CloseIcon } from '@/components/icons.jsx';
+import { DeckChart, DeckFan } from './DeckPicture.jsx';
 import { balancedStepCards, deckSize, hasOnlyStepCards, missingNumbersWarning, specialCardWarnings } from './deckBalance.js';
+import { ORDINARY_KEYS, dealtCards, deckOptions, isSameDeck, tidyName } from './decks.js';
+import { faceOf, specialFace } from './faces.js';
 
-/** 'NUMBER_7' -> '7', 'WILD' -> 'Wild' */
-function ordinaryLabel(key) {
-    return key === 'WILD' ? 'Wild' : key.replace('NUMBER_', '');
-}
+// --- Numbers ------------------------------------------------------------------------
 
-/** The part of the options a preset holds. */
-function presetOptions({ stepCards, deck }) {
-    return { stepCards, deck };
-}
+/**
+ * A number between − and + that can also be typed. Typing changes it at once, never past `max`;
+ * a field left empty goes back to the number it had. children (a card) stand above the number.
+ */
+function NumberStepper({ label, value, min, max, onChange, children }) {
+    const [isEmpty, setIsEmpty] = useState(false);
 
-function isSameDeck(options, other) {
-    return JSON.stringify(presetOptions(options)) === JSON.stringify(presetOptions(other));
-}
-
-// --- Presets --------------------------------------------------------------------
-
-function PresetPill({ name, isChosen, disabled, onChoose, onDelete }) {
-    return (
-        <span className="flex items-center">
-            <button type="button" className={isChosen ? 'pill-acc' : 'pill'} aria-pressed={isChosen} disabled={disabled} onClick={onChoose}>
-                {name}
-            </button>
-            {onDelete && (
-                <button type="button" className="grid h-8 w-8 place-items-center text-tx-2" aria-label={`Delete preset ${name}`} onClick={onDelete}>
-                    ×
-                </button>
-            )}
-        </span>
-    );
-}
-
-function SavePreset({ presets, disabled, onSave }) {
-    const [name, setName] = useState('');
-    const trimmedName = name.trim();
-    const isReplacing = presets.some((preset) => preset.name === trimmedName);
-
-    function submit(event) {
-        event.preventDefault();
-        onSave(trimmedName, () => setName(''));
+    function type(event) {
+        const digits = event.target.value.replace(/\D/g, '');
+        const number = Number(digits);
+        if (digits === '' || number < min) {
+            setIsEmpty(true);
+            return;
+        }
+        setIsEmpty(false);
+        onChange(Math.min(number, max));
     }
 
     return (
-        <form className="mt-2.5 flex gap-2" onSubmit={submit}>
-            <input
-                className="h-10 min-w-0 flex-1 rounded-sm border border-hair-2 bg-ink-1 px-2.5 text-sm"
-                placeholder="Name this deck"
-                aria-label="Preset name"
-                maxLength={LIMITS.PRESET_NAME_MAX}
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-            />
-            <button type="submit" className="btn-ghost btn-sm" disabled={disabled || trimmedName === ''}>
-                {isReplacing ? 'Replace' : 'Save'}
+        <div className="dk-stepper">
+            <button type="button" aria-label={`Less ${label}`} aria-disabled={value <= min} onClick={() => onChange(Math.max(min, value - 1))}>
+                −
             </button>
+            {children}
+            <input
+                inputMode="numeric"
+                enterKeyHint="done"
+                autoComplete="off"
+                maxLength={String(MAX_DECK_SIZE).length}
+                aria-label={label}
+                value={isEmpty ? '' : value}
+                onFocus={(event) => event.target.select()}
+                onChange={type}
+                onBlur={() => setIsEmpty(false)}
+            />
+            <button type="button" aria-label={`More ${label}`} aria-disabled={value >= max} onClick={() => onChange(Math.min(max, value + 1))}>
+                +
+            </button>
+            <span className="sr-only" aria-live="polite">
+                {value}
+            </span>
+        </div>
+    );
+}
+
+/** A card and its copies. `roomLeft` is how many more cards the deck can take. */
+function CardCount({ cardKey, count, roomLeft, onChange, onRemove }) {
+    const face = faceOf({ key: cardKey });
+    const label = `${face.ariaLabel} cards`;
+    return (
+        <li className="dk-count" data-card={cardKey}>
+            <NumberStepper label={label} value={count} min={0} max={count + roomLeft} onChange={(next) => onChange(cardKey, next)}>
+                <Card face={face} size="md" disabled={count === 0} aria-hidden="true" />
+            </NumberStepper>
+            {onRemove && (
+                <button type="button" className="dk-count__remove" aria-label={`Remove ${label}`} onClick={() => onRemove(cardKey)}>
+                    Remove
+                </button>
+            )}
+        </li>
+    );
+}
+
+// --- Special cards --------------------------------------------------------------------
+
+/** Makes up a card from an operation and an amount, showing it as it will look. */
+function CardMaker({ counts, isFull, onAdd }) {
+    const [operation, setOperation] = useState('PLUS');
+    const [amount, setAmount] = useState(3);
+    const card = { operation, amount };
+    const label = specialLabel(card);
+    const copies = counts[specialKey(card)] ?? 0;
+
+    function submit(event) {
+        event.preventDefault();
+        if (!isFull) {
+            onAdd(specialKey(card));
+        }
+    }
+
+    return (
+        <form className="dk-maker" onSubmit={submit}>
+            <Card face={specialFace(card)} size="lg" aria-hidden="true" />
+            <div className="dk-maker__choices">
+                <div className="dk-maker__operations" role="group" aria-label="Operation">
+                    {Object.entries(OPERATIONS).map(([name, { symbol }]) => (
+                        <button key={name} type="button" aria-label={name.toLowerCase()} aria-pressed={name === operation} onClick={() => setOperation(name)}>
+                            {symbol}
+                        </button>
+                    ))}
+                </div>
+                <NumberStepper label="Amount" value={amount} min={1} max={MAX_AMOUNT} onChange={setAmount} />
+            </div>
+            <button type="submit" className="btn-ghost btn-sm dk-maker__add" aria-disabled={isFull}>
+                Add {label}
+            </button>
+            <p className="dk-maker__copies" aria-live="polite">
+                {copies === 0 ? `No ${label} in the deck yet` : `${copies} of ${label} in the deck`}
+            </p>
         </form>
     );
 }
 
-function Presets({ gameId, options, defaultOptions, disabled, onChange }) {
-    const { data: presets = [], isError } = usePresets(gameId);
-    const savePreset = useSavePreset(gameId);
-    const deletePreset = useDeletePreset(gameId);
+// --- Always in view ---------------------------------------------------------------------
 
-    function save(name, onSaved) {
-        savePreset.mutate({ name, options: presetOptions(options) }, { onSuccess: onSaved });
-    }
-
-    function remove(preset) {
-        const undo = () => savePreset.mutate({ name: preset.name, options: preset.options });
-        deletePreset.mutate(preset.id, {
-            onSuccess: () => toast(`Deleted ${preset.name}`, { action: { label: 'Undo', onClick: undo } }),
-        });
-    }
-
+function DeckTotal({ size }) {
     return (
-        <section aria-label="Deck presets">
-            <div className="flex flex-wrap items-center gap-1.5">
-                <PresetPill
-                    name="Standard"
-                    isChosen={isSameDeck(options, defaultOptions)}
-                    disabled={disabled}
-                    onChoose={() => onChange(presetOptions(defaultOptions))}
-                />
-                {presets.map((preset) => (
-                    <PresetPill
-                        key={preset.id}
-                        name={preset.name}
-                        isChosen={isSameDeck(options, preset.options)}
-                        disabled={disabled}
-                        onChoose={() => onChange(preset.options)}
-                        onDelete={() => remove(preset)}
-                    />
-                ))}
+        <div className="dk-total">
+            <p>
+                <b>{size}</b> of {MAX_DECK_SIZE} cards{size === MAX_DECK_SIZE && ' · full'}
+            </p>
+            <div className="dk-total__track">
+                <i style={{ width: `${(size / MAX_DECK_SIZE) * 100}%` }} />
             </div>
-            {isError && <p className="mt-2 text-xs text-tx-2">Couldn&apos;t load your saved decks.</p>}
-            {/* Not while a change is on its way: the preset would be saved without it. */}
-            <SavePreset presets={presets} disabled={disabled || savePreset.isPending} onSave={save} />
-        </section>
+        </div>
     );
 }
 
-// --- Warnings -------------------------------------------------------------------
+/** What is off balance, and one tap that puts +2 and −1 right when they are the only special cards. */
+function DeckAdvice({ options, onChangeCounts }) {
+    const { deck } = options;
+    const specialAdvice = specialCardWarnings(options);
+    const missingNumbers = missingNumbersWarning(deck);
+    const advice = missingNumbers ? [missingNumbers, ...specialAdvice] : specialAdvice;
 
-function DeckWarnings({ options, disabled, onBalance }) {
-    const specialWarnings = specialCardWarnings(options);
-    const missingNumbers = missingNumbersWarning(options.deck);
+    const balanced = balancedStepCards(deck);
+    const isBalancedDeckTooBig = deckSize({ stepCards: true, deck: { ...deck, ...balanced } }) > MAX_DECK_SIZE;
+    const canBalance = specialAdvice.length > 0 && hasOnlyStepCards(deck) && !isBalancedDeckTooBig;
+
+    // Advice makes the footer taller: the count that brought it on stays in view.
+    useEffect(() => {
+        document.activeElement.scrollIntoView({ block: 'nearest' });
+    }, [advice.length]);
+
     return (
-        <div role="status">
-            {missingNumbers && <p className="mt-2.5 text-sm text-warn">{missingNumbers}</p>}
-            {specialWarnings.map((warning) => (
-                <p key={warning} className="mt-2.5 text-sm text-warn">
-                    {warning}
-                </p>
+        <div role="status" className="dk-advice">
+            {advice.map((sentence) => (
+                <p key={sentence}>{sentence}</p>
             ))}
-            {specialWarnings.length > 0 && hasOnlyStepCards(options.deck) && (
-                <button type="button" className="pill-acc mt-2" disabled={disabled} onClick={onBalance}>
+            {canBalance && (
+                <button type="button" className="btn-ghost btn-sm h-11" onClick={() => onChangeCounts(balanced)}>
                     Balance +2 and −1
                 </button>
             )}
@@ -141,233 +163,172 @@ function DeckWarnings({ options, disabled, onBalance }) {
     );
 }
 
-// --- Counts ---------------------------------------------------------------------
+// --- Editor --------------------------------------------------------------------------------
 
 /**
- * A count as a field between the stepper's buttons, so a large one can be typed. It is sent on
- * Enter or on leaving the field; anything over the most there is room for becomes that.
+ * props: open, deck ({ id, name, options }, id null for a new one), isInUse (the room plays it, so
+ * saving it changes the room too), onSave({ name, options }, { andUse }) -> Promise that rejects
+ * with the reason, onClose. A new deck needs a new key: the draft starts from the first `deck`.
  */
-function CountInput({ field, disabled, onChange }) {
-    // What has been typed, or null to show the count the room has.
-    const [draft, setDraft] = useState(null);
+export function DeckEditor({ open, deck, isInUse, onSave, onClose }) {
+    const [name, setName] = useState(deck.name);
+    // { KEY: count }. A special card taken down to 0 stays listed here until it is saved.
+    const [counts, setCounts] = useState(() => dealtCards(deck.options));
+    const [problem, setProblem] = useState(null);
+    const [isSaving, setIsSaving] = useState(false);
+    const [isLeaving, setIsLeaving] = useState(false);
+    const nameRef = useRef(null);
+    const specialRef = useRef(null);
+    const isMotionReduced = useIsMotionReduced();
 
-    // The room has answered, whether it took the count or refused it.
-    useEffect(() => {
-        if (!disabled) {
-            setDraft(null);
-        }
-    }, [disabled]);
-
-    function send() {
-        if (draft === null || disabled) {
-            return;
-        }
-
-        const count = Math.min(Number(draft), field.max);
-        if (draft === '' || count === field.value) {
-            setDraft(null);
-            return;
-        }
-        onChange(count);
-    }
-
-    return (
-        <>
-            <input
-                className="h-8 w-12 rounded-[7px] border border-hair-2 bg-ink-2 text-center font-display text-lg font-bold tabular-nums disabled:opacity-60"
-                inputMode="numeric"
-                enterKeyHint="done"
-                maxLength={String(MAX_DECK_SIZE).length}
-                aria-label={field.label}
-                value={draft ?? field.value}
-                // The field just typed in keeps the focus, and a phone's keyboard, while its count is sent.
-                disabled={disabled && draft === null}
-                readOnly={disabled}
-                onFocus={(event) => event.target.select()}
-                onChange={(event) => setDraft(event.target.value.replace(/\D/g, ''))}
-                onBlur={send}
-                onKeyDown={(event) => {
-                    if (event.key === 'Enter') {
-                        send();
-                    }
-                }}
-            />
-            <span className="sr-only" aria-live="polite">
-                {field.value}
-            </span>
-        </>
-    );
-}
-
-/** One card and its copies. `roomLeft` is how many more cards the deck can take; children follow the count. */
-function CountRow({ label, count, roomLeft, disabled, onChange, children }) {
-    const field = { label: `${label} cards`, value: count, min: 0, max: count + roomLeft, step: 1 };
-    return (
-        <div className="flex min-h-[48px] items-center gap-2 py-1.5 text-[15px]">
-            <span className="flex-1">{label}</span>
-            <Stepper field={field} disabled={disabled} onChange={onChange}>
-                <CountInput field={field} disabled={disabled} onChange={onChange} />
-            </Stepper>
-            {children}
-        </div>
-    );
-}
-
-// --- Special cards --------------------------------------------------------------
-
-/** Makes up a card from an operation and an amount. The browser's own checks keep the amount in range. */
-function AddSpecialCard({ disabled, onAdd }) {
-    const [operation, setOperation] = useState(Object.keys(OPERATIONS)[0]);
-    const [amount, setAmount] = useState('');
-
-    function submit(event) {
-        event.preventDefault();
-        onAdd(specialKey({ operation, amount: Number(amount) }));
-        setAmount('');
-    }
-
-    return (
-        <form className="mt-2 flex flex-wrap gap-2" onSubmit={submit}>
-            <select
-                className="h-10 min-w-[110px] flex-1 rounded-sm border border-hair-2 bg-ink-1 px-2 text-base"
-                aria-label="Operation"
-                value={operation}
-                onChange={(event) => setOperation(event.target.value)}
-            >
-                {Object.entries(OPERATIONS).map(([name, { symbol }]) => (
-                    <option key={name} value={name}>
-                        {symbol} {name.toLowerCase().replaceAll('_', ' ')}
-                    </option>
-                ))}
-            </select>
-            <input
-                className="h-10 w-[72px] rounded-sm border border-hair-2 bg-ink-1 px-2.5 text-base"
-                type="number"
-                inputMode="numeric"
-                min="1"
-                max={MAX_AMOUNT}
-                required
-                placeholder={`1–${MAX_AMOUNT}`}
-                aria-label="Amount"
-                value={amount}
-                onChange={(event) => setAmount(event.target.value)}
-            />
-            <button type="submit" className="btn-ghost btn-sm" disabled={disabled}>
-                Add card
-            </button>
-        </form>
-    );
-}
-
-/** The special cards in the deck, each with its copies, and the form that adds one. */
-function SpecialCards({ deck, roomLeft, disabled, onChangeCount, onRemove }) {
-    const sectionRef = useRef(null);
-
-    function remove(key) {
-        // The button goes with its card, so the focus moves to the section it was in.
-        sectionRef.current.focus({ preventScroll: true });
-        onRemove(key);
-    }
-
-    return (
-        <section ref={sectionRef} tabIndex={-1} aria-label="Special cards" className="mt-3">
-            <div className="tiny">Special cards</div>
-            {/* Adding a card the deck already has puts in one more of it. */}
-            <AddSpecialCard disabled={disabled || roomLeft === 0} onAdd={(key) => onChangeCount(key, (deck[key] ?? 0) + 1)} />
-            <div className="mt-1 divide-y divide-hair">
-                {specialCardsIn(deck).map(({ key, ...card }) => (
-                    <CountRow
-                        key={key}
-                        label={specialLabel(card)}
-                        count={deck[key]}
-                        roomLeft={roomLeft}
-                        disabled={disabled}
-                        onChange={(count) => onChangeCount(key, count)}
-                    >
-                        <button
-                            type="button"
-                            className="btn-ghost btn-sm"
-                            aria-label={`Remove ${specialLabel(card)} cards`}
-                            disabled={disabled}
-                            onClick={() => remove(key)}
-                        >
-                            Remove
-                        </button>
-                    </CountRow>
-                ))}
-            </div>
-        </section>
-    );
-}
-
-// --- Editor ---------------------------------------------------------------------
-
-/**
- * Everything is disabled while the room answers a change, which takes the focus off the control
- * that made it. This gives it back afterwards, so a keyboard can carry on from there.
- */
-function useFocusKept(isDisabled) {
-    const focusedRef = useRef(null);
-    useLayoutEffect(() => {
-        if (isDisabled) {
-            focusedRef.current = document.activeElement;
-        } else if (document.activeElement === document.body) {
-            focusedRef.current?.focus({ preventScroll: true });
-        }
-    }, [isDisabled]);
-}
-
-/** props: gameId, options (the room's, complete), defaultOptions, disabled, onChange(changes) */
-export function DeckEditor({ gameId, options, defaultOptions, disabled, onChange }) {
-    const { deck, stepCards } = options;
+    const options = deckOptions(counts);
     const size = deckSize(options);
     const roomLeft = MAX_DECK_SIZE - size;
-    const ordinaryKeys = Object.keys(defaultOptions.deck).filter((key) => parseSpecialKey(key) === null);
-    useFocusKept(disabled);
+    const isChanged = tidyName(name) !== deck.name || !isSameDeck(options, deck.options);
 
-    // Always lists the cards in the same order, because presets and the lobby compare decks as JSON.
-    function changeDeck(nextDeck) {
-        const orderedDeck = {};
-        for (const key of [...ordinaryKeys, ...specialCardsIn(nextDeck).map((card) => card.key)]) {
-            orderedDeck[key] = nextDeck[key];
-        }
-        onChange({ deck: orderedDeck });
+    // A problem is about the draft as it was, so a change takes it away.
+    function changeName(event) {
+        setName(event.target.value);
+        setProblem(null);
+    }
+
+    function changeCounts(changes) {
+        setCounts((current) => ({ ...current, ...changes }));
+        setProblem(null);
     }
 
     function changeCount(key, count) {
-        changeDeck({ ...deck, [key]: count });
+        changeCounts({ [key]: count });
     }
 
     function removeCard(key) {
-        const nextDeck = { ...deck };
-        delete nextDeck[key];
-        changeDeck(nextDeck);
+        // The button goes with its card, so the focus moves to the section it was in.
+        specialRef.current.focus({ preventScroll: true });
+        const nextCounts = { ...counts };
+        delete nextCounts[key];
+        setCounts(nextCounts);
+        setProblem(null);
     }
 
-    return (
-        <div className="glass mt-3 p-3.5">
-            <Presets gameId={gameId} options={options} defaultOptions={defaultOptions} disabled={disabled} onChange={onChange} />
-            <DeckWarnings options={options} disabled={disabled} onBalance={() => changeDeck({ ...deck, ...balancedStepCards(deck) })} />
-            {stepCards && (
-                <SpecialCards deck={deck} roomLeft={roomLeft} disabled={disabled} onChangeCount={changeCount} onRemove={removeCard} />
-            )}
-            <details className="mt-3">
-                <summary className="cursor-pointer text-[15px]" aria-live="polite">
-                    Edit deck · {size} cards{roomLeft === 0 && ' (full)'}
-                </summary>
-                <div className="mt-1 divide-y divide-hair">
-                    {ordinaryKeys.map((key) => (
-                        <CountRow
-                            key={key}
-                            label={ordinaryLabel(key)}
-                            count={deck[key]}
-                            roomLeft={roomLeft}
-                            disabled={disabled}
-                            onChange={(count) => changeCount(key, count)}
-                        />
-                    ))}
-                </div>
-            </details>
+    async function save(andUse) {
+        if (isSaving) {
+            return;
+        }
+        if (tidyName(name) === '') {
+            setProblem('Give the deck a name first.');
+            nameRef.current.focus();
+            return;
+        }
+
+        setProblem(null);
+        setIsSaving(true);
+        try {
+            await onSave({ name: tidyName(name), options }, { andUse });
+        } catch (error) {
+            setProblem(errorMessage(error));
+            if (error.code === ERROR_CODE.PRESET_NAME_TAKEN) {
+                nameRef.current.focus();
+            }
+        }
+        setIsSaving(false);
+    }
+
+    function requestClose() {
+        if (isChanged) {
+            setIsLeaving(true);
+        } else {
+            onClose();
+        }
+    }
+
+    const footer = (
+        <div className="dk-editor__footer">
+            <div className="dk-editor__state">
+                <DeckTotal size={size} />
+                <DeckAdvice options={options} onChangeCounts={changeCounts} />
+                {problem && (
+                    <p role="alert" className="text-sm text-bad">
+                        {problem}
+                    </p>
+                )}
+            </div>
+            <div className="dk-editor__buttons">
+                {isInUse ? (
+                    <button type="button" className="btn-primary" onClick={() => save(true)}>
+                        {isSaving ? 'Saving…' : 'Save'}
+                    </button>
+                ) : (
+                    <>
+                        <button type="button" className="btn-ghost" onClick={() => save(false)}>
+                            {isSaving ? 'Saving…' : 'Save'}
+                        </button>
+                        <button type="button" className="btn-primary" onClick={() => save(true)}>
+                            Save and use
+                        </button>
+                    </>
+                )}
+            </div>
         </div>
+    );
+
+    return (
+        <Sheet
+            open={open}
+            onOpenChange={(isOpen) => !isOpen && requestClose()}
+            title={deck.id === null ? 'New deck' : 'Edit deck'}
+            description={isInUse ? 'In use: the room gets your changes too.' : undefined}
+            footer={footer}
+        >
+            <div className="dk-editor" data-reduced={isMotionReduced ? '' : undefined}>
+                {/* First, so opening the sheet doesn't focus the name and bring up a phone's keyboard. */}
+                <button type="button" className="icon-btn dk-editor__close" aria-label="Close" onClick={requestClose}>
+                    <CloseIcon />
+                </button>
+                <div className="dk-editor__deck">
+                    <DeckFan options={options} />
+                    <input
+                        ref={nameRef}
+                        className="field"
+                        value={name}
+                        onChange={changeName}
+                        placeholder="Deck name"
+                        aria-label="Deck name"
+                        maxLength={LIMITS.PRESET_NAME_MAX}
+                        autoComplete="off"
+                        enterKeyHint="done"
+                    />
+                    <DeckChart options={options} />
+                </div>
+                <div className="dk-editor__cards">
+                    <section aria-label="Numbers and wilds">
+                        <h3 className="tiny mb-2">Numbers and wilds</h3>
+                        <ul className="dk-counts">
+                            {ORDINARY_KEYS.map((key) => (
+                                <CardCount key={key} cardKey={key} count={counts[key] ?? 0} roomLeft={roomLeft} onChange={changeCount} />
+                            ))}
+                        </ul>
+                    </section>
+                    <section ref={specialRef} tabIndex={-1} aria-label="Special cards" className="mt-5">
+                        <h3 className="tiny mb-2">Special cards</h3>
+                        <CardMaker counts={counts} isFull={roomLeft === 0} onAdd={(key) => changeCount(key, (counts[key] ?? 0) + 1)} />
+                        <ul className="dk-counts">
+                            {specialCardsIn(counts).map(({ key }) => (
+                                <CardCount key={key} cardKey={key} count={counts[key]} roomLeft={roomLeft} onChange={changeCount} onRemove={removeCard} />
+                            ))}
+                        </ul>
+                    </section>
+                </div>
+            </div>
+            <ConfirmSheet
+                open={isLeaving}
+                onOpenChange={setIsLeaving}
+                title="Discard your changes?"
+                description={deck.id === null ? 'This deck is not saved yet.' : `“${deck.name}” stays as it was.`}
+                confirmLabel="Discard"
+                cancelLabel="Keep editing"
+                isDanger
+                onConfirm={onClose}
+            />
+        </Sheet>
     );
 }

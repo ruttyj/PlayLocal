@@ -2,9 +2,8 @@
 // socket (realtime/roomStore.js); these cover who you are, what games exist and the server's
 // public settings.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { toast } from 'sonner';
 import { LIMITS } from '@play/protocol';
-import { ApiError, api, errorMessage } from './http.js';
+import { ApiError, api } from './http.js';
 
 export const queryKeys = {
     identity: ['identity'],
@@ -110,19 +109,26 @@ export function usePresets(gameId) {
     });
 }
 
-// Saving and deleting both answer with the presets as they are afterwards.
+// Every change answers with the presets as they are afterwards: { presets }. A refusal may come from
+// a list that is out of date (a preset deleted on another device), so that is loaded again; showing
+// it is up to the caller.
 function usePresetChange(gameId, send) {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: send,
         onSuccess: ({ presets }) => queryClient.setQueryData(queryKeys.presets(gameId), presets),
-        onError: (error) => toast.error(errorMessage(error)),
+        onError: () => queryClient.invalidateQueries({ queryKey: queryKeys.presets(gameId) }),
     });
 }
 
-/** Saves { name, options }; a preset with the same name is replaced. */
-export function useSavePreset(gameId) {
+/** Saves a new preset: { name, options }. A name the player already uses is refused. */
+export function useCreatePreset(gameId) {
     return usePresetChange(gameId, (preset) => api.post(`/api/presets/${gameId}`, preset));
+}
+
+/** Changes a preset: { id, name?, options? }; what is left out stays as it was. */
+export function useUpdatePreset(gameId) {
+    return usePresetChange(gameId, ({ id, ...changes }) => api.patch(`/api/presets/${gameId}/${id}`, changes));
 }
 
 /** Deletes the preset with this id. */

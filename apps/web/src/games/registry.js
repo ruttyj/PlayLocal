@@ -9,9 +9,10 @@
 //       for the final moment. A table that never calls it is held for a short cap instead.
 //   RulesSheet({ open, onOpenChange })                           the rules, as a ui-kit Sheet
 //   Thumbnail()                                                  the game's picture, drawn from cards
-//   OptionsEditor({ gameId, options, defaultOptions, disabled, onChange(changes) })   only with
-//       `hasOptionsEditor: true`: the host's editor for options that are objects, which the
-//       generated form leaves out
+//   OptionsEditor({ gameId, options, defaultOptions, onChange(changes) -> Promise })   only with
+//       `hasOptionsEditor: true`: the host's editor for the options the generated form leaves
+//       out, which are objects and options with a `describe` hint (lobbyLogic.js optionFields).
+//       The promise resolves once the room has answered
 //
 // `cues` (optional) are the game's rows for the F2 cue table, merged over the shell's
 // SHELL_CUES when the shell plays each update's cues, so a game can give its events their own
@@ -26,6 +27,8 @@
 // out of the picker.
 
 import { PLAYDEAL_EVENT_CUES } from './playdeal/cues.js';
+import { PLAYSKIP_EVENT_CUES } from './playskip/cues.js';
+import { describeDeck, describeSpecialCards } from './playskip/decks.js';
 
 export const GAME_PLUGINS = {
     playflip: {
@@ -52,10 +55,12 @@ export const GAME_PLUGINS = {
             stockSize: { label: 'Stock size', min: 5, max: 30, step: 5, nullLabel: 'Auto' },
             handSize: { label: 'Cards in hand', min: 1, max: 10 },
             discardPiles: { label: 'Discard piles', min: 1, max: 6 },
-            stepCards: { label: 'Special cards' },
-            deck: { label: 'Deck' },
+            // Whether the special cards are on follows from the deck, so the deck gallery sets both.
+            stepCards: { label: 'Special cards', describe: describeSpecialCards },
+            deck: { label: 'Deck', describe: describeDeck },
         },
         hasOptionsEditor: true,
+        cues: PLAYSKIP_EVENT_CUES,
         load: () => import('./playskip/index.jsx'),
     },
     playdeal: {

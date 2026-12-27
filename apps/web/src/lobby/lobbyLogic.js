@@ -91,6 +91,9 @@ export function humanise(key) {
 }
 
 function kindOf(defaultValue, hint) {
+    if (hint.describe) {
+        return 'custom';
+    }
     if (hint.choices) {
         return 'choice';
     }
@@ -108,17 +111,22 @@ function kindOf(defaultValue, hint) {
 
 /**
  * The form fields for a game's options, one per key of its defaultOptions, in that order.
- * `hints` are the plugin's per-option extras ({ label, min, max, step, choices, nullLabel }).
+ * `hints` are the plugin's per-option extras ({ label, min, max, step, choices, nullLabel, describe }).
  * A null default is a number the game works out itself ("Auto") unless the host sets one.
- * An object default is 'custom': only the plugin's own OptionsEditor can change it.
+ * An object default is 'custom': only the plugin's own OptionsEditor can change it. So is an
+ * option with a describe(options, defaultOptions), which puts it into words for the lobby, or
+ * gives null when there is nothing to say.
  * Field: { key, label, kind: 'number'|'toggle'|'choice'|'text'|'custom', value, min, max, step,
- *          choices, nullable, nullLabel, isDefault }
+ *          choices, nullable, nullLabel, description, isDefault }
  */
 export function optionFields(defaultOptions, currentOptions, hints = {}) {
+    const options = { ...defaultOptions, ...currentOptions };
     const fields = [];
     for (const [key, defaultValue] of Object.entries(defaultOptions ?? {})) {
         const hint = hints[key] ?? {};
-        const value = Object.hasOwn(currentOptions ?? {}, key) ? currentOptions[key] : defaultValue;
+        const value = options[key];
+        const description = hint.describe?.(options, defaultOptions) ?? null;
+        const isDefault = hint.describe ? description === null : JSON.stringify(value) === JSON.stringify(defaultValue);
         fields.push({
             key,
             label: hint.label ?? humanise(key),
@@ -130,7 +138,8 @@ export function optionFields(defaultOptions, currentOptions, hints = {}) {
             choices: hint.choices ?? null,
             nullable: defaultValue === null,
             nullLabel: hint.nullLabel ?? 'Auto',
-            isDefault: JSON.stringify(value) === JSON.stringify(defaultValue),
+            description,
+            isDefault,
         });
     }
     return fields;
@@ -143,6 +152,9 @@ export function formatOptionValue(field) {
     }
     if (field.kind === 'toggle') {
         return field.value ? 'On' : 'Off';
+    }
+    if (field.description) {
+        return field.description;
     }
     if (field.kind === 'custom') {
         return field.isDefault ? 'Standard' : 'Custom';

@@ -69,6 +69,10 @@ export class HttpClient {
         return this.request('POST', path, body);
     }
 
+    patch(path, body) {
+        return this.request('PATCH', path, body);
+    }
+
     delete(path) {
         return this.request('DELETE', path);
     }

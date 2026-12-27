@@ -3,6 +3,7 @@ import { playResult } from '../specialCards.js';
 import { buildPileValue, isHandEmpty } from '../rules.js';
 import { fillHand, shuffleIntoDeck } from '../deck.js';
 import { phases } from '../turns.js';
+import { dropUndoRequest, forgetPlays, recordPlay } from '../undo.js';
 import {
     isTurnOwner,
     buildPileExists,
@@ -40,11 +41,12 @@ const settleBuildPile = (state, buildPile, { value, isComplete }, events) => {
     }
 };
 
+// Returns how many cards were drawn.
 const refillEmptyHand = (state, playerId, events) => {
     if (!isHandEmpty(state, playerId)) {
-        return;
+        return 0;
     }
-    fillHand(state, playerId, events);
+    return fillHand(state, playerId, events);
 };
 
 const playCardAction = {
@@ -53,6 +55,10 @@ const playCardAction = {
     apply(state, command, events) {
         const { playerId, cardId, buildPile } = command;
         const card = state.cards.get(cardId);
+        dropUndoRequest(state, events);
+        const isFromStock = state.zones.whereIs(cardId) === stockZoneId(playerId);
+        const play = recordPlay(state, cardId, buildPile);
+
         const result = playResult(buildPileValue(state, buildPile), card.definition);
         placeOnBuildPile(state, card, buildPile, result.value, events);
         state.turn.madeProgress = true;
@@ -63,7 +69,14 @@ const playCardAction = {
         }
 
         settleBuildPile(state, buildPile, result, events);
-        refillEmptyHand(state, playerId, events);
+        const drawn = refillEmptyHand(state, playerId, events);
+
+        const showsNewCards = isFromStock || drawn > 0;
+        if (showsNewCards) {
+            forgetPlays(state);
+        } else {
+            state.turn.undoablePlays.push(play);
+        }
     },
 };
 

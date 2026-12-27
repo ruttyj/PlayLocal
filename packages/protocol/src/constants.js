@@ -183,6 +183,7 @@ export const ERROR_CODE = Object.freeze({
     UNKNOWN_GAME: 'unknown_game',
     BAD_OPTIONS: 'bad_options',
     TOO_MANY_PRESETS: 'too_many_presets',
+    PRESET_NAME_TAKEN: 'preset_name_taken',
     WRONG_PLAYER_COUNT: 'wrong_player_count',
     NOT_READY: 'not_ready',
     NO_ACTIVE_MATCH: 'no_active_match',

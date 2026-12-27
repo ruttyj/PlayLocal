@@ -23,5 +23,6 @@ export {
     validateGameCommand,
     validateActionBody,
     validatePreset,
+    validatePresetChanges,
     validateClientMessage,
 } from './validate.js';

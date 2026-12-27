@@ -18,6 +18,8 @@ import { view } from './view.js';
 import { playCardAction } from './actions/playCard.js';
 import { discardAction } from './actions/discard.js';
 import { endTurnAction } from './actions/endTurn.js';
+import { askUndoAction } from './actions/askUndo.js';
+import { answerUndoAction } from './actions/answerUndo.js';
 
 // PlaySkip: a race to empty your stock pile. Each player has a stock pile with its top card
 // face up, a hand, and face-up discard piles. Four shared build piles climb 1, 2, ... 12
@@ -28,9 +30,10 @@ import { endTurnAction } from './actions/endTurn.js';
 // and discard piles onto the build piles (an emptied hand is filled up again), then end the turn by
 // discarding one hand card onto one of your discard piles. Whoever empties their stock pile first
 // wins. The host sets how many cards a hand is filled to and how many discard piles each player has.
+// A play that showed no new cards can be taken back when all the other players approve.
 //
-// Rules are in turns.js (the turn and when a match is blocked), actions/ (each command) and
-// outcome.js (who wins).
+// Rules are in turns.js (the turn and when a match is blocked), actions/ (each command), undo.js
+// (which plays can go back, and how) and outcome.js (who wins).
 
 // --- Options ----------------------------------------------------------
 
@@ -194,7 +197,7 @@ const playSkip = defineGame({
     defaultOptions: DEFAULT_OPTIONS,
     validateOptions,
     setup,
-    actions: defineActions([playCardAction, discardAction, endTurnAction]),
+    actions: defineActions([playCardAction, discardAction, endTurnAction, askUndoAction, answerUndoAction]),
     phases,
     view,
     legalMoves,

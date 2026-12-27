@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { playSkip } from '@play/game-playskip';
 import { formatOptionValue, humanise, inviteUrl, lobbyAction, optionFields, readyResetReason, roomTitle, stepValue } from '../src/lobby/lobbyLogic.js';
 import { rankPlayers, winnerHeadline } from '../src/match/ranking.js';
-import { pickableGames, playerRange } from '../src/games/registry.js';
+import { gamePluginFor, pickableGames, playerRange } from '../src/games/registry.js';
 import { moveLabel, turnPlayerOf } from '../src/games/placeholder/PlaceholderTable.jsx';
 import { cleanRoomCode } from '../src/routes/HomeRoute.jsx';
 import { capitalizeWords } from '../src/identity/displayName.js';
@@ -117,6 +118,32 @@ describe('option fields', () => {
         expect(formatOptionValue(standard)).toBe('Standard');
         expect(changed.isDefault).toBe(false);
         expect(formatOptionValue(changed)).toBe('Custom');
+    });
+
+    it('lets a plugin put an option into words, from all of the options', () => {
+        const defaults = { extras: false, deck: { WILD: 18 } };
+        const describeExtras = ({ extras, deck }) => (extras ? `${deck.WILD} wilds` : null);
+        const fieldsFor = (options) => optionFields(defaults, options, { extras: { label: 'Extras', describe: describeExtras } });
+
+        // Left to the plugin's own editor, though it is a toggle by its default.
+        expect(fieldsFor({ extras: true })[0]).toMatchObject({ kind: 'custom', label: 'Extras', isDefault: false });
+        expect(formatOptionValue(fieldsFor({ extras: true })[0])).toBe('18 wilds');
+        expect(fieldsFor({})[0].isDefault).toBe(true);
+    });
+
+    it('tells everyone in the lobby which special cards PlaySkip is played with', () => {
+        const { defaultOptions } = playSkip;
+        const pillsFor = (options) => {
+            const changed = optionFields(defaultOptions, options, gamePluginFor('playskip').options).filter((field) => !field.isDefault);
+            return changed.map((field) => `${field.label} ${formatOptionValue(field)}`);
+        };
+        expect(pillsFor({})).toEqual([]);
+        expect(pillsFor({ stepCards: true })).toEqual(['Special cards +2, −1', 'Deck 180 cards']);
+        expect(pillsFor({ handSize: 7, stepCards: true, deck: { ...defaultOptions.deck, TIMES_3: 4 } })).toEqual([
+            'Cards in hand 7', 'Special cards +2, −1, ×3', 'Deck 184 cards',
+        ]);
+        // Special cards that are listed but turned off are not in play.
+        expect(pillsFor({ deck: { ...defaultOptions.deck, TIMES_3: 4 } })).toEqual([]);
     });
 
     it('formats and steps values inside the range', () => {

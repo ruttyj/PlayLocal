@@ -2,6 +2,7 @@
 // Dialog for focus trapping, Escape and screen-reader semantics; framer-motion for the slide and
 // drag-down-to-close. Under reduced motion it fades instead of sliding. It renders in a portal,
 // so it takes the accent of the GameTheme it is opened from (useGameAccent) explicitly.
+import { useRef } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { AnimatePresence, motion, useDragControls } from 'framer-motion';
 import { transitions, useIsMotionReduced } from '../motion/presets.js';
@@ -43,6 +44,20 @@ export function Sheet({ open, onOpenChange, title, description, dismissible = tr
     // Dragging starts only from the handle, so the body still scrolls by touch.
     const dragControls = useDragControls();
     const canDrag = dismissible && !reduced;
+    // Closing gives the focus back to what opened the sheet: Radix only does so for its own trigger.
+    const openerRef = useRef(null);
+
+    const rememberOpener = () => {
+        openerRef.current = document.activeElement;
+    };
+
+    const returnFocus = (event) => {
+        event.preventDefault();
+        // It may be somewhere new already, on purpose.
+        if (document.activeElement === document.body) {
+            openerRef.current?.focus({ preventScroll: true });
+        }
+    };
 
     const requestClose = () => {
         if (dismissible) {
@@ -81,6 +96,8 @@ export function Sheet({ open, onOpenChange, title, description, dismissible = tr
                         <Dialog.Content
                             asChild
                             forceMount
+                            onOpenAutoFocus={rememberOpener}
+                            onCloseAutoFocus={returnFocus}
                             onEscapeKeyDown={preventIfFixed}
                             onPointerDownOutside={preventIfFixed}
                             onInteractOutside={preventIfFixed}

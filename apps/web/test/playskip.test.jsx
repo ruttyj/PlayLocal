@@ -1,11 +1,12 @@
-import { describe, expect, it, onTestFinished, vi } from 'vitest';
-import { act, fireEvent, render, renderHook } from '@testing-library/react';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { act, fireEvent, render, renderHook, waitFor, within } from '@testing-library/react';
 import { MotionGlobalConfig } from 'framer-motion';
 import { GameRuntime } from '@play/core';
 import { playSkip } from '@play/game-playskip';
-import { ZoneTransitionProvider, paper } from '@play/ui-kit';
-import { buildPileFace, cascadeFace, faceOf, numberFace, shortLabel, specialFace, wildFace } from '../src/games/playskip/faces.js';
-import { buildHint, cascadeOf, landedCards, landedValue, outcomeSummary, previewPlay, readBuildPiles, readOpponents, seatsAfter } from '../src/games/playskip/tableModel.js';
+import { SHELL_CUES, ZoneTransitionProvider, cueFor, paper } from '@play/ui-kit';
+import { gamePluginFor } from '../src/games/registry.js';
+import { buildPileFace, cardWord, cascadeFace, faceOf, numberFace, shortLabel, specialFace, wildFace } from '../src/games/playskip/faces.js';
+import { buildHint, cascadeOf, landedCards, landedValue, outcomeSummary, previewPlay, readBuildPiles, readOpponents, seatsAfter, undoWaitingLine } from '../src/games/playskip/tableModel.js';
 import { buildableCardIds, movesBySource, nextSelection, sourcelessMove, targetsFor } from '../src/games/playskip/targeting.js';
 import { clearedPiles, isBigMoment, splitAtClears } from '../src/games/playskip/events.js';
 import { PlaySkipTable } from '../src/games/playskip/PlaySkipTable.jsx';
@@ -22,7 +23,7 @@ import {
 } from '../src/games/playskip/hooks.js';
 import { CALLOUT, withCallout, withoutKind } from '../src/games/playskip/callouts.js';
 import { lowStockAlerts, stackDepths, stockHeat } from '../src/games/playskip/stockPile.js';
-import { NO_STOCK_RUN, isMilestone, isStreak, milestoneMoment, stockRunAfter } from '../src/games/playskip/moments.js';
+import { NO_STOCK_RUN, isMilestone, isStreak, milestoneMoment, stockRunAfter, undoMoment } from '../src/games/playskip/moments.js';
 import { OpponentStrip } from '../src/games/playskip/Opponents.jsx';
 import { StreakBadge } from '../src/games/playskip/StreakBadge.jsx';
 import { wideLayout } from '../src/games/playskip/wideLayout.js';
@@ -83,6 +84,13 @@ describe('PlaySkip faces', () => {
         expect(faceOf({ id: 4, key: 'DIVIDE_2', playedAs: 5 }, DEFINITIONS)).toMatchObject({ big: '5', corner: '÷2', ariaLabel: '÷2, played as 5' });
         expect(shortLabel({ id: 2, key: 'MINUS_1', playedAs: null }, DEFINITIONS)).toBe('−1');
         expect(shortLabel({ id: 3, key: 'TIMES_3', playedAs: null }, DEFINITIONS)).toBe('×3');
+    });
+
+    it('names a card in a sentence, even one this viewer never saw', () => {
+        expect(cardWord({ id: 1, key: 'NUMBER_5' }, DEFINITIONS)).toBe('5');
+        expect(cardWord({ id: 2, key: 'WILD', playedAs: 7 }, DEFINITIONS)).toBe('wild');
+        expect(cardWord({ id: 3, key: 'MINUS_1', playedAs: 11 }, DEFINITIONS)).toBe('−1');
+        expect(cardWord(undefined, DEFINITIONS)).toBe('card');
     });
 
     it('tells special cards that move a pile on from those that take it back by colour', () => {
@@ -258,6 +266,23 @@ describe('PlaySkip events', () => {
         expect(result.current).toBe(played);
     });
 
+    it('plays an undo at once after a run of answers, which move no cards', () => {
+        vi.useFakeTimers();
+        onTestFinished(() => vi.useRealTimers());
+        const { result, rerender } = renderHook(({ match }) => useEventSegments(match), { initialProps: { match: update([], 3) } });
+        for (const commandCount of [4, 5, 6]) {
+            rerender({ match: update([{ type: 'undoAnswered', playerId: commandCount, approve: true }], commandCount) });
+        }
+        const undone = [moved(5, 'build:1', 'hand:2'), { type: 'playUndone', playerId: 2, cardId: 5, buildPile: 1 }];
+        rerender({ match: update(undone, 7) });
+
+        // A step ends on a timer and the next one starts on the redraw after it.
+        for (let step = 0; step < 10; step += 1) {
+            act(() => vi.advanceTimersByTime(1));
+        }
+        expect(result.current).toEqual(undone);
+    });
+
     it('holds the move that ends the game before telling the shell it has played', () => {
         vi.useFakeTimers();
         try {
@@ -429,11 +454,11 @@ describe('PlaySkip callouts', () => {
 
     it('lets the showing one finish, then goes by priority', () => {
         let queue = [];
-        for (const kind of [CALLOUT.STREAK, CALLOUT.STREAK, CALLOUT.LOW_STOCK, CALLOUT.TURN]) {
+        for (const kind of [CALLOUT.STREAK, CALLOUT.UNDO, CALLOUT.STREAK, CALLOUT.LOW_STOCK, CALLOUT.TURN]) {
             queue = withCallout(queue, callout(kind));
         }
-        expect(names(queue)).toEqual(['streak', 'turn', 'lowStock', 'streak']);
-        expect(names(withoutKind(queue, CALLOUT.TURN))).toEqual(['streak', 'lowStock', 'streak']);
+        expect(names(queue)).toEqual(['streak', 'turn', 'lowStock', 'streak', 'undo']);
+        expect(names(withoutKind(queue, CALLOUT.TURN))).toEqual(['streak', 'lowStock', 'streak', 'undo']);
         expect(withoutKind([], CALLOUT.TURN)).toEqual([]);
     });
 
@@ -629,13 +654,13 @@ async function letFlightsLand() {
 const NO_EVENTS = { emit() {} };
 
 /**
- * The table on seat 1's turn, holding `hand` (card keys) with the build piles built up to
+ * A match on seat 1's turn, holding `hand` (card keys) with the build piles built up to
  * `piles`, such as { hand: ['PLUS_2'], piles: [10, 11, 0, 3] }. `stockTop` (a card key) goes on
  * top of seat 1's stock, and `options` are more of the match's options.
  */
-function renderTableWith({ hand, piles, stockTop, options }) {
+function matchWith({ hand, piles, stockTop, options, players = [1, 2] }) {
     const deck = { ...playSkip.defaultOptions.deck, TIMES_2: 2, DIVIDE_2: 2 };
-    const runtime = GameRuntime.create(playSkip, { players: [1, 2], options: { stepCards: true, deck, ...options }, seed: 'preview' });
+    const runtime = GameRuntime.create(playSkip, { players, options: { stepCards: true, deck, ...options }, seed: 'preview' });
     const { cards, zones } = runtime.getStateForTests();
     const moveFromDeck = (key, zoneId) => {
         const cardId = zones.cardsIn('deck').find((candidate) => cards.get(candidate).key === key);
@@ -654,7 +679,12 @@ function renderTableWith({ hand, piles, stockTop, options }) {
             moveFromDeck(`NUMBER_${number}`, `build:${index + 1}`);
         }
     });
+    return runtime;
+}
 
+/** Seat 1's table for a match made by matchWith. */
+function renderTableWith(setup) {
+    const runtime = matchWith(setup);
     const { container } = render(
         <PlaySkipTable match={matchUpdateFor(runtime, 1, [], 0)} players={PLAYERS} me="mia" sendCommand={async () => {}} readOnly={false} />,
     );
@@ -773,6 +803,321 @@ describe('PlaySkip host options', () => {
         expect(roomMadeWith({ handSize: 5, discardPiles: 4 })).toEqual({ forHand: false, forPiles: false });
         expect(roomMadeWith({ handSize: 6, discardPiles: 4 })).toEqual({ forHand: true, forPiles: false });
         expect(roomMadeWith({ handSize: 5, discardPiles: 5 })).toEqual({ forHand: false, forPiles: true });
+    });
+});
+
+// --- Taking a play back -------------------------------------------------------------------
+
+const THREE_PLAYERS = [...PLAYERS, { seat: 3, playerId: 'raf', name: 'Raf', color: '#d0568f', online: true }];
+// Cards take a moment to land, and a callout waits for the flights before it. On a busy machine that
+// takes far longer than waitFor's usual second.
+const SETTLE_TIMEOUT_MS = 10_000;
+const UNDO_TIMEOUT_MS = 30_000;
+
+/** The first legal move of `seat` that puts a card with this key on this build pile. */
+function playOf(runtime, seat, key, buildPile) {
+    const { cards } = runtime.getStateForTests();
+    return wireMoves(runtime, seat).find(({ command }) => command.buildPile === buildPile && cards.get(command.cardId).key === key);
+}
+
+/**
+ * Everybody's table in one match: what a player does in theirs reaches the others as the server's
+ * updates do. at(seat) is a player's table; tap and play are what they do there.
+ */
+function openTables(runtime, players) {
+    const tables = new Map();
+    // Not 0: a new match opens with the "Your turn" callout, which the others would wait behind.
+    let commandCount = 1;
+    const at = (seat) => tables.get(seat).container;
+
+    function tableFor(player, events) {
+        return (
+            <PlaySkipTable
+                match={matchUpdateFor(runtime, player.seat, events, commandCount)}
+                players={players}
+                me={player.playerId}
+                sendCommand={(command) => send(player.seat, command)}
+                readOnly={false}
+            />
+        );
+    }
+
+    async function send(seat, command) {
+        const result = runtime.dispatch({ ...command, playerId: seat });
+        expect(result.ok).toBe(true);
+        commandCount += 1;
+        for (const player of players) {
+            tables.get(player.seat).rerender(tableFor(player, result.events));
+        }
+    }
+
+    async function tap(seat, name) {
+        fireEvent.click(within(at(seat)).getByRole('button', { name }));
+        await letFlightsLand();
+    }
+
+    async function play(seat, key, buildPile) {
+        selectAndTarget(at(seat), playOf(runtime, seat, key, buildPile), runtime.view(seat));
+        await letFlightsLand();
+    }
+
+    for (const player of players) {
+        tables.set(player.seat, render(tableFor(player, [])));
+    }
+    return { at, tap, play };
+}
+
+describe('PlaySkip undo', { timeout: UNDO_TIMEOUT_MS }, () => {
+    const undoButton = (table) => within(table).queryByRole('button', { name: 'Undo' });
+    const questionIn = (table) => within(table).queryByRole('alert')?.textContent ?? null;
+    const hintIn = (table) => table.querySelector('.pc-actions__hint').textContent;
+    const pileHints = (table) => [...table.querySelectorAll('.pc-build__hint')].map((line) => line.textContent);
+    const handIn = (table) => [...table.querySelectorAll('[data-zone-id="hand:1"] .pk-card__big')].map((face) => face.textContent);
+    const calloutIn = (table) => {
+        const parts = table.querySelectorAll('.pk-moment__title, .pk-moment__detail');
+        return [...parts].map((part) => part.textContent);
+    };
+    const eventually = (check) => waitFor(check, { timeout: SETTLE_TIMEOUT_MS });
+    const seesPile = (table, hint) => eventually(() => expect(pileHints(table)[0]).toBe(hint));
+    const seesCallout = (table, lines) => eventually(() => expect(calloutIn(table)).toEqual(lines));
+
+    beforeEach(() => {
+        const wasSkippingAnimations = MotionGlobalConfig.skipAnimations;
+        MotionGlobalConfig.skipAnimations = true;
+        onTestFinished(() => {
+            MotionGlobalConfig.skipAnimations = wasSkippingAnimations;
+        });
+    });
+
+    it('is offered to the player on turn, and only while a play can go back', async () => {
+        const runtime = matchWith({ hand: ['PLUS_2', 'NUMBER_9'], piles: [0, 0, 0, 0], stockTop: 'NUMBER_1' });
+        const { at, play } = openTables(runtime, PLAYERS);
+        expect(undoButton(at(1))).toBeNull();
+
+        await play(1, 'PLUS_2', 1);
+        expect(undoButton(at(1))).not.toBeNull();
+        expect(undoButton(at(2))).toBeNull();
+        // Also while the next card is selected.
+        fireEvent.click(at(1).querySelector('[data-zone-id="hand:1"] button.pk-card'));
+        expect(within(at(1)).getByRole('button', { name: 'Cancel' })).toBeTruthy();
+        expect(undoButton(at(1))).not.toBeNull();
+
+        // A stock play turns up a new card.
+        fireEvent.click(within(at(1)).getByRole('button', { name: 'Cancel' }));
+        await play(1, 'NUMBER_1', 2);
+        expect(undoButton(at(1))).toBeNull();
+    });
+
+    it('asks every other player, says who is still to approve, and puts the card back after the last', async () => {
+        const runtime = matchWith({ hand: ['PLUS_2', 'NUMBER_9'], piles: [3, 0, 0, 0], players: [1, 2, 3] });
+        const { at, tap, play } = openTables(runtime, THREE_PLAYERS);
+        await play(1, 'PLUS_2', 1);
+        await tap(1, 'Undo');
+        expect(undoButton(at(1))).toBeNull();
+        expect(hintIn(at(1))).toBe('Waiting for Jo and Raf to approve. Playing on drops the request.');
+        const question = 'Mia wants to take back the +2 from pile 1';
+        for (const seat of [2, 3]) {
+            expect(questionIn(at(seat))).toBe(question);
+            const answers = within(within(at(seat)).getByRole('group', { name: question })).getAllByRole('button');
+            expect(answers.map((answer) => answer.textContent)).toEqual(['Approve', 'Decline']);
+        }
+
+        await tap(2, 'Approve');
+        expect(questionIn(at(2))).toBeNull();
+        expect(hintIn(at(2))).toBe('You approved. Waiting for Raf.');
+        expect(hintIn(at(1))).toBe('Waiting for Raf to approve. Playing on drops the request.');
+        expect(questionIn(at(3))).toBe(question);
+
+        await tap(3, 'Approve');
+        for (const seat of [1, 2, 3]) {
+            expect(questionIn(at(seat))).toBeNull();
+            await seesPile(at(seat), 'next 4');
+        }
+        await eventually(() => expect(handIn(at(1))).toEqual(['+2', '9']));
+        await seesCallout(at(1), ['Taken back', 'You took back the +2 from pile 1']);
+        await seesCallout(at(2), ['Taken back', 'Mia took back the +2 from pile 1']);
+    });
+
+    it('has its button and who still has to approve in the turn bar, which a phone shows without scrolling', async () => {
+        const runtime = matchWith({ hand: ['PLUS_2', 'NUMBER_9'], piles: [3, 0, 0, 0], players: [1, 2, 3] });
+        const { at, tap, play } = openTables(runtime, THREE_PLAYERS);
+        const turnBar = within(at(1).querySelector('.pc-turnbar'));
+        const status = turnBar.getByRole('status');
+        await play(1, 'PLUS_2', 1);
+        expect(turnBar.getByRole('button', { name: 'Undo' })).toBeTruthy();
+        expect(status.textContent).toBe('Your turn');
+
+        await tap(1, 'Undo');
+        // The turn goes on meanwhile.
+        expect(within(status).getByText('Your turn')).toBeTruthy();
+        const line = within(status).getByText('Waiting for Jo and Raf');
+        // A screen reader gets the whole sentence instead.
+        expect(line.getAttribute('aria-hidden')).toBe('true');
+        expect(within(status).getByText('Waiting for Jo and Raf to approve. Playing on drops the request.')).toBeTruthy();
+
+        await tap(2, 'Approve');
+        expect(line.textContent).toBe('Waiting for Raf');
+        await tap(3, 'Decline');
+        expect(status.textContent).toBe('Your turn');
+    });
+
+    it.each([
+        ['names', ['Gus', 'Jo', 'Raf'], 'Waiting for Gus, Jo and Raf'],
+        ['a number of players when their names are too long', ['Wilhelmina', 'Jo'], 'Waiting for 2 players'],
+        ['even a long name when it is the only one', ['Bartholomew Featherstone'], 'Waiting for Bartholomew Featherstone'],
+    ])('shows %s in the turn bar', (_, names, line) => {
+        const players = names.map((name, index) => ({ seat: index + 2, name }));
+        const waitingFor = players.map((player) => player.seat);
+        expect(undoWaitingLine({ playerId: 1, waitingFor }, players, 1)).toBe(line);
+    });
+
+    it('leaves the play where it is when one player says no', async () => {
+        const runtime = matchWith({ hand: ['PLUS_2', 'NUMBER_9'], piles: [3, 0, 0, 0], players: [1, 2, 3] });
+        const { at, tap, play } = openTables(runtime, THREE_PLAYERS);
+        await play(1, 'PLUS_2', 1);
+        await tap(1, 'Undo');
+        await tap(2, 'Decline');
+
+        expect(undoButton(at(1))).toBeNull();
+        expect(questionIn(at(3))).toBeNull();
+        await seesPile(at(1), 'next 6');
+        await seesCallout(at(1), ['The play stands', 'Jo said no']);
+        await seesCallout(at(2), ['The play stands', 'You said no']);
+        await seesCallout(at(3), ['The play stands', 'Jo said no']);
+    });
+
+    it('lets the player play on meanwhile, which drops the request', async () => {
+        const runtime = matchWith({ hand: ['PLUS_2', 'WILD', 'NUMBER_9'], piles: [3, 0, 0, 0] });
+        const { at, tap, play } = openTables(runtime, PLAYERS);
+        await play(1, 'PLUS_2', 1);
+        await tap(1, 'Undo');
+        await play(1, 'WILD', 2);
+
+        expect(questionIn(at(2))).toBeNull();
+        expect(hintIn(at(2))).toBe('Mia is playing…');
+        await seesCallout(at(2), ['The play stands', 'Mia played on']);
+        // The new play can be asked about.
+        await tap(1, 'Undo');
+        expect(questionIn(at(2))).toBe('Mia wants to take back the wild from pile 2');
+    });
+
+    it("isn't taken for a turn by the players who are asked", async () => {
+        const runtime = matchWith({ hand: ['PLUS_2', 'NUMBER_9'], piles: [3, 0, 0, 0] });
+        const { at, tap, play } = openTables(runtime, PLAYERS);
+        await play(1, 'PLUS_2', 1);
+        await tap(1, 'Undo');
+
+        expect(wireMoves(runtime, 2)).toHaveLength(2);
+        expect(at(2).querySelector('.pc-turn-glow')).toBeNull();
+        expect(at(2).querySelector('.pc-turn-banner')).toBeNull();
+        expect(at(2).querySelector('[data-my-turn]')).toBeNull();
+        expect(calloutIn(at(2))).toEqual([]);
+        // The player asking still has their turn.
+        expect(at(1).querySelector('.pc-turn-banner')).not.toBeNull();
+    });
+
+    it('names a card that went into the deck with its pile, which the others never saw on the table', async () => {
+        const runtime = matchWith({ hand: ['PLUS_2', 'NUMBER_9'], piles: [10, 0, 0, 0] });
+        const { at, tap, play } = openTables(runtime, PLAYERS);
+        await play(1, 'PLUS_2', 1);
+        await seesPile(at(2), 'empty · next 1');
+        await tap(1, 'Undo');
+        expect(questionIn(at(2))).toBe('Mia wants to take back the +2 from pile 1');
+        await tap(2, 'Approve');
+        await seesPile(at(2), 'next 11');
+        await seesCallout(at(2), ['Taken back', 'Mia took back the +2 from pile 1']);
+    });
+
+    it.each([
+        ['nudges a player who forgets their turn', false, ['Your turn']],
+        ["doesn't nudge one who waits for answers", true, []],
+    ])('%s', (_, isAsking, callout) => {
+        vi.useFakeTimers();
+        onTestFinished(() => vi.useRealTimers());
+        const runtime = matchWith({ hand: ['PLUS_2', 'NUMBER_9'], piles: [3, 0, 0, 0] });
+        runtime.dispatch({ ...playOf(runtime, 1, 'PLUS_2', 1).command, playerId: 1 });
+        if (isAsking) {
+            runtime.dispatch({ type: 'askUndo', playerId: 1 });
+        }
+        const { container } = render(
+            <PlaySkipTable match={matchUpdateFor(runtime, 1, [], 2)} players={PLAYERS} me="mia" sendCommand={async () => {}} readOnly={false} />,
+        );
+        act(() => vi.advanceTimersByTime(20_100));
+        expect(calloutIn(container)).toEqual(callout);
+    });
+
+    it('says how each request ended', () => {
+        const textOf = (ending) => {
+            const { title, detail } = undoMoment(ending, '7', PLAYERS, 2);
+            return [title, detail];
+        };
+        expect(textOf({ type: 'playUndone', playerId: 1, cardId: 5, buildPile: 3 })).toEqual(['Taken back', 'Mia took back the 7 from pile 3']);
+        expect(textOf({ type: 'undoAnswered', playerId: 2, approve: false })).toEqual(['The play stands', 'You said no']);
+        expect(textOf({ type: 'undoDropped', playerId: 1 })).toEqual(['The play stands', 'Mia played on']);
+    });
+});
+
+describe('PlaySkip event cues', () => {
+    const CUES = { ...SHELL_CUES, ...gamePluginFor('playskip').cues };
+    const feltBy = (viewerId, event, view) => {
+        const cue = cueFor(event, viewerId, CUES, { muted: false, volume: 1, haptics: true }, view);
+        return cue && { sound: cue.sound, haptic: cue.haptic };
+    };
+    const NOTHING = { sound: null, haptic: null };
+
+    /** Every event of a play by seat 1 and of taking it back, the pile having been cleared by it. */
+    function playAndUndo() {
+        const runtime = matchWith({ hand: ['PLUS_2', 'NUMBER_9'], piles: [10, 0, 0, 0] });
+        const send = (command) => runtime.dispatch(command).events;
+        const { command } = playOf(runtime, 1, 'PLUS_2', 1);
+        const played = send({ ...command, playerId: 1 });
+        const asked = send({ type: 'askUndo', playerId: 1 });
+        const undone = send({ type: 'answerUndo', playerId: 2, cardId: command.cardId, approve: true });
+        return { played, asked, undone, view: runtime.view(2) };
+    }
+
+    it('alerts everyone but the player asking', () => {
+        const { asked, view } = playAndUndo();
+        expect(feltBy(2, asked[0], view)).toEqual({ sound: 'alert', haptic: [40] });
+        expect(feltBy(1, asked[0], view)).toEqual(NOTHING);
+    });
+
+    it('sets off no play sound, burst or streak for an undo, even of a play that cleared its pile', () => {
+        const { played, undone, view } = playAndUndo();
+        const movesOf = (events) => events.filter((event) => event.type === 'cardMoved');
+        expect(clearedPiles(played)).toEqual([1]);
+        for (const move of movesOf(played)) {
+            expect(feltBy(2, move, view).sound).toBe('flick');
+        }
+
+        // The ten cards of the pile and the one played.
+        expect(movesOf(undone)).toHaveLength(11);
+        for (const move of movesOf(undone)) {
+            expect(feltBy(2, move, view)).toEqual(NOTHING);
+        }
+        expect(isBigMoment(undone)).toBe(false);
+        expect(splitAtClears(undone)).toEqual([undone]);
+        const run = { seat: 1, count: 3 };
+        expect(stockRunAfter(run, undone)).toBe(run);
+    });
+
+    it('chimes for your turn, and not for an answer to give in somebody else\'s', () => {
+        // The shell sends the event to anyone who has just got moves to make.
+        const view = { turn: { playerId: 1 } };
+        expect(feltBy(1, { type: 'turnStarted', playerId: 1 }, view)).toEqual({ sound: 'chime', haptic: [20, 40, 20] });
+        expect(feltBy(2, { type: 'turnStarted', playerId: 2 }, view)).toEqual(NOTHING);
+    });
+
+    it('still chimes for a turn that starts before its player has answered', () => {
+        // They had moves already, so the shell sends nothing: this is the game's own event.
+        const runtime = matchWith({ hand: ['PLUS_2', 'NUMBER_9'], piles: [3, 0, 0, 0] });
+        runtime.dispatch({ ...playOf(runtime, 1, 'PLUS_2', 1).command, playerId: 1 });
+        runtime.dispatch({ type: 'askUndo', playerId: 1 });
+        const discard = runtime.legalMoves(1).find((move) => move.command.type === 'discard');
+        const { events } = runtime.dispatch(discard.command);
+        const started = events.find((event) => event.type === 'turnStarted');
+        expect(feltBy(2, started, runtime.view(2)).sound).toBe('chime');
+        expect(feltBy(1, started, runtime.view(1))).toBeNull();
     });
 });
 

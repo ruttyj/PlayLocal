@@ -1,9 +1,9 @@
 // PlaySkip's plugin: the table (PlaySkipTable.jsx), the rules sheet, the lobby thumbnail and the
-// host's deck editor (DeckEditor.jsx).
+// host's decks (DeckGallery.jsx).
 import { OPERATIONS } from '@play/game-playskip/special-cards';
 import { RulesPages } from '../placeholder/RulesPages.jsx';
 import { ThumbnailScene } from '../placeholder/ThumbnailScene.jsx';
-import { DeckEditor } from './DeckEditor.jsx';
+import { DeckGallery } from './DeckGallery.jsx';
 import { numberFace, specialFace, wildFace } from './faces.js';
 import { PlaySkipTable } from './PlaySkipTable.jsx';
 
@@ -15,6 +15,10 @@ const RULE_PAGES = [
         cards: [numberFace(1), numberFace(2), numberFace(3)],
     },
     { heading: 'Your turn', body: 'Your hand fills up: to 5 cards, unless the host chose another number. Play from your hand, the top of your stock or your discard piles. Discard one to end.' },
+    {
+        heading: 'Undo',
+        body: 'In your turn you can ask to take back your last play, then the one before it, if every other player approves. A play from your stock or one that filled your hand brought out new cards, so it stays, and so do the plays before it.',
+    },
     { heading: 'Wilds', body: 'A wild counts as whatever number the pile needs.', cards: [wildFace(), wildFace(7)] },
     {
         heading: 'Special cards',
@@ -25,7 +29,7 @@ const RULE_PAGES = [
 
 export const id = 'playskip';
 export const Table = PlaySkipTable;
-export const OptionsEditor = DeckEditor;
+export const OptionsEditor = DeckGallery;
 
 export function RulesSheet({ open, onOpenChange }) {
     return <RulesPages open={open} onOpenChange={onOpenChange} title="PlaySkip rules" pages={RULE_PAGES} />;

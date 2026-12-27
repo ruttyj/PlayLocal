@@ -27,38 +27,55 @@ test('PlaySkip: three players play a short match to the end', async ({ openPhone
     await expectResultsEverywhere(table.players);
 });
 
-test('PlaySkip: the host makes up a special card, saves the deck as a preset, picks it again and plays it', async ({ openPhone, server }) => {
+test('PlaySkip: the host makes a deck, changes, uses, renames, copies and deletes it, and plays with it', async ({ openPhone, server }) => {
     const table = await openRoom(openPhone, server);
-    const { host } = table;
+    const { host, guests: [guest] } = table;
     await chooseGame(host, 'playskip');
     await host.page.getByRole('button', { name: 'Change game' }).tap();
-    const dialog = host.page.getByRole('dialog', { name: 'Choose a game' });
+    const sheet = host.page.getByRole('dialog', { name: 'Choose a game' });
+    const deck = (name) => sheet.getByRole('listitem', { name, exact: true });
+    const isTripleDeck = ({ options }) => options.stepCards && options.deck.TIMES_3 === 30 && options.deck.WILD === 19;
 
-    await dialog.getByRole('switch', { name: 'Special cards' }).tap();
-    await host.waitForRoom((room) => room.options.stepCards, 'the special cards to be on');
-    await dialog.getByLabel('Operation').selectOption('TIMES');
-    await dialog.getByLabel('Amount').fill('3');
-    await dialog.getByRole('button', { name: 'Add card' }).tap();
-    await host.waitForRoom((room) => room.options.deck.TIMES_3 === 1, 'the ×3 card');
-    await dialog.getByLabel('×3 cards', { exact: true }).fill('30');
-    await host.page.keyboard.press('Enter');
-    await host.waitForRoom((room) => room.options.deck.TIMES_3 === 30, 'thirty ×3 cards');
+    await sheet.getByRole('button', { name: 'New deck' }).tap();
+    const newDeck = host.page.getByRole('dialog', { name: 'New deck' });
+    await newDeck.getByLabel('Deck name').fill('Triple night');
+    await newDeck.getByRole('button', { name: 'times' }).tap();
+    await newDeck.getByLabel('Amount', { exact: true }).fill('3');
+    await newDeck.getByRole('button', { name: 'Add ×3' }).tap();
+    await newDeck.getByLabel('×3 cards', { exact: true }).fill('30');
+    await newDeck.getByRole('button', { name: 'Save', exact: true }).tap();
+    await expect(deck('Triple night')).toContainText('192 cards');
+    // Saving a deck changes nothing in the room.
+    await expect(deck('Standard')).toHaveAttribute('aria-current', 'true');
 
-    await dialog.getByText('Edit deck · 210 cards').tap();
-    const moreWilds = dialog.getByRole('button', { name: 'More Wild cards' });
-    await moreWilds.tap();
-    await host.waitForRoom((room) => room.options.deck.WILD === 19, 'one more wild');
-    // Disabled while the room answered, which only a real browser takes the focus away for.
-    await expect(moreWilds).toBeFocused();
+    await deck('Triple night').getByRole('button', { name: 'Edit' }).tap();
+    const editor = host.page.getByRole('dialog', { name: 'Edit deck' });
+    await editor.getByRole('button', { name: 'More Wild cards' }).tap();
+    await editor.getByRole('button', { name: 'Save and use' }).tap();
+    await host.waitForRoom(isTripleDeck, 'the deck as it was saved');
+    await expect(deck('Triple night')).toHaveAttribute('aria-current', 'true');
+    await expect(guest.page.getByText('Special cards ×3')).toBeVisible();
 
-    await dialog.getByLabel('Preset name').fill('Triple night');
-    await dialog.getByRole('button', { name: 'Save' }).tap();
-    await expect(dialog.getByRole('button', { name: 'Triple night', exact: true })).toHaveAttribute('aria-pressed', 'true');
-    await dialog.getByRole('button', { name: 'Standard' }).tap();
-    await host.waitForRoom((room) => !room.options.stepCards && room.options.deck.TIMES_3 === undefined, 'the standard deck');
-    await dialog.getByRole('button', { name: 'Triple night', exact: true }).tap();
-    await host.waitForRoom((room) => room.options.stepCards && room.options.deck.TIMES_3 === 30, 'the saved deck');
-    await dialog.getByRole('button', { name: 'Play PlaySkip' }).tap();
+    await deck('Triple night').getByRole('button', { name: 'Rename' }).tap();
+    const renaming = host.page.getByRole('dialog', { name: 'Rename Triple night' });
+    await renaming.getByLabel('Deck name').fill('Triple party');
+    await renaming.getByRole('button', { name: 'Rename' }).tap();
+
+    await deck('Standard').getByRole('button', { name: 'Use' }).tap();
+    await host.waitForRoom((room) => !room.options.stepCards, 'the standard deck');
+    await deck('Triple party').getByRole('button', { name: 'Use' }).tap();
+    await host.waitForRoom(isTripleDeck, 'the saved deck again');
+
+    await deck('Triple party').getByRole('button', { name: 'Duplicate' }).tap();
+    await deck('Triple party copy').getByRole('button', { name: 'Delete' }).tap();
+    await expect(deck('Triple party copy')).toBeHidden();
+    // The toast lies over the open sheet, which must neither keep the tap nor close on it.
+    await host.page.getByRole('button', { name: 'Undo' }).tap();
+    await deck('Triple party copy').getByRole('button', { name: 'Delete' }).tap();
+    await expect(deck('Triple party copy')).toBeHidden();
+    await expect(deck('Triple party')).toHaveAttribute('aria-current', 'true');
+
+    await sheet.getByRole('button', { name: 'Play PlaySkip' }).tap();
     await readyAndStart(table);
 
     const result = await autoplay(table.players, playSkip);

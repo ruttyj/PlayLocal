@@ -19,6 +19,7 @@ flowchart BT
     subgraph E2E["End to end (Playwright)"]
         Flows["flows.spec.js<br/>host link, room, invite, lobby, results"]
         GamesE["games.spec.js<br/>every game played by tapping the real UI<br/>on phone-sized Chromium"]
+        UndoE["undo.spec.js<br/>a PlaySkip play taken back,<br/>and one that stands"]
     end
     Unit --> Server --> E2E
 ```

@@ -302,13 +302,13 @@ stateDiagram-v2
     direction LR
     [*] --> draw
     draw --> play : onEnter drawForTurn<br/>(fill hand)
-    play --> play : playCard
+    play --> play : playCard /<br/>askUndo / answerUndo
     play --> done : discard / endTurn
     done --> draw : onEnter finishTurn<br/>(next player)
     play --> [*] : stock empty (a winner)
 ```
 
-`draw` and `done` are transient. Only `play` waits for a player (`playCard`, `discard`, `endTurn`).
+`draw` and `done` are transient. Only `play` waits for a player: the one on turn (`playCard`, `discard`, `endTurn`, `askUndo`), and anyone asked to approve an undo (`answerUndo`).
 
 The host's options are `stockSize`, `handSize` (what a hand is filled to, 1 to 10), `discardPiles` (how many each player has, 1 to 6), `stepCards` (whether the special cards are in play) and `deck`, how many there are of each card, as a flat `{ KEY: count }` of at most 1000 cards. The numbers and wilds are always listed, though a count can be 0. Special cards are optional, and the host can list any of them: the key is an operation and an amount from 1 to 99, such as `PLUS_2`, `MINUS_1`, `TIMES_3` or `DIVIDE_2`.
 
@@ -322,6 +322,14 @@ A special card goes on any build pile, but × and ÷ not on an empty one, and mo
 **To add an operation,** add one entry at the end of `OPERATIONS` in `games/playskip/src/specialCards.js`: its symbol, whether it may go on an empty pile (`fitsEmptyPile`) and a `(value, amount) -> whole number`. The option check, the rules, the card definitions, the faces, the play previews and the deck editor all follow that table. The web client imports the same file as `@play/game-playskip/special-cards`, so it must stay free of imports.
 
 The default counts, twelve +2s and six −1s, keep the average move at 1. A deck that can't be dealt is refused; an unbalanced one only gets a warning in the web client's deck editor.
+
+### Taking a play back
+
+The player on turn can ask to take back their last play (`askUndo`). Every other player gets an `answerUndo { cardId, approve }` move for each answer. Once all of them have approved, the play is undone, and the one before it can be asked about next. One "no" and the play stands, with every play before it. The request holds nothing up: playing on, discarding or ending the turn drops it, so a player who is away can't block the table.
+
+Only plays that showed nobody a new card can go back: from the hand or a discard pile, and without a hand refill that drew a card. A play from the stock turns its next card over, so it stands, and so do the plays before it.
+
+`undo.js` keeps all of this on `state.turn`: for each play that can still go back, where the card came from and what lay on its build pile. An undo moves those cards back, out of the deck too if the play completed the pile, and leaves the rest of the deck in the order it is in. The view shows everyone the open request as `undoRequest: { playerId, card, buildPile, approvedBy, waitingFor }`, or null. Naming the card gives nothing away, because it was played face up.
 
 ## PlayFlip
 

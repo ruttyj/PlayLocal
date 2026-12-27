@@ -22,9 +22,9 @@ import {
     useZoneAnchor,
     useZoneTransitions,
 } from '@play/ui-kit';
-import { cascadeFace, faceOf } from './faces.js';
+import { cardWord, cascadeFace, faceOf } from './faces.js';
 import { CALLOUT } from './callouts.js';
-import { isBigMoment } from './events.js';
+import { isBigMoment, undoEnding } from './events.js';
 import {
     useCallouts,
     useClearBursts,
@@ -41,8 +41,19 @@ import {
     useTurnTitle,
     useWideLayout,
 } from './hooks.js';
-import { lowStockMoment, milestoneMoment, turnMoment } from './moments.js';
-import { countOf, handZoneId, nameOf, outcomeSummary, readBuildPiles, readOpponents, readOwnBoard } from './tableModel.js';
+import { lowStockMoment, milestoneMoment, turnMoment, undoMoment } from './moments.js';
+import {
+    countOf,
+    handZoneId,
+    nameOf,
+    outcomeSummary,
+    readBuildPiles,
+    readOpponents,
+    readOwnBoard,
+    undoQuestion,
+    undoWaitingLine,
+    undoWaitingText,
+} from './tableModel.js';
 import { sourcelessMove } from './targeting.js';
 import { OpponentStrip } from './Opponents.jsx';
 import { BuildRow } from './BuildPiles.jsx';
@@ -53,7 +64,7 @@ const NO_MOVES = [];
 // Moves into a zone this screen doesn't draw (another player's hand) fly to that player's seat.
 const PER_PLAYER_KINDS = ['hand', 'stock', 'discard'];
 // How long each big callout shows.
-const CALLOUT_MS = { [CALLOUT.TURN]: 1200, [CALLOUT.LOW_STOCK]: 1600, [CALLOUT.STREAK]: 1700 };
+const CALLOUT_MS = { [CALLOUT.TURN]: 1200, [CALLOUT.LOW_STOCK]: 1600, [CALLOUT.STREAK]: 1700, [CALLOUT.UNDO]: 1600 };
 const COMPACT_QUERY = '(orientation: landscape) and (max-height: 520px)';
 // What the table is laid out around. The host can choose more, which playskip.css then makes room for
 // (data-big-hand, data-many-piles).
@@ -72,9 +83,21 @@ function DeckPill({ count }) {
     );
 }
 
-function TurnWho({ turnSeat, mySeat, players }) {
+/** undoRequest: the open request to take a play back, which in the viewer's turn is their own, or null. */
+function TurnWho({ turnSeat, mySeat, players, undoRequest }) {
     if (turnSeat === null) {
         return <span className="text-tx-2">Match over</span>;
+    }
+    if (turnSeat === mySeat && undoRequest) {
+        return (
+            <span className="pc-turn-banner" data-waiting="">
+                Your turn
+                <span className="pc-turn-banner__waiting" aria-hidden="true">
+                    {undoWaitingLine(undoRequest, players, mySeat)}
+                </span>
+                <span className="sr-only">{undoWaitingText(undoRequest, players, mySeat)}</span>
+            </span>
+        );
     }
     if (turnSeat === mySeat) {
         return <span className="pc-turn-banner">Your turn</span>;
@@ -89,12 +112,42 @@ function TurnWho({ turnSeat, mySeat, players }) {
     );
 }
 
-function TurnBar({ turnSeat, mySeat, players, deckCount }) {
+/** Whether another player may take their last play back, with this viewer's answers (their legal moves). */
+function UndoPrompt({ question, answers, isSending, onSend }) {
+    return (
+        <div className="pc-ask" role="group" aria-label={question}>
+            <p className="pc-ask__question" role="alert">
+                {question}
+            </p>
+            {answers.map((move) => (
+                <button
+                    key={move.label}
+                    type="button"
+                    className={move.command.approve ? 'btn-primary btn-sm' : 'btn-ghost btn-sm'}
+                    disabled={isSending}
+                    onClick={() => onSend(move.command)}
+                >
+                    {move.label}
+                </button>
+            ))}
+        </div>
+    );
+}
+
+/** Whose turn it is, or `prompt` in its place, Undo (`undo` is that move, or null) and the draw pile. */
+function TurnBar({ turnSeat, mySeat, players, undoRequest, deckCount, prompt, undo, isSending, onSend }) {
     return (
         <div className="pc-turnbar">
-            <div className="pc-turnbar__who" role="status" aria-live="polite">
-                <TurnWho turnSeat={turnSeat} mySeat={mySeat} players={players} />
-            </div>
+            {prompt ?? (
+                <div className="pc-turnbar__who" role="status" aria-live="polite">
+                    <TurnWho turnSeat={turnSeat} mySeat={mySeat} players={players} undoRequest={undoRequest} />
+                </div>
+            )}
+            {undo && (
+                <button type="button" className="btn-ghost btn-sm pc-undo" disabled={isSending} onClick={() => onSend(undo.command)}>
+                    Undo
+                </button>
+            )}
             <DeckPill count={deckCount} />
         </div>
     );
@@ -102,12 +155,15 @@ function TurnBar({ turnSeat, mySeat, players, deckCount }) {
 
 // --- Actions --------------------------------------------------------------------
 
-/** The line under the hand: what to do now, Cancel while a card is selected, End turn when allowed. */
-function ActionBar({ targeting, endTurn, isMyTurn, isSending, waitingFor, onSend }) {
+/**
+ * The line under the hand: what to do now, Cancel while a card is selected, End turn when allowed.
+ * undoWaiting: who still has to answer about an undo, for the viewer who asked or approved, or null.
+ */
+function ActionBar({ targeting, endTurn, isMyTurn, isSending, waitingFor, undoWaiting, onSend }) {
     if (!isMyTurn) {
         return (
             <div className="pc-actions">
-                <span className="pc-actions__hint text-tx-2">{waitingFor}</span>
+                <span className="pc-actions__hint text-tx-2">{undoWaiting ?? waitingFor}</span>
             </div>
         );
     }
@@ -126,7 +182,7 @@ function ActionBar({ targeting, endTurn, isMyTurn, isSending, waitingFor, onSend
     if (endTurn) {
         return (
             <div className="pc-actions">
-                <span className="pc-actions__hint">Nothing left to draw.</span>
+                <span className="pc-actions__hint">{undoWaiting ?? 'Nothing left to draw.'}</span>
                 <button type="button" className="btn-primary btn-sm" disabled={isSending} onClick={() => onSend(endTurn.command)}>
                     End turn
                 </button>
@@ -136,7 +192,9 @@ function ActionBar({ targeting, endTurn, isMyTurn, isSending, waitingFor, onSend
 
     return (
         <div className="pc-actions">
-            <span className="pc-actions__hint">Tap a card, then where it goes, or drag it there. Discard one to end your turn.</span>
+            <span className="pc-actions__hint">
+                {undoWaiting ?? 'Tap a card, then where it goes, or drag it there. Discard one to end your turn.'}
+            </span>
         </div>
     );
 }
@@ -164,10 +222,10 @@ function TurnGlow({ isCalm }) {
 
 /**
  * Everything that makes a noise about the state of the match: the viewer's turn (and a nudge when
- * they don't notice it), stocks running out and streaks. Returns the callout to show now and the
- * current run of stock cards.
+ * they don't notice it), stocks running out, streaks, and how a request to take a play back ended.
+ * Returns the callout to show now and the current run of stock cards.
  */
-function useAnnouncements({ match, players, mySeat, isMyTurn, isBusy, activity }) {
+function useAnnouncements({ match, segment, seenCards, players, mySeat, isMyTurn, isBusy, activity }) {
     const { moment, add, drop } = useCallouts();
     const announce = (kind, shown) => add({ kind, moment: shown, holdMs: CALLOUT_MS[kind] });
 
@@ -193,6 +251,15 @@ function useAnnouncements({ match, players, mySeat, isMyTurn, isBusy, activity }
 
     useLowStock(match, mySeat, (alert) => announce(CALLOUT.LOW_STOCK, lowStockMoment(alert, players, mySeat)));
     const run = useStreak(match, mySeat, (reached) => announce(CALLOUT.STREAK, milestoneMoment(reached, players, mySeat)));
+    useEffect(() => {
+        const ending = undoEnding(segment);
+        if (ending !== null) {
+            const card = cardWord(seenCards.get(ending.cardId), match.view.definitions);
+            announce(CALLOUT.UNDO, undoMoment(ending, card, players, mySeat));
+        }
+        // Once per segment.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [segment]);
 
     return { moment, run };
 }
@@ -287,7 +354,10 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
     const legalMoves = readOnly ? NO_MOVES : match.legalMoves ?? NO_MOVES;
     const outcome = match.outcome ?? view.outcome ?? null;
     const turnSeat = outcome ? null : view.turn?.playerId ?? null;
-    const isMyTurn = legalMoves.length > 0;
+    // Not only whether there are moves: answering a request is one, and comes in another player's turn.
+    const isMyTurn = turnSeat === mySeat && legalMoves.length > 0;
+    const { undoRequest } = view;
+    const undoAnswers = legalMoves.filter((move) => move.command.type === 'answerUndo');
 
     const { send, isSending } = useCommandSender(sendCommand);
     const targeting = useTargeting(legalMoves, send, isSending);
@@ -313,11 +383,13 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
     const hasMoved = useHasMoved(isMyTurn, match.commandCount);
     const { moment, run } = useAnnouncements({
         match,
+        segment,
+        seenCards,
         players,
         mySeat,
         isMyTurn,
-        // Holding a card or waiting for the server is not forgetting to play.
-        isBusy: isSending || drag.dragging !== null,
+        // Holding a card or waiting for the server or for an answer is not forgetting to play.
+        isBusy: isSending || drag.dragging !== null || Boolean(undoRequest),
         activity: `${match.commandCount}:${targeting.selectedCardId}`,
     });
     const isCompact = useMediaQuery(COMPACT_QUERY);
@@ -325,6 +397,14 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
 
     const selectedCard = seenCards.get(targeting.selectedCardId) ?? null;
     const summary = outcomeSummary(outcome, players, mySeat);
+    const hasAskedOrApproved = Boolean(undoRequest) && !undoRequest.waitingFor.includes(mySeat);
+    // Two lines at most: a third, of long names, would push the hand up.
+    const undoWaiting = hasAskedOrApproved ? <span className="line-clamp-2">{undoWaitingText(undoRequest, players, mySeat)}</span> : null;
+    let prompt = null;
+    if (undoAnswers.length > 0) {
+        const question = undoQuestion(undoRequest, players, mySeat, definitions);
+        prompt = <UndoPrompt question={question} answers={undoAnswers} isSending={isSending} onSend={send} />;
+    }
 
     return (
         <div
@@ -340,6 +420,7 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
         >
             {isMyTurn && <TurnGlow isCalm={hasMoved || targeting.selectedCardId !== null} />}
             <FullScreenMoment moment={outcome ? null : moment} />
+            {isCompact && prompt}
             <div className="pc-left">
                 <OpponentStrip
                     opponents={opponents}
@@ -353,7 +434,17 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
                 {summary ? (
                     <OutcomeBanner summary={summary} />
                 ) : (
-                    <TurnBar turnSeat={turnSeat} mySeat={mySeat} players={players} deckCount={countOf(view, 'deck')} />
+                    <TurnBar
+                        turnSeat={turnSeat}
+                        mySeat={mySeat}
+                        players={players}
+                        undoRequest={undoRequest}
+                        deckCount={countOf(view, 'deck')}
+                        prompt={isCompact ? null : prompt}
+                        undo={sourcelessMove(legalMoves, 'askUndo')}
+                        isSending={isSending}
+                        onSend={send}
+                    />
                 )}
                 <BuildRow
                     piles={readBuildPiles(view)}
@@ -385,6 +476,7 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
                     isMyTurn={isMyTurn}
                     isSending={isSending}
                     waitingFor={waitingText({ outcome, readOnly, turnSeat, players, mySeat })}
+                    undoWaiting={undoWaiting}
                     onSend={send}
                 />
             </div>

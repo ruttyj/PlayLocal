@@ -1,6 +1,28 @@
-// PlaySkip's rows for the F2 cue table. The shell already plays the shared rows (turn start,
-// card moved, refused, won/lost) for every update, so the table plays only these.
+// PlaySkip's rows for the F2 cue table. The shell plays its own rows (turn start, card moved,
+// refused, won/lost) for every update, with PLAYSKIP_EVENT_CUES over them (registry.js `cues`); the
+// table plays PLAYSKIP_CUES.
+import { SHELL_CUES } from '@play/ui-kit';
+import { isUndoMove } from './events.js';
 import { isMilestone } from './moments.js';
+
+const isOnTurn = (viewerId, view) => view.turn.playerId === viewerId;
+
+export const PLAYSKIP_EVENT_CUES = {
+    // The shell sends this whenever the viewer gets moves to make, and an answer to give is one.
+    turnStarted: {
+        who: 'self',
+        haptic: (event, viewerId, view) => (isOnTurn(viewerId, view) ? SHELL_CUES.turnStarted.haptic : null),
+        sound: (event, viewerId, view) => (isOnTurn(viewerId, view) ? SHELL_CUES.turnStarted.sound : null),
+    },
+    // A card taken back is not a card played.
+    cardMoved: { ...SHELL_CUES.cardMoved, sound: (event) => (isUndoMove(event) ? null : SHELL_CUES.cardMoved.sound) },
+    // Somebody asks to take their last play back: everyone else has an answer to give.
+    undoAsked: {
+        who: 'all',
+        haptic: (event, viewerId) => (event.playerId === viewerId ? null : SHELL_CUES.requestOpened.haptic),
+        sound: (event, viewerId) => (event.playerId === viewerId ? null : SHELL_CUES.requestOpened.sound),
+    },
+};
 
 export const PLAYSKIP_CUES = {
     // A card added to a streak (the table's own event, hooks.js useStreak): bigger at a milestone,

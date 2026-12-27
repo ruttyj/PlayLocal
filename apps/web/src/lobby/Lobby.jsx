@@ -26,8 +26,9 @@ import { formatOptionValue, inviteUrl, lobbyAction, optionFields, readyResetReas
 function OptionPills({ game, options }) {
     const fields = optionFields(game.defaultOptions, options, game.plugin.options);
     const changed = fields.filter((field) => !field.isDefault);
+    // One that lists the special cards may need more than a line.
     return changed.map((field) => (
-        <span key={field.key} className="pill">
+        <span key={field.key} className="pill h-auto min-h-6 whitespace-normal rounded-[12px] py-0.5">
             {field.label} {formatOptionValue(field)}
         </span>
     ));

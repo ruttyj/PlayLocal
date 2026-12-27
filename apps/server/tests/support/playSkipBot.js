@@ -1,7 +1,7 @@
 // A PlaySkip player for server tests, the same strategy as games/playskip/tests/bot.js but
 // reading only a seat's MatchUpdate: it plays the first card that fits a build pile (stock top,
 // then discard pile tops, then hand; numbers before wilds), else discards its highest hand
-// card, else ends its turn. Returns null when the seat has nothing to do.
+// card, else ends its turn. Returns null when it isn't the seat's turn, or the match is over.
 
 const DISCARD_PILE_COUNT = 4;
 
@@ -92,7 +92,9 @@ function chooseDiscard(view) {
 
 export function nextPlaySkipCommand(update) {
     const { view, legalActions, commandCount } = update;
-    if (legalActions.length === 0) {
+    // A seat asked to approve an undo has moves too, but not its turn.
+    const isOnTurn = view.turn.playerId === view.viewerId;
+    if (!isOnTurn || legalActions.length === 0) {
         return null;
     }
 

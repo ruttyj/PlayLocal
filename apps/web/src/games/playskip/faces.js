@@ -6,7 +6,7 @@
 // A card as the view sends it: { id, key, playedAs? }, where key is 'NUMBER_7', 'WILD' or
 // 'TIMES_3' and view.definitions maps each key to { number }, { tags: ['wild'] } or
 // { tags: ['special'], operation, amount }.
-import { OPERATIONS, TOP_NUMBER, specialLabel } from '@play/game-playskip/special-cards';
+import { OPERATIONS, TOP_NUMBER, parseSpecialKey, specialLabel } from '@play/game-playskip/special-cards';
 
 // Dark enough to read on the ivory paper, which is why 7 and 8 are ochres rather than yellows.
 const NUMBER_TONES = {
@@ -49,10 +49,13 @@ export function wildFace(playedAs = null) {
     };
 }
 
-/** A special card's { operation, amount }, or null for any other card. */
+/** A special card's { operation, amount } from its definition (falling back to its key), or null for any other card. */
 export function specialOf(card, definitions) {
     const definition = definitions?.[card.key];
-    return definition?.operation ? definition : null;
+    if (definition) {
+        return definition.operation ? definition : null;
+    }
+    return parseSpecialKey(card.key);
 }
 
 /** A special card: '×3' in hand, or the number it took the pile to on a build pile. */
@@ -128,4 +131,15 @@ export function shortLabel(card, definitions) {
         return specialLabel(special);
     }
     return String(numberOf(card, definitions));
+}
+
+/** The card in a sentence, after 'the': '7', 'wild' or '+2', and 'card' for one this viewer never saw. */
+export function cardWord(card, definitions) {
+    if (!card) {
+        return 'card';
+    }
+    if (isWildCard(card, definitions)) {
+        return 'wild';
+    }
+    return shortLabel(card, definitions);
 }

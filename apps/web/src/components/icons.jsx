@@ -80,6 +80,57 @@ export function PlusIcon(props) {
     );
 }
 
+export function CloseIcon(props) {
+    return (
+        <Icon {...props}>
+            <path d="M6 6l12 12M18 6L6 18" />
+        </Icon>
+    );
+}
+
+export function CheckIcon(props) {
+    return (
+        <Icon {...props}>
+            <path d="M5 12.5l4.5 4.5L19 7.5" />
+        </Icon>
+    );
+}
+
+export function PencilIcon(props) {
+    return (
+        <Icon {...props}>
+            <path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 013 3L8 19z" />
+            <path d="M14.5 6.5l3 3" />
+        </Icon>
+    );
+}
+
+export function TagIcon(props) {
+    return (
+        <Icon {...props}>
+            <path d="M3.5 5.5a2 2 0 012-2H12l8.5 8.5-8 8L4 11.5z" />
+            <circle cx="8.2" cy="8.2" r="1" />
+        </Icon>
+    );
+}
+
+export function CopyIcon(props) {
+    return (
+        <Icon {...props}>
+            <rect x="9" y="8" width="11" height="13" rx="2" />
+            <path d="M5 16V5a2 2 0 012-2h9" />
+        </Icon>
+    );
+}
+
+export function TrashIcon(props) {
+    return (
+        <Icon {...props}>
+            <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" />
+        </Icon>
+    );
+}
+
 export function MicIcon(props) {
     return (
         <Icon {...props}>

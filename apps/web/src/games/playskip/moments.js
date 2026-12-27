@@ -1,5 +1,6 @@
-// PlaySkip's callouts: your turn, a stock pile running out, and a player's streak (stock cards
-// played in one turn, which is what wins the race). Pure, so it is tested without React.
+// PlaySkip's callouts: your turn, a stock pile running out, a player's streak (stock cards
+// played in one turn, which is what wins the race), and how a request to take a play back ended.
+// Pure, so it is tested without React.
 import { nameOf } from './tableModel.js';
 
 // From this many stock cards in a turn, a counter shows on the player's stock pile.
@@ -85,6 +86,19 @@ export function lowStockMoment({ seat, count }, players, mySeat) {
         look: 'stamp',
         celebrate: isLastCard,
     };
+}
+
+/**
+ * The ui-kit FullScreenMoment for how a request to take a play back ended (events.js undoEnding).
+ * card names the card asked about (faces.js cardWord).
+ */
+export function undoMoment(ending, card, players, mySeat) {
+    const name = nameOf(players, ending.playerId, mySeat);
+    if (ending.type === 'playUndone') {
+        return { key: 'undo-done', title: 'Taken back', detail: `${name} took back the ${card} from pile ${ending.buildPile}`, look: 'stamp' };
+    }
+    const reason = ending.type === 'undoDropped' ? 'played on' : 'said no';
+    return { key: 'undo-refused', title: 'The play stands', detail: `${name} ${reason}`, look: 'stamp' };
 }
 
 /** The ui-kit FullScreenMoment for the viewer's turn; `showing` counts them, so each one stamps. */

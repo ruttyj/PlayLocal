@@ -48,9 +48,9 @@ Lay properties into districts, bank money, and play action cards to charge rent,
   <img src="docs/images/playskip.png" alt="PlaySkip table: four shared build piles, your stock and discard piles, and your hand" width="300">
 </p>
 
-Build the four shared piles upward from 1 to 12, using cards from your hand, your stock and your discard piles. Wilds stand in for any number. Discard a card to end your turn. The first player to empty their stock pile wins.
+Build the four shared piles upward from 1 to 12, using cards from your hand, your stock and your discard piles. Wilds stand in for any number. Discard a card to end your turn. The first player to empty their stock pile wins. If every other player approves, you can take back your last play, as long as it brought out no new card.
 
-The host can change how many cards a hand holds, how many discard piles each player has and how many of each card are in the deck, add special cards of their own that change a pile's number, such as +2, −1, ×3 or ÷2, and save decks as presets.
+The host can change how many cards a hand holds and how many discard piles each player has, and build decks: how many there are of each card, with special cards of their own that change a pile's number, such as +2, −1, ×3 or ÷2. Decks are saved to use, change or copy later.
 
 ### PlayFlip
 

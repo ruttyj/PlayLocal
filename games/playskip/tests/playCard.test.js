@@ -235,7 +235,7 @@ describe('PlaySkip: playing onto build piles', () => {
             expectOk(playCard(runtime, 1, one, 1));
 
             assert.deepEqual(runtime.view(1).zones['hand:1'], { count: 0, cards: [] });
-            assert.deepEqual(runtime.legalActions(1), ['endTurn']);
+            assert.deepEqual(runtime.legalActions(1), ['endTurn', 'askUndo']);
         });
     });
 });

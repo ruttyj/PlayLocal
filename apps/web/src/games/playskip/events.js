@@ -2,8 +2,10 @@
 // without React.
 //
 // The events PlaySkip sends: cardMoved { cardId, from, to } (cardId null when this viewer may
-// not see the card), turnStarted { playerId }, buildPileCleared { pileNumber }, gameBlocked {}
-// and core's phaseChanged.
+// not see the card), turnStarted { playerId }, buildPileCleared { pileNumber }, gameBlocked {},
+// core's phaseChanged, and for taking a play back undoAsked { playerId, cardId, buildPile },
+// undoAnswered { playerId, approve }, playUndone { playerId, cardId, buildPile } and
+// undoDropped { playerId } (the player asking carried on with their turn).
 
 /** A card leaving a build pile for the deck: one of the twelve moves of a pile clearing. */
 export function isClearMove(event) {
@@ -53,4 +55,28 @@ export function clearedPiles(events) {
 /** Big moments get the cinematic timing (F1): a pile completing 12 and clearing. */
 export function isBigMoment(events) {
     return clearedPiles(events).length > 0;
+}
+
+/**
+ * A move of an undo: the card going from its build pile back to where it was played from, or a card
+ * that was under it coming back out of the deck.
+ */
+export function isUndoMove(event) {
+    if (event.type !== 'cardMoved') {
+        return false;
+    }
+    const leavesPile = Boolean(event.from?.startsWith('build:')) && event.to !== 'deck';
+    const returnsToPile = event.from === 'deck' && event.to.startsWith('build:');
+    return leavesPile || returnsToPile;
+}
+
+/** The event that ended a request to take a play back (undone, refused or dropped), or null. */
+export function undoEnding(events) {
+    for (const event of events) {
+        const isRefusal = event.type === 'undoAnswered' && !event.approve;
+        if (event.type === 'playUndone' || event.type === 'undoDropped' || isRefusal) {
+            return event;
+        }
+    }
+    return null;
 }
