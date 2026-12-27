@@ -50,7 +50,7 @@ Lay properties into districts, bank money, and play action cards to charge rent,
 
 Build the four shared piles upward from 1 to 12, using cards from your hand, your stock and your discard piles. Wilds stand in for any number. Discard a card to end your turn. The first player to empty their stock pile wins.
 
-The host can change how many of each card are in the deck, add special cards of their own that change a pile's number, such as +2, −1, ×3 or ÷2, and save decks as presets.
+The host can change how many cards a hand holds, how many discard piles each player has and how many of each card are in the deck, add special cards of their own that change a pile's number, such as +2, −1, ×3 or ÷2, and save decks as presets.
 
 ### PlayFlip
 

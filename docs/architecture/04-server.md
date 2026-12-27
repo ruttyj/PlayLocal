@@ -493,9 +493,10 @@ sequenceDiagram
 
 - **Guests** have no password. The identity cookie holds `<playerId>.<token>`, signed with `SESSION_SECRET` (generated and saved in `DATA_DIR` when unset). The database stores only the token's hash, so a forged or edited cookie fails, while a refresh or reconnect finds the same player.
 - **The server host** proves itself with the **host token** made at boot. The launcher passes it as `HOST_TOKEN` and uses it as `Authorization: Bearer` for `/api/host/*`. The host's browser opens `/?hostToken=...`, and the client exchanges it (`POST /api/identity/host`) for a second cookie, `play_host`, bound to the player *and* the current token. That cookie stops working when the server restarts with a new token.
+- **Another device of the same guest** signs in with a **resume code**, `<playerId>.<random>`, which the match screen shows as a QR code. `POST /api/identity/resume-code` makes one for the caller, and `IdentityService` keeps it in memory with the caller's own `play_id` value. `POST /api/identity/resume` spends it and sets that cookie on the new device, so both are signed in. A code works once, for 5 minutes, and a guest's new code replaces their last one. `play_host` is not passed on.
 - **Boundary validation**: every HTTP body, room action body, realtime message and game command is checked by `@play/protocol` before reaching a service (size, depth, plain JSON, type names, limits). Game commands are then checked again by the game's own guards.
 - **Origin check** on the WebSocket upgrade stops another site's page from opening a socket with the player's cookies.
-- **Rate limits**: guest creation (30 per minute per address), realtime messages per socket, and open sockets per player and per address.
+- **Rate limits**: `POST` requests to `/api/identity` and below (30 per minute per address, counted together), realtime messages per socket, and open sockets per player and per address.
 - **Trust proxy** defaults to loopback: `cloudflared` on the same machine is the only proxy whose `X-Forwarded-*` headers are believed, so `req.ip` and `req.secure` are right through the tunnel.
 - **Errors reveal nothing**: unknown errors become a logged 500 with "Something went wrong". A room the caller isn't in answers 404, not 403, so room ids can't be probed.
 

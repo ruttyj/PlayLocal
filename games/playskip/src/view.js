@@ -13,6 +13,7 @@ import { outcome } from './outcome.js';
 //     buildPiles: [{ buildPile, value, needs }],   value 0 = empty; needs = the next number
 //     turn: { playerId, phase },
 //     outcome,                              null while the match is on
+//     settings: { handSize, discardPiles }, what the host chose
 //     definitions,                          the card definitions, by key
 //   }
 
@@ -33,6 +34,7 @@ const view = (state, viewerId) => {
         buildPiles: viewBuildPiles(state),
         turn: { playerId: state.turn.playerId, phase: phases.current(state) },
         outcome: outcome(state),
+        settings: { ...state.settings },
         definitions: state.cards.definitionsInPlay(),
     };
 };

@@ -32,10 +32,12 @@ describe('deck balance', () => {
         const { PLUS_2, MINUS_1, ...ordinary } = DEFAULTS.deck;
         const warningsFor = (counts) => specialCardWarnings({ stepCards: true, deck: { ...ordinary, ...counts } });
 
-        // ×2 pulls 4.5 ahead and ÷2 holds back 4, so eight and nine of them cancel out.
+        // ×2 pulls 5 ahead and ÷2 holds back 4.3, so eight and nine of them all but cancel out.
         expect(warningsFor({ TIMES_2: 8, DIVIDE_2: 9 })).toEqual([]);
         expect(warningsFor({ TIMES_2: 8 })).toEqual([expect.stringMatching(/special cards.* fill faster/)]);
         expect(warningsFor({ DIVIDE_2: 9 })).toEqual([expect.stringMatching(/special cards.* sliding back/)]);
+        // A ×12 pulls 65 ahead, and 36 of −1 hold back 72. It would be 59.5 with the empty piles it can't go on.
+        expect(warningsFor({ TIMES_12: 1, MINUS_1: 36 })).toEqual([]);
         // One bigger than ordinary for each one smaller: no drift, but too many of them.
         expect(warningsFor({ PLUS_2: 30, TIMES_1: 30 })).toEqual([expect.stringMatching(/one card in five is a special card/)]);
         expect(warningsFor({})).toEqual([]);
@@ -63,7 +65,7 @@ describe('deck balance', () => {
             const deck = Object.fromEntries(Object.keys(DEFAULTS.deck).map((key) => [key, copies]));
             const balanced = { ...deck, ...balancedStepCards(deck) };
             expect(specialCardWarnings({ stepCards: true, deck: balanced })).toEqual([]);
-            expect(playSkip.validateOptions({ stockSize: 5, stepCards: true, deck: balanced })).toBeNull();
+            expect(playSkip.validateOptions({ ...DEFAULTS, stockSize: 5, stepCards: true, deck: balanced })).toBeNull();
         }
     });
 

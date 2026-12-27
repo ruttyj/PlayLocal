@@ -22,7 +22,7 @@ import {
     useZoneAnchor,
     useZoneTransitions,
 } from '@play/ui-kit';
-import { faceOf } from './faces.js';
+import { cascadeFace, faceOf } from './faces.js';
 import { CALLOUT } from './callouts.js';
 import { isBigMoment } from './events.js';
 import {
@@ -55,6 +55,10 @@ const PER_PLAYER_KINDS = ['hand', 'stock', 'discard'];
 // How long each big callout shows.
 const CALLOUT_MS = { [CALLOUT.TURN]: 1200, [CALLOUT.LOW_STOCK]: 1600, [CALLOUT.STREAK]: 1700 };
 const COMPACT_QUERY = '(orientation: landscape) and (max-height: 520px)';
+// What the table is laid out around. The host can choose more, which playskip.css then makes room for
+// (data-big-hand, data-many-piles).
+const USUAL_HAND_SIZE = 5;
+const USUAL_DISCARD_PILES = 4;
 
 // --- Turn bar -------------------------------------------------------------------
 
@@ -207,8 +211,10 @@ function OutcomeBanner({ summary }) {
 
 // --- Hand -----------------------------------------------------------------------
 
-function HandArea({ cards, definitions, mySeat, inFlight, targeting, isMyTurn, isCompact, cardWidth, dragHandleProps }) {
-    const handCards = cards.map((card) => ({ id: card.id, face: faceOf(card, definitions) }));
+function HandArea({ cards, hasBigHand, definitions, mySeat, inFlight, targeting, isMyTurn, isCompact, cardWidth, dragHandleProps }) {
+    // A big hand overlaps so far that a card may show only its corner, so a wild needs its star there.
+    const faceInHand = hasBigHand ? cascadeFace : faceOf;
+    const handCards = cards.map((card) => ({ id: card.id, face: faceInHand(card, definitions) }));
     return (
         <div className="pc-hand">
             <Hand
@@ -235,9 +241,9 @@ function flightCard(flight, size, width, seenCards, definitions) {
     return <Card face={faceOf(card, definitions)} size={size} style={style} />;
 }
 
-/** The CSS variables playskip.css reads: how many discard piles a player has, and the desktop layout's sizes. */
-function tableStyle(discardPiles, wide) {
-    const style = { '--pc-discard-piles': discardPiles };
+/** The CSS variables playskip.css reads: the match's hand size and discard piles, and the desktop layout's sizes. */
+function tableStyle({ handSize, discardPiles }, wide) {
+    const style = { '--pc-hand-size': handSize, '--pc-discard-piles': discardPiles };
     if (wide) {
         style['--pc-build-w'] = `${wide.build}px`;
         style['--pc-opp-w'] = `${wide.opponent}px`;
@@ -290,6 +296,10 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
     const opponents = readOpponents(view, players, mySeat);
     const board = readOwnBoard(view, mySeat);
     const discardPiles = board.discards.length;
+    const hasManyPiles = discardPiles > USUAL_DISCARD_PILES;
+    // What the hand is filled to: how many cards are in it changes with every play.
+    const handSize = view.settings?.handSize;
+    const hasBigHand = handSize > USUAL_HAND_SIZE;
     const wide = useWideLayout(opponents.length, discardPiles);
     const segment = useEventSegments(match, onPlayedThrough);
     const bursts = useClearBursts(segment);
@@ -321,15 +331,25 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
             className="pc-table"
             data-wide={wide ? '' : undefined}
             data-stacked={wide?.isStacked ? '' : undefined}
+            data-big-hand={hasBigHand ? '' : undefined}
+            data-many-piles={hasManyPiles ? '' : undefined}
             data-reduced={reduced ? '' : undefined}
             data-choosing={targeting.selectedCardId === null ? undefined : ''}
-            style={tableStyle(discardPiles, wide)}
+            style={tableStyle({ handSize, discardPiles }, wide)}
             onClick={(event) => clearOnBackgroundTap(event, targeting)}
         >
             {isMyTurn && <TurnGlow isCalm={hasMoved || targeting.selectedCardId !== null} />}
             <FullScreenMoment moment={outcome ? null : moment} />
             <div className="pc-left">
-                <OpponentStrip opponents={opponents} turnSeat={turnSeat} definitions={definitions} inFlight={inFlight} isWide={Boolean(wide)} run={run} />
+                <OpponentStrip
+                    opponents={opponents}
+                    turnSeat={turnSeat}
+                    definitions={definitions}
+                    inFlight={inFlight}
+                    run={run}
+                    hasManyPiles={hasManyPiles}
+                    wideCardWidth={wide?.opponent ?? null}
+                />
                 {summary ? (
                     <OutcomeBanner summary={summary} />
                 ) : (
@@ -349,6 +369,7 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
                 <OwnBoard board={board} mySeat={mySeat} run={run} definitions={definitions} inFlight={inFlight} targeting={targeting} dragHandleProps={dragHandleProps} />
                 <HandArea
                     cards={board.hand}
+                    hasBigHand={hasBigHand}
                     definitions={definitions}
                     mySeat={mySeat}
                     inFlight={inFlight}

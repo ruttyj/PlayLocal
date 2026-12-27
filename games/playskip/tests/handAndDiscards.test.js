@@ -123,6 +123,12 @@ describe('PlaySkip: hand size and discard piles', () => {
             );
         });
 
+        it('tells every player both, so their table can make room', () => {
+            const runtime = startPlaySkip({ options: { handSize: 7, discardPiles: 3 } });
+
+            assert.deepEqual(runtime.view(2).settings, { handSize: 7, discardPiles: 3 });
+        });
+
         it('plays a match saved before they existed with 5 cards and 4 piles', () => {
             const runtime = startPlaySkip();
             for (let turn = 0; turn < 6; turn += 1) {

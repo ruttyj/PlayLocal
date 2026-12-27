@@ -58,11 +58,14 @@ export function specialOf(card, definitions) {
 /** A special card: '×3' in hand, or the number it took the pile to on a build pile. */
 export function specialFace({ operation, amount }, playedAs = null) {
     const label = specialLabel({ operation, amount });
+    const { apply, fitsEmptyPile } = OPERATIONS[operation];
     // Tried on a full pile, where every operation shows which way it goes.
-    const movesOn = OPERATIONS[operation].apply(TOP_NUMBER, amount) >= TOP_NUMBER;
+    const movesOn = apply(TOP_NUMBER, amount) >= TOP_NUMBER;
     const tone = movesOn ? FORWARD_TONE : BACK_TONE;
     if (playedAs === null) {
-        return { tone, big: label, corner: label, label: 'Any pile', ariaLabel: label };
+        // An empty pile shows a 0 on the table.
+        const goesOn = fitsEmptyPile ? 'Any pile' : 'Not on 0';
+        return { tone, big: label, corner: label, label: goesOn, ariaLabel: label };
     }
     return { tone, big: String(playedAs), corner: label, ariaLabel: `${label}, played as ${playedAs}` };
 }

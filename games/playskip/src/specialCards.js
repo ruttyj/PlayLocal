@@ -18,11 +18,9 @@
 const OPERATIONS = {
     PLUS: { symbol: '+', fitsEmptyPile: true, apply: (value, amount) => value + amount },
     MINUS: { symbol: '−', fitsEmptyPile: true, apply: (value, amount) => value - amount },
-    // Temporary: × and ÷ may go on an empty pile until match 802a003a ends. A ×3 was played that way
-    // in it before the rule, and its saved moves must still replay. Then set both to false again.
-    TIMES: { symbol: '×', fitsEmptyPile: true, apply: (value, amount) => value * amount },
+    TIMES: { symbol: '×', fitsEmptyPile: false, apply: (value, amount) => value * amount },
     // Rounds down: 7 ÷ 2 is 3.
-    DIVIDE: { symbol: '÷', fitsEmptyPile: true, apply: (value, amount) => Math.floor(value / amount) },
+    DIVIDE: { symbol: '÷', fitsEmptyPile: false, apply: (value, amount) => Math.floor(value / amount) },
 };
 
 // --- Limits -----------------------------------------------------------

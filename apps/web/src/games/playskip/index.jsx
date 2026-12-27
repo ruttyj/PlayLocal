@@ -18,7 +18,7 @@ const RULE_PAGES = [
     { heading: 'Wilds', body: 'A wild counts as whatever number the pile needs.', cards: [wildFace(), wildFace(7)] },
     {
         heading: 'Special cards',
-        body: 'Only when the host adds them. They go on any pile and change its number, round past 12: a +2 on 11 makes 1, a −2 on an empty pile makes 10.',
+        body: 'Only when the host adds them. They go on any pile and change its number, round past 12: a +2 on 11 makes 1, a −2 on an empty pile makes 10. Only × and ÷ can’t go on an empty pile.',
         cards: Object.keys(OPERATIONS).map((operation) => specialFace({ operation, amount: 2 })),
     },
 ];

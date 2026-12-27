@@ -143,6 +143,11 @@
         display: block;
     }
 
+    /* A game's full-screen moments play over sheets, but not over a code someone is scanning. */
+    .pk-sheet:has(.qr-card) {
+        z-index: 46;
+    }
+
     .qr-card__dots {
         fill: var(--paper-ink);
     }

@@ -41,6 +41,8 @@ flowchart LR
 | `GET /api/identity` | cookie | | `IdentityView` (401 without a name) |
 | `POST /api/identity` | none (rate limited) | `{ displayName, hostToken? }` | `IdentityView`; sets `play_id` (and `play_host` with a good `hostToken`). Renames an existing caller |
 | `POST /api/identity/host` | cookie (rate limited) | `{ hostToken }` | `IdentityView`; sets `play_host`. 403 bad token, 401 no name yet |
+| `POST /api/identity/resume-code` | cookie (rate limited) | | `{ code }`: signs one other device in as the caller |
+| `POST /api/identity/resume` | none (rate limited) | `{ code }` | 204; sets `play_id` to the guest the code is for. 404 `not_found` when it has expired, was used or never existed |
 | `GET /api/rooms` | cookie | | `{ rooms }`: the caller's open rooms |
 | `POST /api/rooms` | cookie | `{ gameId?, options? }` | `{ room }` (runs `create`) |
 | `POST /api/rooms/join` | cookie | `{ code }` | `{ room }` (finds the open room by code, runs `join`) |
@@ -229,6 +231,7 @@ Two different ids name a player: `playerId` is the guest's UUID, used for rooms 
 | `requestId` | at most 64 characters |
 | Option numbers | whole, absolute value at most 1,000,000 |
 | Open rooms per guest host | 3 (the server host has no cap) |
+| Resume code (`RESUME_CODE_LIFETIME_MS`) | 5 minutes, one use, one per guest |
 | Voice SDP (`MAX_VOICE_SDP_LENGTH`) | 12 KiB |
 
 `validateGameCommand` also refuses a command that carries `playerId`: the server sets it from the sender's seat, so a client can't act for another seat.
@@ -240,7 +243,7 @@ Two different ids name a player: `playerId` is the guest's UUID, used for rooms 
 | `bad_request` | 400 | malformed body or field |
 | `payload_too_large` | 413 | body over the limit |
 | `rate_limited` | 429 | too many requests, messages or sockets |
-| `not_found` | 404 | no such API route |
+| `not_found` | 404 | no such API route, or a resume code that is no longer good |
 | `unauthenticated` | 401 | no identity cookie (choose a name first) |
 | `not_server_host` | 403 | bad host token, or guest rooms are off |
 | `forbidden_origin` | 403 | WebSocket from another site's page |

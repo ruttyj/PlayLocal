@@ -3,7 +3,7 @@
 // anything else is the host's choice, so these are warnings.
 //
 // An ordinary card moves a build pile on by 1. A special card's pull is how much further than that
-// it moves one on average: 1 for a +2, -2 for a -1, 4.5 for a ×2. When the pulls in a deck cancel
+// it moves one on average: 1 for a +2, -2 for a -1, 5 for a ×2. When the pulls in a deck cancel
 // out, as two +2s for every -1 do, piles complete at the usual pace.
 import { OPERATIONS, TOP_NUMBER, specialCardsIn } from '@play/game-playskip/special-cards';
 
@@ -12,7 +12,7 @@ const PLUS_TWOS_PER_MINUS_ONE = 2;
 const ORDINARY_CARDS_PER_MINUS_ONE = 27;
 // How far the average move may be from 1 before the host is told.
 const MAX_DRIFT = 0.05;
-// Special cards fit anywhere, so past this share of the deck the numbers hardly matter.
+// Special cards fit almost anywhere, so past this share of the deck the numbers hardly matter.
 const MAX_SPECIAL_SHARE = 0.2;
 
 function countOrdinary(deck) {
@@ -48,13 +48,15 @@ export function hasOnlyStepCards(deck) {
     return specialCardsIn(deck).every(({ key }) => key === 'PLUS_2' || key === 'MINUS_1' || deck[key] === 0);
 }
 
-/** How much further than an ordinary card a special card moves a pile, averaged over every value it can be at. */
+/** How much further than an ordinary card a special card moves a pile, averaged over every value it can be played on. */
 function pullOf({ operation, amount }) {
+    const { apply, fitsEmptyPile } = OPERATIONS[operation];
+    const lowest = fitsEmptyPile ? 0 : 1;
     let moved = 0;
-    for (let value = 0; value < TOP_NUMBER; value += 1) {
-        moved += OPERATIONS[operation].apply(value, amount) - value;
+    for (let value = lowest; value < TOP_NUMBER; value += 1) {
+        moved += apply(value, amount) - value;
     }
-    return moved / TOP_NUMBER - 1;
+    return moved / (TOP_NUMBER - lowest) - 1;
 }
 
 /** How far the special cards take the average move from the usual 1, up or down. */

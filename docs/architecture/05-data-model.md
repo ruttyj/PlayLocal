@@ -2,13 +2,14 @@
 
 The server keeps everything in one SQLite file, `DATA_DIR/play.db`, through one `better-sqlite3` connection (`database/Database.js`). The connection runs in WAL mode with `synchronous = NORMAL`, and foreign keys are on.
 
-Two kinds of state live outside the database:
+Some state lives outside the database:
 
 | In memory | Why it isn't stored |
 |---|---|
 | Live `GameRuntime`s (`MatchService`'s `live` map) | a cache: rebuilt from the database by replay whenever it is missing |
 | Presence (`PresenceService`) | "online" is a fact about open sockets, which a restart closes anyway |
 | Voice sessions (`VoiceService`) | a voice session is a peer connection between open sockets, which a restart closes anyway |
+| Resume codes (`IdentityService`) | each stands for a guest's cookie, whose token the database never sees; a restart only costs making a new one |
 | Room sequence numbers (`RoomChannels`) | tied to the boot's epoch; a new epoch makes every client resync |
 
 ## Entity-relationship diagram

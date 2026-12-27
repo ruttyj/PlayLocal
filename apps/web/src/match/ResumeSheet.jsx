@@ -7,8 +7,9 @@ import { QrCode } from '@/components/QrCode.jsx';
 import { resumeUrl } from '@/identity/resumeCode.js';
 import { inviteUrl } from '@/lobby/lobbyLogic.js';
 
-// As large as fits: this link is twice as long as an invite's, which makes the code finer.
-const QR_SIZE = 'min(320px, 80vw, 60dvh)';
+// As large as fits, since this link is twice as long as an invite's, which makes the code finer.
+// The 175px is the sheet around it: a phone held sideways has little height to spare.
+const QR_SIZE = 'min(320px, 80vw, 100dvh - 175px)';
 
 function ResumeQrCode({ roomCode }) {
     const config = useServerConfig();

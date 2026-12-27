@@ -34,6 +34,7 @@ const DEFINITIONS = {
     WILD: { tags: ['wild'] },
     PLUS_2: { tags: ['special'], operation: 'PLUS', amount: 2 },
     MINUS_1: { tags: ['special'], operation: 'MINUS', amount: 1 },
+    MINUS_12: { tags: ['special'], operation: 'MINUS', amount: 12 },
     TIMES_3: { tags: ['special'], operation: 'TIMES', amount: 3 },
     DIVIDE_2: { tags: ['special'], operation: 'DIVIDE', amount: 2 },
 };
@@ -76,9 +77,9 @@ describe('PlaySkip faces', () => {
     });
 
     it('draws special cards as their operation and amount, or the number they took the pile to', () => {
-        expect(faceOf({ id: 1, key: 'PLUS_2', playedAs: null }, DEFINITIONS)).toMatchObject({ big: '+2', ariaLabel: '+2' });
+        expect(faceOf({ id: 1, key: 'PLUS_2', playedAs: null }, DEFINITIONS)).toMatchObject({ big: '+2', label: 'Any pile', ariaLabel: '+2' });
         expect(faceOf({ id: 2, key: 'MINUS_1', playedAs: 11 }, DEFINITIONS)).toMatchObject({ big: '11', corner: '−1', ariaLabel: '−1, played as 11' });
-        expect(faceOf({ id: 3, key: 'TIMES_3', playedAs: null }, DEFINITIONS)).toMatchObject({ big: '×3', corner: '×3', label: 'Any pile' });
+        expect(faceOf({ id: 3, key: 'TIMES_3', playedAs: null }, DEFINITIONS)).toMatchObject({ big: '×3', corner: '×3', label: 'Not on 0' });
         expect(faceOf({ id: 4, key: 'DIVIDE_2', playedAs: 5 }, DEFINITIONS)).toMatchObject({ big: '5', corner: '÷2', ariaLabel: '÷2, played as 5' });
         expect(shortLabel({ id: 2, key: 'MINUS_1', playedAs: null }, DEFINITIONS)).toBe('−1');
         expect(shortLabel({ id: 3, key: 'TIMES_3', playedAs: null }, DEFINITIONS)).toBe('×3');
@@ -129,9 +130,8 @@ describe('PlaySkip table model', () => {
         expect(textOn(8, 'TIMES_3')).toBe('×3 makes 12 · clears');
         expect(textOn(7, 'TIMES_3')).toBe('×3 makes it 9 · clears');
         expect(textOn(2, 'TIMES_3')).toBe('×3 makes it 6');
-        expect(textOn(0, 'TIMES_3')).toBe('×3 leaves it empty');
         expect(textOn(1, 'DIVIDE_2')).toBe('÷2 empties it');
-        expect(textOn(0, 'DIVIDE_2')).toBe('÷2 leaves it empty');
+        expect(textOn(0, 'MINUS_12')).toBe('−12 leaves it empty');
     });
 
     it('shows the number of the last card that landed while others fly', () => {
@@ -155,11 +155,18 @@ describe('PlaySkip table model', () => {
         expect(seatsAfter([1, 2, 3], 3)).toEqual([1, 2]);
         expect(seatsAfter([1, 2], 9)).toEqual([1, 2]);
         const players = [{ seat: 1, name: 'Mia' }, { seat: 2, name: 'Jo' }, { seat: 3, name: 'Raf' }];
-        const view = { players: [1, 2, 3], zones: { 'stock:3': { count: 4, top: { id: 5, key: 'NUMBER_5' } } } };
+        const view = {
+            players: [1, 2, 3],
+            zones: {
+                'stock:3': { count: 4, top: { id: 5, key: 'NUMBER_5' } },
+                'discard:3:1': { count: 0, cards: [] },
+                'discard:3:2': { count: 1, cards: [{ id: 6, key: 'NUMBER_12' }] },
+            },
+        };
         const opponents = readOpponents(view, players, 2);
         expect(opponents.map((opponent) => opponent.name)).toEqual(['Raf', 'Mia']);
         expect(opponents[0].stock).toEqual({ zoneId: 'stock:3', count: 4, top: { id: 5, key: 'NUMBER_5' } });
-        expect(opponents[0].discards).toHaveLength(4);
+        expect(opponents[0].discards.map((pile) => [pile.zoneId, pile.count])).toEqual([['discard:3:1', 0], ['discard:3:2', 1]]);
     });
 
     it('holds back cards still flying onto a pile', () => {
@@ -275,14 +282,14 @@ describe('PlaySkip events', () => {
 
 describe('PlaySkip desktop layout', () => {
     it('keeps the phone layout in small windows', () => {
-        expect(wideLayout({ width: 390, height: 844, opponentCount: 1 })).toBeNull();
-        expect(wideLayout({ width: 1280, height: 500, opponentCount: 1 })).toBeNull();
+        expect(wideLayout({ width: 390, height: 844, opponentCount: 1, discardPiles: 4 })).toBeNull();
+        expect(wideLayout({ width: 1280, height: 500, opponentCount: 1, discardPiles: 4 })).toBeNull();
     });
 
     it('grows the cards with the window, held back by its shorter side', () => {
-        const laptop = wideLayout({ width: 1280, height: 720, opponentCount: 1 });
-        const monitor = wideLayout({ width: 1920, height: 1080, opponentCount: 1 });
-        const tallAndNarrow = wideLayout({ width: 1000, height: 1400, opponentCount: 1 });
+        const laptop = wideLayout({ width: 1280, height: 720, opponentCount: 1, discardPiles: 4 });
+        const monitor = wideLayout({ width: 1920, height: 1080, opponentCount: 1, discardPiles: 4 });
+        const tallAndNarrow = wideLayout({ width: 1000, height: 1400, opponentCount: 1, discardPiles: 4 });
         expect(monitor.build).toBeGreaterThan(laptop.build);
         expect(monitor.hand).toBeLessThan(monitor.build);
         expect(tallAndNarrow.build).toBeLessThan(monitor.build);
@@ -291,10 +298,19 @@ describe('PlaySkip desktop layout', () => {
     });
 
     it('shrinks the opponents to fit five side by side', () => {
-        const one = wideLayout({ width: 1280, height: 720, opponentCount: 1 });
-        const five = wideLayout({ width: 1280, height: 720, opponentCount: 5 });
+        const one = wideLayout({ width: 1280, height: 720, opponentCount: 1, discardPiles: 4 });
+        const five = wideLayout({ width: 1280, height: 720, opponentCount: 5, discardPiles: 4 });
         expect(five.build).toBe(one.build);
         expect(five.opponent).toBeLessThan(one.opponent);
+    });
+
+    it('shrinks the cards to fit more discard piles, yours beside your hand and every opponent\'s', () => {
+        const four = wideLayout({ width: 1000, height: 900, opponentCount: 3, discardPiles: 4 });
+        const six = wideLayout({ width: 1000, height: 900, opponentCount: 3, discardPiles: 6 });
+        expect(six.isStacked).toBe(false);
+        // Two more piles are a build pile's width more, in a row of six and a half.
+        expect(six.build).toBeLessThan(four.build * 0.9);
+        expect(six.opponent).toBeLessThan(four.opponent);
     });
 });
 
@@ -312,10 +328,10 @@ describe('PlaySkip discard piles', () => {
         return { seat, name: `P${seat}`, online: true, handCount: 5, stock: { zoneId: `stock:${seat}`, count: 0, top: null }, discards };
     }
 
-    function renderStrip(opponents, inFlight = new Set()) {
+    function renderStrip(opponents, { inFlight = new Set(), hasManyPiles = false, wideCardWidth = null } = {}) {
         return render(
             <ZoneTransitionProvider>
-                <OpponentStrip opponents={opponents} turnSeat={1} definitions={DEFINITIONS} inFlight={inFlight} isWide={false} run={NO_STOCK_RUN} />
+                <OpponentStrip opponents={opponents} turnSeat={1} definitions={DEFINITIONS} inFlight={inFlight} run={NO_STOCK_RUN} hasManyPiles={hasManyPiles} wideCardWidth={wideCardWidth} />
             </ZoneTransitionProvider>,
         );
     }
@@ -353,8 +369,18 @@ describe('PlaySkip discard piles', () => {
     });
 
     it('leaves out a card that is still flying there', () => {
-        const { getByLabelText } = renderStrip([opponentWith(2, CARDS.slice(0, 3))], new Set([3]));
+        const { getByLabelText } = renderStrip([opponentWith(2, CARDS.slice(0, 3))], { inFlight: new Set([3]) });
         expect(getByLabelText('Discard 1: 12, on 12')).toBeTruthy();
+    });
+
+    it('turns cards into tiles on the desktop only when more piles than usual leave them too narrow', () => {
+        const hasTiles = (layout) => {
+            const { container } = renderStrip([opponentWith(2, CARDS), opponentWith(3, [])], layout);
+            return container.querySelector('.pc-mini') !== null;
+        };
+        expect(hasTiles({ hasManyPiles: true, wideCardWidth: 25 })).toBe(true);
+        expect(hasTiles({ hasManyPiles: true, wideCardWidth: 26 })).toBe(false);
+        expect(hasTiles({ hasManyPiles: false, wideCardWidth: 20 })).toBe(false);
     });
 });
 
@@ -604,11 +630,12 @@ const NO_EVENTS = { emit() {} };
 
 /**
  * The table on seat 1's turn, holding `hand` (card keys) with the build piles built up to
- * `piles`, such as { hand: ['PLUS_2'], piles: [10, 11, 0, 3] }.
+ * `piles`, such as { hand: ['PLUS_2'], piles: [10, 11, 0, 3] }. `stockTop` (a card key) goes on
+ * top of seat 1's stock, and `options` are more of the match's options.
  */
-function renderTableWith({ hand, piles }) {
+function renderTableWith({ hand, piles, stockTop, options }) {
     const deck = { ...playSkip.defaultOptions.deck, TIMES_2: 2, DIVIDE_2: 2 };
-    const runtime = GameRuntime.create(playSkip, { players: [1, 2], options: { stepCards: true, deck }, seed: 'preview' });
+    const runtime = GameRuntime.create(playSkip, { players: [1, 2], options: { stepCards: true, deck, ...options }, seed: 'preview' });
     const { cards, zones } = runtime.getStateForTests();
     const moveFromDeck = (key, zoneId) => {
         const cardId = zones.cardsIn('deck').find((candidate) => cards.get(candidate).key === key);
@@ -619,6 +646,9 @@ function renderTableWith({ hand, piles }) {
         zones.move(cardId, 'deck', NO_EVENTS);
     }
     hand.forEach((key) => moveFromDeck(key, 'hand:1'));
+    if (stockTop) {
+        moveFromDeck(stockTop, 'stock:1');
+    }
     piles.forEach((value, index) => {
         for (let number = 1; number <= value; number += 1) {
             moveFromDeck(`NUMBER_${number}`, `build:${index + 1}`);
@@ -648,8 +678,8 @@ describe('PlaySkip play previews', () => {
         ['a wild on every pile', 'WILD', [4, 11, 0, 7], ['5', '12 clears', '1', '8']],
         ['+2 landing on 12 and going past it', 'PLUS_2', [10, 11, 0, 3], ['12 clears', '1 clears', '2', '5']],
         ['−1 emptying a pile and wrapping below 0', 'MINUS_1', [1, 0, 5, 11], ['0', '11', '4', '10']],
-        ['×2 on an empty pile, on 12 and past it', 'TIMES_2', [0, 6, 7, 5], ['0', '12 clears', '2 clears', '10']],
-        ['÷2 rounding, and emptying a pile', 'DIVIDE_2', [1, 7, 8, 0], ['0', '3', '4', '0']],
+        ['×2 landing on 12 and going past it, but not on an empty pile', 'TIMES_2', [0, 6, 7, 5], [null, '12 clears', '2 clears', '10']],
+        ['÷2 rounding, and emptying a pile, but not on an empty one', 'DIVIDE_2', [1, 7, 8, 0], ['0', '3', '4', null]],
     ])('shows %s', (_, key, piles, previews) => {
         const container = renderTableWith({ hand: [key, 'NUMBER_9'], piles });
         expect(previewsIn(container)).toEqual([null, null, null, null]);
@@ -696,10 +726,53 @@ describe('PlaySkip play previews', () => {
         }
     });
 
+    it.each(['TIMES_2', 'DIVIDE_2'])('neither lights an empty pile for %s nor takes it there', (key) => {
+        const litFor = (piles) => {
+            const container = renderTableWith({ hand: [key], piles });
+            fireEvent.click(handCard(container));
+            const lit = [...container.querySelectorAll('.pc-build [data-targetable]')];
+            expect(container.querySelectorAll('.pc-build [data-drop-key]')).toHaveLength(lit.length);
+            return lit.map((slot) => slot.getAttribute('data-drop-key'));
+        };
+        expect(litFor([0, 3, 0, 5])).toEqual(['build:2', 'build:4']);
+        expect(litFor([0, 0, 0, 0])).toEqual([]);
+    });
+
+    it.each(['TIMES_2', 'DIVIDE_2'])('hints that %s on your stock can be played only once a pile has cards', (key) => {
+        const isHinted = (piles) => {
+            const container = renderTableWith({ hand: ['NUMBER_9'], piles, stockTop: key });
+            return container.querySelector('[data-zone-id="stock:1"] .pc-playable') !== null;
+        };
+        expect(isHinted([0, 0, 0, 0])).toBe(false);
+        expect(isHinted([0, 3, 0, 0])).toBe(true);
+    });
+
     it('shows 0 on an empty build pile, and leaves empty discard piles blank', () => {
         const container = renderTableWith({ hand: ['NUMBER_9'], piles: [0, 3, 0, 0] });
         expect([...container.querySelectorAll('.pc-build__empty')].map((slot) => slot.textContent)).toEqual(['0', '0', '0']);
         expect([...container.querySelectorAll('.pc-discard__empty')].map((slot) => slot.textContent)).toEqual(['', '', '', '']);
+    });
+});
+
+describe('PlaySkip host options', () => {
+    it.each([1, 4, 6])('draws the %i discard piles each player of the match has, and takes a card onto any of yours', (discardPiles) => {
+        const container = renderTableWith({ hand: ['NUMBER_9'], piles: [0, 0, 0, 0], options: { discardPiles } });
+        expect(container.querySelectorAll('.pc-opp-discard')).toHaveLength(discardPiles);
+        expect(container.querySelectorAll('.pc-discard')).toHaveLength(discardPiles);
+
+        fireEvent.click(container.querySelector('[data-zone-id="hand:1"] button.pk-card'));
+        expect(container.querySelectorAll('button.pc-discard[data-targetable]')).toHaveLength(discardPiles);
+    });
+
+    it('makes more room only for more than five cards or four piles', () => {
+        const roomMadeWith = (options) => {
+            const container = renderTableWith({ hand: ['NUMBER_9'], piles: [0, 0, 0, 0], options });
+            const { bigHand, manyPiles } = container.querySelector('.pc-table').dataset;
+            return { forHand: bigHand !== undefined, forPiles: manyPiles !== undefined };
+        };
+        expect(roomMadeWith({ handSize: 5, discardPiles: 4 })).toEqual({ forHand: false, forPiles: false });
+        expect(roomMadeWith({ handSize: 6, discardPiles: 4 })).toEqual({ forHand: true, forPiles: false });
+        expect(roomMadeWith({ handSize: 5, discardPiles: 5 })).toEqual({ forHand: false, forPiles: true });
     });
 });
 

@@ -10,14 +10,15 @@ One file is shared with a game: `@play/game-playskip/special-cards`, what each o
 
 ```
 apps/web/src/
-  main.jsx              entry: fonts, styles, captureHostTokenFromUrl, QueryClient, Router
+  main.jsx              entry: fonts, styles, taking secrets off the URL, QueryClient, Router
   App.jsx               shell: routes, toaster, reconnect banner, host-token exchange
   routes/               HomeRoute (/), RoomRoute (/r/:code)
   api/                  http.js (fetch wrapper, ApiError), queries.js (React Query hooks)
-  identity/hostToken.js take ?hostToken= off the URL, trade it for the host cookie
+  identity/             hostToken.js (trades ?hostToken= for the host cookie), resumeCode.js (trades ?resume=
+                        for the identity of a guest on another device), takeFromUrl.js
   realtime/             RealtimeClient (socket), roomStore (Zustand), useRoomActions
   lobby/                Lobby, GameSheet, OptionsForm, InviteSheet, lobbyLogic
-  match/                MatchScreen, Results, ranking, useFinalMoment, matchPlayers
+  match/                MatchScreen, ResumeSheet, Results, ranking, useFinalMoment, matchPlayers
   games/                registry.js, useGamePlugin.jsx, one folder per game table
   voice/                voice chat: voiceStore, VoiceMesh (WebRTC), SpeakingMeter, useVoice, VoiceButton, VoiceSheet, VoiceAudio
   components/           NameSheet, ReconnectBanner, TopBar, Skeletons, ErrorBoundary, ...
@@ -33,6 +34,7 @@ flowchart TB
     App --> Toaster
     EB --> Home["HomeRoute /<br/>host a room or join by code"]
     EB --> Room["RoomRoute /r/:code"]
+    Room --> RSC["ResumeScreen<br/>(link from another device)"]
     Room --> NS["NameSheet<br/>(no identity yet)"]
     Room --> JR["JoinedRoom"]
     JR -->|"status lobby"| Lobby
@@ -44,6 +46,7 @@ flowchart TB
     Lobby --> IS["InviteSheet<br/>(link + QR)"]
     MS --> Plugin["game plugin Table<br/>(lazy, in Suspense +<br/>its own ErrorBoundary)"]
     MS --> Rules["plugin RulesSheet"]
+    MS --> RSH["ResumeSheet<br/>(QR code for another device)"]
 ```
 
 `JoinedRoom` chooses the screen from `room.status` alone. Because every client receives the same `RoomView`, every phone switches screen at the same moment.
@@ -152,6 +155,19 @@ The launcher opens `http://localhost:<port>/?hostToken=...`. `captureHostTokenFr
 - **200**: the caller already had a name and is now the server host.
 - **401**: the token is good, but there is no guest yet. The name sheet sends the token together with the name.
 - **403**: the token is stale (the server restarted). It is dropped and the player carries on as a guest.
+
+### Continuing on another device
+
+The phone button in the match's top bar opens `ResumeSheet`: a QR code of the room's invite link with a one-time code in it, `/r/K7Q4?resume=<playerId>.<random>`. While the sheet stays open it asks for a new code every 2.5 minutes, so the one on screen never expires.
+
+On the device that opens the link, `captureResumeCodeFromUrl` takes the code off the address bar, as with the host token. `useResumeExchange` then settles who this device is before `RoomRoute` shows the name sheet or opens the room and its socket:
+
+- **Nobody yet**: `POST /api/identity/resume` sets the guest's cookie, the identity is read again, and the room opens as them.
+- **That guest already** (scanned twice, or an old link): straight in, and nothing is sent.
+- **Another guest**: `ConfirmSheet` asks first, because that guest's cookie is the only way back to them. Cancelling leaves the code unspent.
+- **A code that is no longer good**: a notice with the server's message.
+
+Both devices then play the same seat. Voice chat has one session per player, so the newest device takes it over, and in PlayDeal only the device that made the last play ends the turn by itself (`useAutoEndTurn`).
 
 ## Game table plugins
 

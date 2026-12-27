@@ -7,19 +7,27 @@ import { cascadeFace, faceOf, isWildCard, shortLabel } from './faces.js';
 import { StockPile } from './StockPile.jsx';
 import { cascadeOf, landedCards } from './tableModel.js';
 
+// On a narrower card than this, the number and both corners run into each other.
+const MIN_WIDE_CARD = 26;
+
 /**
- * How the strip lays out for this many opponents: columns, card size and mini tiles. The desktop
- * layout has room for everyone side by side with real cards (sized by --pc-opp-w).
+ * How the strip lays out for this many opponents: columns, card size, mini tiles, and dense panels,
+ * which give the discard piles a row of their own. The desktop layout has room for everyone side by
+ * side with real cards (sized by --pc-opp-w), unless more piles than usual make those too narrow.
  */
-function stripLayout(count, isWide) {
-    if (isWide) {
+function stripLayout(count, hasManyPiles, wideCardWidth) {
+    if (wideCardWidth !== null) {
+        const isTooNarrow = hasManyPiles && wideCardWidth < MIN_WIDE_CARD;
+        if (isTooNarrow) {
+            return { columns: count, cardSize: 'xs', useMiniTiles: true, isDense: true };
+        }
         return { columns: count, cardSize: 'sm', useMiniTiles: false, isDense: false };
     }
     if (count === 1) {
         return { columns: 1, cardSize: 'sm', useMiniTiles: false, isDense: false };
     }
     if (count === 2) {
-        return { columns: 2, cardSize: 'xs', useMiniTiles: true, isDense: false };
+        return { columns: 2, cardSize: 'xs', useMiniTiles: true, isDense: hasManyPiles };
     }
     return { columns: 3, cardSize: 'xs', useMiniTiles: true, isDense: true };
 }
@@ -57,7 +65,7 @@ function DiscardCard({ card, index, isTop, definitions, useMiniTiles }) {
             </span>
         );
     }
-    // The corners are bigger here, and a special card's (×12) would print over its 'Any pile'.
+    // The corners are bigger here, and a special card's (×12) would print over its label.
     const label = isWildCard(card, definitions) ? face.label : undefined;
     return <Card face={{ ...face, label }} size="sm" className="pc-opp-discard__card" style={position} />;
 }
@@ -142,13 +150,16 @@ function OpponentPanel({ opponent, isTurn, run, definitions, inFlight, layout })
     );
 }
 
-/** props: opponents (tableModel.readOpponents), turnSeat, definitions, inFlight, isWide (the desktop layout), run (hooks.js useStreak) */
-export function OpponentStrip({ opponents, turnSeat, definitions, inFlight, isWide, run }) {
+/**
+ * props: opponents (tableModel.readOpponents), turnSeat, definitions, inFlight, run (hooks.js useStreak),
+ * hasManyPiles (more discard piles each than the usual four), wideCardWidth (px in the desktop layout, else null)
+ */
+export function OpponentStrip({ opponents, turnSeat, definitions, inFlight, run, hasManyPiles, wideCardWidth }) {
     if (opponents.length === 0) {
         return null;
     }
 
-    const layout = stripLayout(opponents.length, isWide);
+    const layout = stripLayout(opponents.length, hasManyPiles, wideCardWidth);
     return (
         <div className="pc-opponents" data-dense={layout.isDense ? '' : undefined} data-single={opponents.length === 1 ? '' : undefined} style={{ '--pc-opp-cols': layout.columns }}>
             {opponents.map((opponent) => (

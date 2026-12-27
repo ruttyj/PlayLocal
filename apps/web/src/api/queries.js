@@ -54,7 +54,7 @@ export async function claimHost(hostToken) {
 
 /**
  * A one-time code for continuing as the caller on another device. Every mount makes a new one, and
- * it is made again long before it runs out, so the code on screen is always good.
+ * it is made again long before it runs out, so the one on screen never expires.
  */
 export function useResumeCode() {
     return useQuery({

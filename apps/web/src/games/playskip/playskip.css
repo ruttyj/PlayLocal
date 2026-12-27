@@ -47,6 +47,13 @@
         align-items: start;
         gap: 12px;
     }
+    /* More than four discard piles need more of the screen than the shell's column. */
+    .screen:has(.pc-table[data-many-piles]) {
+        max-width: 860px;
+    }
+    .pc-table[data-many-piles] {
+        --pc-column: (min(100vw, 860px) - env(safe-area-inset-left) - env(safe-area-inset-right) - 40px) / 2;
+    }
 }
 
 /* --- Desktop --------------------------------------------------------------------------------
@@ -73,6 +80,10 @@
     justify-content: center;
     align-items: end;
     column-gap: 28px;
+}
+/* A hand of more than five spreads into the rest of the window, as far as ui-kit's Hand spreads one. */
+.pc-table[data-wide][data-big-hand] .pc-right {
+    grid-template-columns: auto minmax(0, calc(var(--pc-build-w) * (0.6 + 0.625 * var(--pc-hand-size))));
 }
 .pc-table[data-wide][data-stacked] .pc-right {
     grid-template-columns: minmax(0, auto);
@@ -106,8 +117,10 @@
     justify-content: center;
 }
 .pc-table[data-wide] .pc-opp .pk-card,
-.pc-table[data-wide] .pc-opp .pk-empty-slot {
-    --w: var(--pc-opp-w);
+.pc-table[data-wide] .pc-opp .pk-empty-slot,
+.pc-opponents[data-single] .pk-card,
+.pc-opponents[data-single] .pk-empty-slot {
+    --w: var(--pc-opp-w, 44px);
 }
 
 /* --- Opponents -------------------------------------------------------------------------- */
@@ -168,9 +181,10 @@
     display: flex;
     gap: 4px;
 }
-/* Three panels across a phone: the player beside their stock, and all four piles in a row below,
+/* Three panels across a phone: the player beside their stock, and all their piles in a row below,
    so five opponents still fit above the table without scrolling. */
 .pc-opponents[data-dense] {
+    --pc-opp-w: 30px;
     gap: 6px;
 }
 .pc-opponents[data-dense] .pc-opp {
@@ -245,6 +259,21 @@
 .pc-opp-discard__card .pk-card__corner--end {
     top: auto;
     bottom: 1px;
+}
+/* More than four piles: on a phone a lone opponent's cards shrink to fit their panel, */
+.pc-table[data-many-piles]:not([data-wide]) .pc-opponents[data-single] {
+    --pc-opp-w: min(44px, calc((var(--pc-column) - 31px - var(--pc-discard-piles) * 4px) / (var(--pc-discard-piles) + 1.2)));
+}
+/* and a wide label (×12) shrinks to fit a narrow tile. */
+.pc-table[data-many-piles] .pc-opp-discard[data-mini] {
+    container-type: inline-size;
+}
+.pc-table[data-many-piles] .pc-mini:not([data-buried]) {
+    font-size: min(14px, 85cqw);
+}
+/* The "+N" badges, now under the hand count too, stay clear of it. */
+.pc-table[data-many-piles] .pc-opponents[data-dense] .pc-opp__discards {
+    margin-top: 4px;
 }
 
 /* A small ivory tile for an opponent's discards when there are many opponents. */
@@ -742,6 +771,14 @@ button.pc-discard {
     position: absolute;
     left: 0;
 }
+/* More than four piles are narrow on a phone: their corners stay big enough to read, without the
+   small print they would cover. */
+.pc-table[data-many-piles]:not([data-wide]) .pc-discard .pk-card__corner {
+    font-size: max(0.9em, 10px);
+}
+.pc-table[data-many-piles]:not([data-wide]) .pc-discard .pk-card__label {
+    display: none;
+}
 .pc-discard__empty {
     display: block;
     width: var(--w);
@@ -789,6 +826,12 @@ button.pc-discard {
 }
 .pc-hand .pk-hand {
     padding-top: 26px;
+}
+/* In a hand of more than five the outer cards tilt further out and down: this keeps them on the
+   screen and off the line below. */
+.pc-table[data-big-hand] .pc-hand .pk-hand {
+    padding-inline: calc(var(--pc-build-w) * 0.2);
+    padding-bottom: 16px;
 }
 .pc-hand__empty {
     display: grid;
