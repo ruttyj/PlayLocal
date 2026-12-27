@@ -3,14 +3,15 @@
 //
 // The view's zones, as core's ZoneLayout sends them:
 //   deck                 { count }
-//   build:1 .. build:4   { count, cards }            cards bottom first; wilds and step cards carry playedAs
+//   build:1 .. build:4   { count, cards }            cards bottom first; wilds and special cards carry playedAs
 //   hand:<seat>          { count, cards } for the viewer, { count } for everyone else
 //   stock:<seat>         { count, top }              top: the face-up top card, or null
-//   discard:<seat>:1..4  { count, cards }
+//   discard:<seat>:1..   { count, cards }            as many as the host chose for the match
 // Player ids are seat numbers, in turn order in view.players.
-import { TOP_NUMBER, isWildCard, numberOf, stepLabel, stepOf } from './faces.js';
+import { TOP_NUMBER, playResult, specialLabel } from '@play/game-playskip/special-cards';
+import { isWildCard, numberOf, specialOf } from './faces.js';
 
-export const PILE_NUMBERS = [1, 2, 3, 4];
+const BUILD_PILE_NUMBERS = [1, 2, 3, 4];
 
 // A stock this small or smaller heats up for everyone: the race is close (D1, stockPile.js).
 export const LOW_STOCK = 3;
@@ -50,10 +51,10 @@ export function readStock(view, seat) {
     return { zoneId, count: countOf(view, zoneId), top: view?.zones?.[zoneId]?.top ?? null };
 }
 
-/** A player's four discard piles: [{ pileNumber, zoneId, count, cards }]. */
+/** A player's discard piles, as many as the view has: [{ pileNumber, zoneId, count, cards }]. */
 export function readDiscards(view, seat) {
     const piles = [];
-    for (const pileNumber of PILE_NUMBERS) {
+    for (let pileNumber = 1; view?.zones?.[discardZoneId(seat, pileNumber)]; pileNumber += 1) {
         const zoneId = discardZoneId(seat, pileNumber);
         piles.push({ pileNumber, zoneId, count: countOf(view, zoneId), cards: cardsIn(view, zoneId) });
     }
@@ -66,7 +67,7 @@ export function readDiscards(view, seat) {
  */
 export function readBuildPiles(view) {
     const piles = [];
-    for (const pileNumber of PILE_NUMBERS) {
+    for (const pileNumber of BUILD_PILE_NUMBERS) {
         const zoneId = buildZoneId(pileNumber);
         const fromView = view?.buildPiles?.find((pile) => pile.buildPile === pileNumber);
         const value = fromView?.value ?? countOf(view, zoneId);
@@ -86,25 +87,36 @@ export function buildHint(value) {
     return `next ${value + 1}`;
 }
 
-/**
- * What the selected card would do to a build pile it fits: 'wild plays as 5', '+2 makes it 1'. The
- * wrap round 12 mirrors the server's rule (games/playskip/src/rules.js valueAfterStep), which
- * still decides.
- */
-export function playHint(pile, card, definitions) {
+/** A play as a sentence: 'wild plays as 5', '+2 makes it 1 · clears', '−1 empties it'. */
+function describePlay(pile, card, definitions, { value, isComplete }) {
+    const clears = isComplete ? ' · clears' : '';
     if (isWildCard(card, definitions)) {
-        return `wild plays as ${pile.needs}`;
+        return `wild plays as ${value}${clears}`;
     }
 
-    const step = stepOf(card, definitions);
-    if (step === null) {
+    const special = specialOf(card, definitions);
+    if (special === null) {
         return buildHint(pile.value);
     }
-    const value = (pile.value + step + TOP_NUMBER) % TOP_NUMBER;
+
+    const label = specialLabel(special);
     if (value === 0) {
-        return step > 0 ? `${stepLabel(step)} makes 12 · clears` : `${stepLabel(step)} empties it`;
+        return pile.value === 0 ? `${label} leaves it empty` : `${label} empties it`;
     }
-    return `${stepLabel(step)} makes it ${value}`;
+    if (value === TOP_NUMBER) {
+        return `${label} makes 12${clears}`;
+    }
+    return `${label} makes it ${value}${clears}`;
+}
+
+/**
+ * What the selected card would make of a build pile it fits: { value, isComplete, text }. value is
+ * where the pile would be (12 when it lands on a full pile, 0 when it is emptied) and isComplete
+ * whether it clears; both come from the game's own playResult. text says it as a sentence.
+ */
+export function previewPlay(pile, card, definitions) {
+    const result = playResult(pile.value, definitions[card.key]);
+    return { ...result, text: describePlay(pile, card, definitions, result) };
 }
 
 /**

@@ -1,5 +1,5 @@
 // Entry point. Fonts are self-hosted (A2: nothing is fetched from a font service through the
-// tunnel), and the host token is taken off the URL before anything else reads it.
+// tunnel), and the secrets a link can carry are taken off the URL before anything else reads it.
 import '@fontsource-variable/inter';
 import '@fontsource/barlow-condensed/600.css';
 import '@fontsource/barlow-condensed/700.css';
@@ -12,8 +12,10 @@ import { BrowserRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { App } from './App.jsx';
 import { captureHostTokenFromUrl } from './identity/hostToken.js';
+import { captureResumeCodeFromUrl } from './identity/resumeCode.js';
 
 captureHostTokenFromUrl();
+captureResumeCodeFromUrl();
 
 const queryClient = new QueryClient({
     defaultOptions: {

@@ -27,26 +27,37 @@ test('PlaySkip: three players play a short match to the end', async ({ openPhone
     await expectResultsEverywhere(table.players);
 });
 
-test('PlaySkip: the host saves a deck with step cards as a preset, picks it again and plays it', async ({ openPhone, server }) => {
+test('PlaySkip: the host makes up a special card, saves the deck as a preset, picks it again and plays it', async ({ openPhone, server }) => {
     const table = await openRoom(openPhone, server);
     const { host } = table;
     await chooseGame(host, 'playskip');
     await host.page.getByRole('button', { name: 'Change game' }).tap();
     const dialog = host.page.getByRole('dialog', { name: 'Choose a game' });
 
-    await dialog.getByRole('switch', { name: '+2 and −1 cards' }).tap();
-    await host.waitForRoom((room) => room.options.stepCards, 'the step cards to be on');
-    await dialog.getByText('Edit deck · 180 cards').tap();
-    await dialog.getByRole('button', { name: 'More Wild cards' }).tap();
-    await host.waitForRoom((room) => room.options.deck.WILD === 19, 'one more wild');
+    await dialog.getByRole('switch', { name: 'Special cards' }).tap();
+    await host.waitForRoom((room) => room.options.stepCards, 'the special cards to be on');
+    await dialog.getByLabel('Operation').selectOption('TIMES');
+    await dialog.getByLabel('Amount').fill('3');
+    await dialog.getByRole('button', { name: 'Add card' }).tap();
+    await host.waitForRoom((room) => room.options.deck.TIMES_3 === 1, 'the ×3 card');
+    await dialog.getByLabel('×3 cards', { exact: true }).fill('30');
+    await host.page.keyboard.press('Enter');
+    await host.waitForRoom((room) => room.options.deck.TIMES_3 === 30, 'thirty ×3 cards');
 
-    await dialog.getByLabel('Preset name').fill('Step night');
+    await dialog.getByText('Edit deck · 210 cards').tap();
+    const moreWilds = dialog.getByRole('button', { name: 'More Wild cards' });
+    await moreWilds.tap();
+    await host.waitForRoom((room) => room.options.deck.WILD === 19, 'one more wild');
+    // Disabled while the room answered, which only a real browser takes the focus away for.
+    await expect(moreWilds).toBeFocused();
+
+    await dialog.getByLabel('Preset name').fill('Triple night');
     await dialog.getByRole('button', { name: 'Save' }).tap();
-    await expect(dialog.getByRole('button', { name: 'Step night', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(dialog.getByRole('button', { name: 'Triple night', exact: true })).toHaveAttribute('aria-pressed', 'true');
     await dialog.getByRole('button', { name: 'Standard' }).tap();
-    await host.waitForRoom((room) => !room.options.stepCards && room.options.deck.WILD === 18, 'the standard deck');
-    await dialog.getByRole('button', { name: 'Step night', exact: true }).tap();
-    await host.waitForRoom((room) => room.options.stepCards && room.options.deck.WILD === 19, 'the saved deck');
+    await host.waitForRoom((room) => !room.options.stepCards && room.options.deck.TIMES_3 === undefined, 'the standard deck');
+    await dialog.getByRole('button', { name: 'Triple night', exact: true }).tap();
+    await host.waitForRoom((room) => room.options.stepCards && room.options.deck.TIMES_3 === 30, 'the saved deck');
     await dialog.getByRole('button', { name: 'Play PlaySkip' }).tap();
     await readyAndStart(table);
 

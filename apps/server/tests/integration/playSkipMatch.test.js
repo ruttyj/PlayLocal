@@ -37,9 +37,9 @@ describe('a PlaySkip match between three clients', () => {
         assert.equal(room.match.status, 'finished');
     });
 
-    it('plays a host\'s own deck, with step cards, to a finished outcome', async () => {
+    it('plays a host\'s own deck, with special cards they made up, to a finished outcome', async () => {
         const server = await startServerForTest(cleanups);
-        const deck = { ...playSkip.defaultOptions.deck, NUMBER_12: 4, PLUS_2: 20, MINUS_1: 10 };
+        const deck = { ...playSkip.defaultOptions.deck, NUMBER_12: 4, PLUS_2: 20, MINUS_1: 10, TIMES_3: 10, DIVIDE_2: 10 };
 
         const { latest } = await playWholeMatch(cleanups, server.baseUrl, {
             gameId: 'playskip',
@@ -50,6 +50,8 @@ describe('a PlaySkip match between three clients', () => {
         });
 
         assert.equal(latest[0].match.outcome.winners.length, 1);
-        assert.deepEqual(latest[0].match.view.definitions.MINUS_1, { tags: ['step'], step: -1 });
+        const { definitions } = latest[0].match.view;
+        assert.deepEqual(definitions.MINUS_1, { tags: ['special'], operation: 'MINUS', amount: 1 });
+        assert.deepEqual(definitions.TIMES_3, { tags: ['special'], operation: 'TIMES', amount: 3 });
     });
 });

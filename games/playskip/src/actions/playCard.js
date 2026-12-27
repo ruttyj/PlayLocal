@@ -1,5 +1,6 @@
-import { TOP_NUMBER, buildPileZoneId, fitsAnyPile, stockZoneId } from '../table.js';
-import { buildPileValue, stepOf, valueAfterStep, isHandEmpty } from '../rules.js';
+import { TOP_NUMBER, buildPileZoneId, hasNoNumber, stockZoneId } from '../table.js';
+import { playResult } from '../specialCards.js';
+import { buildPileValue, isHandEmpty } from '../rules.js';
 import { fillHand, shuffleIntoDeck } from '../deck.js';
 import { phases } from '../turns.js';
 import {
@@ -11,34 +12,32 @@ import {
 
 // command: { type: 'playCard', playerId, cardId, buildPile }
 // Plays a card from the hand, or the top of the stock pile or of a discard pile, onto a build
-// pile. Emptying the stock pile wins at once. A build pile that reaches 12, or that a -1 takes
-// back to 0, is shuffled back into the deck, and a hand that runs out mid-turn is filled to five
+// pile. Emptying the stock pile wins at once. A build pile that reaches 12, or that a special card
+// takes back to 0, is shuffled back into the deck, and a hand that runs out mid-turn is filled up
 // again.
 
-const placeOnBuildPile = (state, cardId, buildPile, events) => {
-    const card = state.cards.get(cardId);
-    if (fitsAnyPile(card)) {
-        card.state.playedAs = valueAfterStep(buildPileValue(state, buildPile), stepOf(card));
+// `value` is what the pile is at with the card on it.
+const placeOnBuildPile = (state, card, buildPile, value, events) => {
+    if (hasNoNumber(card)) {
+        card.state.playedAs = value;
     }
-    state.zones.move(cardId, buildPileZoneId(buildPile), events);
+    state.zones.move(card.id, buildPileZoneId(buildPile), events);
 };
 
-// Clears the pile when the play completed it or emptied it. `reached` is the pile's value before
-// the play plus the card's step, not yet wrapped: 13 when a +2 went past 12 from 11. That +2
-// stays behind as the 1 of the next pile.
-const settleBuildPile = (state, buildPile, reached, events) => {
+// Clears the pile when the play completed it or emptied it, from what the play made of it (see
+// playResult).
+const settleBuildPile = (state, buildPile, { value, isComplete }, events) => {
     const cardIds = state.zones.cardsIn(buildPileZoneId(buildPile));
-    if (reached === 0) {
+    if (isComplete) {
+        // A card that went past 12 stays behind as the start of the next pile: a +2 on 11 is its 1.
+        const finishedCardIds = value === TOP_NUMBER ? cardIds : cardIds.slice(0, -1);
+        shuffleIntoDeck(state, finishedCardIds, events);
+        events.emit('buildPileCleared', { pileNumber: buildPile });
+        return;
+    }
+    if (value === 0) {
         shuffleIntoDeck(state, cardIds, events);
-        return;
     }
-    if (reached < TOP_NUMBER) {
-        return;
-    }
-
-    const finishedCardIds = reached > TOP_NUMBER ? cardIds.slice(0, -1) : cardIds;
-    shuffleIntoDeck(state, finishedCardIds, events);
-    events.emit('buildPileCleared', { pileNumber: buildPile });
 };
 
 const refillEmptyHand = (state, playerId, events) => {
@@ -53,8 +52,9 @@ const playCardAction = {
     guards: [isTurnOwner, phases.guard, buildPileExists, cardIsPlayable, cardFitsBuildPile],
     apply(state, command, events) {
         const { playerId, cardId, buildPile } = command;
-        const reached = buildPileValue(state, buildPile) + stepOf(state.cards.get(cardId));
-        placeOnBuildPile(state, cardId, buildPile, events);
+        const card = state.cards.get(cardId);
+        const result = playResult(buildPileValue(state, buildPile), card.definition);
+        placeOnBuildPile(state, card, buildPile, result.value, events);
         state.turn.madeProgress = true;
 
         if (state.zones.count(stockZoneId(playerId)) === 0) {
@@ -62,7 +62,7 @@ const playCardAction = {
             return;
         }
 
-        settleBuildPile(state, buildPile, reached, events);
+        settleBuildPile(state, buildPile, result, events);
         refillEmptyHand(state, playerId, events);
     },
 };

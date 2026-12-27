@@ -1,13 +1,12 @@
 import {
-    TOP_NUMBER,
     BUILD_PILE_COUNT,
-    DISCARD_PILE_COUNT,
     buildPileZoneId,
     handZoneId,
     stockZoneId,
     discardPileZoneId,
-    fitsAnyPile,
+    hasNoNumber,
 } from './table.js';
+import { OPERATIONS } from './specialCards.js';
 
 // Facts about the table that guards, actions, views and legalActions all read.
 
@@ -21,29 +20,10 @@ const buildPileValue = (state, pileNumber) => {
     }
 
     const card = state.cards.get(topCardId);
-    if (fitsAnyPile(card)) {
+    if (hasNoNumber(card)) {
         return card.state.playedAs;
     }
     return card.definition.number;
-};
-
-// How far the card moves a build pile: a step card by its step, any other card by 1.
-const stepOf = (card) => {
-    return card.definition.step ?? 1;
-};
-
-// A build pile's value after moving by `step`. Values go round modulo 12, where 12 and 0 are the
-// same place: -1 on an empty pile is 11, and +2 on 11 is 1. Landing exactly on 12 stays 12, a
-// complete pile, which is cleared to 0 at once.
-const valueAfterStep = (value, step) => {
-    const moved = value + step;
-    if (moved < 0) {
-        return moved + TOP_NUMBER;
-    }
-    if (moved > TOP_NUMBER) {
-        return moved - TOP_NUMBER;
-    }
-    return moved;
 };
 
 const neededNumber = (state, pileNumber) => {
@@ -54,18 +34,20 @@ const isBuildPileNumber = (value) => {
     return Number.isInteger(value) && value >= 1 && value <= BUILD_PILE_COUNT;
 };
 
-const isDiscardPileNumber = (value) => {
-    return Number.isInteger(value) && value >= 1 && value <= DISCARD_PILE_COUNT;
+const isDiscardPileNumber = (state, value) => {
+    return Number.isInteger(value) && value >= 1 && value <= state.settings.discardPiles;
 };
 
-// Whether the card may go on the build pile: a wild or a step card always fits, a number only when
-// it is the one the pile needs. A full pile is cleared straight away, so it never needs more than 12.
+// Whether the card may go on the build pile: a wild always fits, a number only when it is the one
+// the pile needs, and a special card on any pile, though its operation may rule out an empty one. A
+// full pile is cleared straight away, so it never needs more than 12.
 const cardFits = (state, cardId, pileNumber) => {
     const card = state.cards.get(cardId);
-    if (fitsAnyPile(card)) {
-        return true;
+    if (card.hasTag('special')) {
+        const isPileEmpty = buildPileValue(state, pileNumber) === 0;
+        return !isPileEmpty || OPERATIONS[card.definition.operation].fitsEmptyPile;
     }
-    return card.definition.number === neededNumber(state, pileNumber);
+    return card.hasTag('wild') || card.definition.number === neededNumber(state, pileNumber);
 };
 
 // --- Playable cards ---------------------------------------------------
@@ -77,7 +59,7 @@ const playableCards = (state, playerId) => {
     const cards = state.zones.cardsIn(handId).map(cardId => ({ zoneId: handId, cardId }));
 
     const pileZoneIds = [stockZoneId(playerId)];
-    for (let pileNumber = 1; pileNumber <= DISCARD_PILE_COUNT; pileNumber += 1) {
+    for (let pileNumber = 1; pileNumber <= state.settings.discardPiles; pileNumber += 1) {
         pileZoneIds.push(discardPileZoneId(playerId, pileNumber));
     }
     for (const zoneId of pileZoneIds) {
@@ -117,8 +99,6 @@ const isGameOver = (state) => {
 
 export {
     buildPileValue,
-    stepOf,
-    valueAfterStep,
     neededNumber,
     isBuildPileNumber,
     isDiscardPileNumber,

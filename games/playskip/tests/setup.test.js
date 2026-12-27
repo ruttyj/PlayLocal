@@ -71,10 +71,11 @@ describe('PlaySkip setup', () => {
     });
 
     describe('options and players', () => {
-        it('declares stockSize, stepCards and deck, with step cards off by default', () => {
-            assert.hasAllKeys(playSkip.defaultOptions, ['stockSize', 'stepCards', 'deck']);
-            assert.isNull(playSkip.defaultOptions.stockSize);
-            assert.isFalse(playSkip.defaultOptions.stepCards);
+        it('declares its options, with 5 cards in hand, 4 discard piles and step cards off by default', () => {
+            const { deck, ...others } = playSkip.defaultOptions;
+
+            assert.deepEqual(others, { stockSize: null, handSize: 5, discardPiles: 4, stepCards: false });
+            assert.isObject(deck);
         });
 
         it('refuses a stock size that isn\'t a whole number from 1 to 30', () => {

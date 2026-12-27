@@ -63,6 +63,15 @@ export function MenuIcon(props) {
     );
 }
 
+export function PhoneIcon(props) {
+    return (
+        <Icon {...props}>
+            <rect x="7" y="3" width="10" height="18" rx="2.5" />
+            <path d="M11 17.5h2" />
+        </Icon>
+    );
+}
+
 export function PlusIcon(props) {
     return (
         <Icon {...props}>

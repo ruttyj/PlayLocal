@@ -1,11 +1,12 @@
 // PlaySkip's card faces for the ui-kit Card (A3 "Ivory framed"). Numbers are coloured by
 // value, from blue at 1 through green and orange to red from 10; wilds are violet. A wild on a
-// build pile shows the number it counts as, with a star in its corner; a step card (+2 or -1)
-// does the same with its step.
+// build pile shows the number it counts as, with a star in its corner; a special card (+2, ×3)
+// does the same with its operation and amount.
 //
-// A card as the view sends it: { id, key, playedAs? }, where key is 'NUMBER_7', 'WILD',
-// 'PLUS_2' or 'MINUS_1' and view.definitions maps each key to { number }, { tags: ['wild'] } or
-// { tags: ['step'], step }.
+// A card as the view sends it: { id, key, playedAs? }, where key is 'NUMBER_7', 'WILD' or
+// 'TIMES_3' and view.definitions maps each key to { number }, { tags: ['wild'] } or
+// { tags: ['special'], operation, amount }.
+import { OPERATIONS, TOP_NUMBER, specialLabel } from '@play/game-playskip/special-cards';
 
 // Dark enough to read on the ivory paper, which is why 7 and 8 are ochres rather than yellows.
 const NUMBER_TONES = {
@@ -23,9 +24,9 @@ const NUMBER_TONES = {
     12: '#7a0c1e',
 };
 export const WILD_TONE = '#6f58ff';
+// Special cards that move a pile on, and those that take it back.
 const FORWARD_TONE = '#334155';
 const BACK_TONE = '#a21caf';
-export const TOP_NUMBER = 12;
 
 const STAR = '★';
 
@@ -48,20 +49,18 @@ export function wildFace(playedAs = null) {
     };
 }
 
-/** How far a step card moves a build pile, or null for any other card. */
-export function stepOf(card, definitions) {
-    return definitions?.[card.key]?.step ?? null;
+/** A special card's { operation, amount }, or null for any other card. */
+export function specialOf(card, definitions) {
+    const definition = definitions?.[card.key];
+    return definition?.operation ? definition : null;
 }
 
-/** 2 -> '+2', -1 -> '−1' */
-export function stepLabel(step) {
-    return step > 0 ? `+${step}` : `−${-step}`;
-}
-
-/** A step card: its step in hand, or the number it took the pile to on a build pile. */
-export function stepFace(step, playedAs = null) {
-    const label = stepLabel(step);
-    const tone = step > 0 ? FORWARD_TONE : BACK_TONE;
+/** A special card: '×3' in hand, or the number it took the pile to on a build pile. */
+export function specialFace({ operation, amount }, playedAs = null) {
+    const label = specialLabel({ operation, amount });
+    // Tried on a full pile, where every operation shows which way it goes.
+    const movesOn = OPERATIONS[operation].apply(TOP_NUMBER, amount) >= TOP_NUMBER;
+    const tone = movesOn ? FORWARD_TONE : BACK_TONE;
     if (playedAs === null) {
         return { tone, big: label, corner: label, label: 'Any pile', ariaLabel: label };
     }
@@ -77,7 +76,7 @@ export function isWildCard(card, definitions) {
     return card.key === 'WILD';
 }
 
-/** The number on a number card, or null for a wild or a step card. */
+/** The number on a number card, or null for a wild or a special card. */
 export function numberOf(card, definitions) {
     const definition = definitions?.[card.key];
     if (definition && Number.isInteger(definition.number)) {
@@ -98,9 +97,9 @@ export function faceOf(card, definitions) {
     if (isWildCard(card, definitions)) {
         return wildFace(card.playedAs);
     }
-    const step = stepOf(card, definitions);
-    if (step !== null) {
-        return stepFace(step, card.playedAs);
+    const special = specialOf(card, definitions);
+    if (special !== null) {
+        return specialFace(special, card.playedAs);
     }
     return numberFace(numberOf(card, definitions));
 }
@@ -121,9 +120,9 @@ export function shortLabel(card, definitions) {
     if (isWildCard(card, definitions)) {
         return STAR;
     }
-    const step = stepOf(card, definitions);
-    if (step !== null) {
-        return stepLabel(step);
+    const special = specialOf(card, definitions);
+    if (special !== null) {
+        return specialLabel(special);
     }
     return String(numberOf(card, definitions));
 }

@@ -1,4 +1,4 @@
-// Your side of the table: your stock in its gold frame (StockPile.jsx) and your four discard piles,
+// Your side of the table: your stock in its gold frame (StockPile.jsx) and your discard piles,
 // each with its top few cards cascaded so you can plan. The stock top and each discard top are
 // selectable (or draggable) when legalMoves offer them; a selected hand card makes the discard
 // piles glow.

@@ -3,7 +3,8 @@
 // text field otherwise. An object option is left to the plugin's own OptionsEditor. Each change is sent at once as setOptions, which also clears ready marks.
 import { formatOptionValue, optionFields, stepValue } from './lobbyLogic.js';
 
-export function Stepper({ field, onChange, disabled }) {
+/** `children` replaces the number between the buttons, for a form that lets it be typed. */
+export function Stepper({ field, onChange, disabled, children }) {
     const isAtMin = field.value !== null && field.value <= field.min;
     const isAtMax = field.value !== null && field.value >= field.max;
     return (
@@ -28,9 +29,11 @@ export function Stepper({ field, onChange, disabled }) {
             >
                 −
             </button>
-            <span className="min-w-[2.5ch] text-center font-display text-lg font-bold tabular-nums" aria-live="polite">
-                {field.value === null ? '–' : field.value}
-            </span>
+            {children ?? (
+                <span className="min-w-[2.5ch] text-center font-display text-lg font-bold tabular-nums" aria-live="polite">
+                    {field.value === null ? '–' : field.value}
+                </span>
+            )}
             <button
                 type="button"
                 className="grid h-8 w-8 place-items-center rounded-[7px] text-lg font-bold text-tx-1 disabled:opacity-30"

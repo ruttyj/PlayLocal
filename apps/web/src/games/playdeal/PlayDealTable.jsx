@@ -210,7 +210,7 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
 
     const { infoOf, nameOf } = usePlayerNames(players, viewerId);
     const ctx = useMemo(() => ({ view, cards: indexCards(view), nameOf, viewerId }), [view, nameOf, viewerId]);
-    const { send, isSending } = useCommandSender(sendCommand);
+    const { send, isSending, sentCount } = useCommandSender(sendCommand);
     const input = useTableInput({ moves, ctx, send });
     const { drag, dragHandleProps } = useTableDrag(input);
     const story = useTableStory(match, ctx, onPlayedThrough);
@@ -247,6 +247,7 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
         isOn: isAutoEndOn,
         isHolding: input.hasSelection || Boolean(input.confirming),
         isSending,
+        sentCount,
         sendMove: input.sendMove,
     });
     useEffect(() => {

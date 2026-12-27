@@ -1,4 +1,4 @@
-import { HAND_SIZE, fitsAnyPile, handZoneId } from './table.js';
+import { handZoneId, hasNoNumber } from './table.js';
 
 // Moving cards between the deck and the rest of the table.
 //
@@ -16,12 +16,12 @@ const dealOne = (state, toZoneId, events) => {
     return true;
 };
 
-// Draws until the player holds HAND_SIZE cards or the deck is empty. Returns how many cards
+// Draws until the player holds the match's hand size or the deck is empty. Returns how many cards
 // were drawn.
 const fillHand = (state, playerId, events) => {
     const zoneId = handZoneId(playerId);
     let drawn = 0;
-    while (state.zones.count(zoneId) < HAND_SIZE) {
+    while (state.zones.count(zoneId) < state.settings.handSize) {
         const dealt = dealOne(state, zoneId, events);
         if (!dealt) {
             break;
@@ -31,12 +31,12 @@ const fillHand = (state, playerId, events) => {
     return drawn;
 };
 
-// Shuffles cards from a build pile back into the deck. Wilds and step cards forget what they were
-// played as, since they are open again once drawn.
+// Shuffles cards from a build pile back into the deck. Wilds and special cards forget what they
+// were played as, since they are open again once drawn.
 const shuffleIntoDeck = (state, cardIds, events) => {
     for (const cardId of cardIds) {
         const card = state.cards.get(cardId);
-        if (fitsAnyPile(card)) {
+        if (hasNoNumber(card)) {
             card.state.playedAs = null;
         }
         state.zones.move(cardId, 'deck', events);

@@ -101,13 +101,14 @@ flowchart BT
 
     web --> protocol
     web --> uikit
+    web -. "special-cards only" .-> playskip
 
     desktop -. "runs as a child process<br/>(staged copy)" .-> server
     desktop -. "serves its built dist" .-> web
     e2e -. "drives over HTTP / browser" .-> server
 ```
 
-The client depends only on `@play/protocol` and `@play/ui-kit`. It never imports `@play/core` or a game package, so the rules cannot leak into the browser bundle and the client cannot decide anything the server has not.
+The client depends on `@play/protocol` and `@play/ui-kit`. It never imports `@play/core` or a game's rules, so they cannot leak into the browser bundle and the client cannot decide anything the server has not. The one file it takes from a game is `@play/game-playskip/special-cards`, which has no imports of its own ([chapter 7](07-web-client.md)).
 
 ## Layers at a glance
 

@@ -3,7 +3,7 @@
 // Every pile is a flight anchor, and the avatar is their seat anchor, so a card drawn into a
 // hand nobody else sees flies to its owner.
 import { Avatar, Card, describeFace, useZoneAnchor } from '@play/ui-kit';
-import { cascadeFace, faceOf, shortLabel } from './faces.js';
+import { cascadeFace, faceOf, isWildCard, shortLabel } from './faces.js';
 import { StockPile } from './StockPile.jsx';
 import { cascadeOf, landedCards } from './tableModel.js';
 
@@ -57,7 +57,9 @@ function DiscardCard({ card, index, isTop, definitions, useMiniTiles }) {
             </span>
         );
     }
-    return <Card face={face} size="sm" className="pc-opp-discard__card" style={position} />;
+    // The corners are bigger here, and a special card's (×12) would print over its 'Any pile'.
+    const label = isWildCard(card, definitions) ? face.label : undefined;
+    return <Card face={{ ...face, label }} size="sm" className="pc-opp-discard__card" style={position} />;
 }
 
 /** What a screen reader says for a pile, top card first: 'Discard 2: 7, on 5, 3 and 4 more'. */

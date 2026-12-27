@@ -5,7 +5,8 @@
   "description": "PlaySkip: a race to empty your stock pile by building shared piles from 1 to 12, on @play/core",
   "type": "module",
   "exports": {
-    ".": "./src/index.js"
+    ".": "./src/index.js",
+    "./special-cards": "./src/specialCards.js"
   },
   "scripts": {
     "test": "mocha \"tests/**/*.test.js\""

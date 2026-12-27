@@ -67,20 +67,30 @@ function useEndTurnSound(outOfPlays) {
  * Plays the end-turn sound when the viewer runs out of plays and, if `isOn`, sends endTurnMove
  * after AUTO_END_DELAY_MS. A card being selected (a wild to flip, a property to move: those
  * still need no play) holds the turn open, and the wait starts again once it is put back.
+ * With the match open on two of the viewer's devices, only the one that made the last play ends
+ * the turn: the server would refuse the slower one.
  *
  * options: { turn (turnInfo), viewerId, endTurnMove (legal move or null), isOn, isHolding,
- * isSending, sendMove(command) }
+ * isSending, sentCount, sendMove(command) }
  */
-export function useAutoEndTurn({ turn, viewerId, endTurnMove, isOn, isHolding, isSending, sendMove }) {
+export function useAutoEndTurn({ turn, viewerId, endTurnMove, isOn, isHolding, isSending, sentCount, sendMove }) {
     const outOfPlays = isOutOfPlays(turn, viewerId);
     useEndTurnSound(outOfPlays);
+
+    // The moves sent from here while there was still a play left. One more than that once the
+    // plays have run out means the last play was made here.
+    const sentBeforeLastPlayRef = useRef(0);
+    if (turn?.playsLeft > 0 && !isSending) {
+        sentBeforeLastPlayRef.current = sentCount;
+    }
+    const isLastPlayOurs = sentCount > sentBeforeLastPlayRef.current;
 
     // The latest move and sender, so a new update with the same facts doesn't restart the wait.
     const latestRef = useRef({ endTurnMove, sendMove });
     latestRef.current = { endTurnMove, sendMove };
 
     const canEnd = Boolean(endTurnMove);
-    const shouldEnd = isOn && outOfPlays && canEnd && !isHolding && !isSending;
+    const shouldEnd = isOn && isLastPlayOurs && outOfPlays && canEnd && !isHolding && !isSending;
     useEffect(() => {
         if (!shouldEnd) {
             return undefined;

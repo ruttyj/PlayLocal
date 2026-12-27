@@ -1,5 +1,5 @@
 import { makeMove } from '@play/core';
-import { DISCARD_PILE_COUNT, buildPileZoneId, handZoneId, discardPileZoneId } from './table.js';
+import { buildPileZoneId, handZoneId, discardPileZoneId } from './table.js';
 import { possiblePlays, isHandEmpty, isGameOver } from './rules.js';
 
 // Every move the player may make now (the definition's legalMoves), for "select a card, then
@@ -27,7 +27,7 @@ const discardMoves = (state, playerId) => {
     const handId = handZoneId(playerId);
     const moves = [];
     for (const cardId of state.zones.cardsIn(handId)) {
-        for (let discardPile = 1; discardPile <= DISCARD_PILE_COUNT; discardPile += 1) {
+        for (let discardPile = 1; discardPile <= state.settings.discardPiles; discardPile += 1) {
             moves.push(makeMove({
                 command: { type: 'discard', playerId, cardId, discardPile },
                 label: 'Discard',

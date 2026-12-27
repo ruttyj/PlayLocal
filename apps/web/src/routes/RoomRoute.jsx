@@ -8,8 +8,10 @@ import { toast } from 'sonner';
 import { ERROR_CODE, ROOM_STATUS } from '@play/protocol';
 import { joinRoomByCode, useGames, useIdentity } from '@/api/queries.js';
 import { errorMessage } from '@/api/http.js';
+import { ConfirmSheet } from '@/components/ConfirmSheet.jsx';
 import { NameSheet } from '@/components/NameSheet.jsx';
 import { LobbySkeleton } from '@/components/Skeletons.jsx';
+import { useResumeExchange } from '@/identity/resumeCode.js';
 import { Lobby } from '@/lobby/Lobby.jsx';
 import { MatchScreen } from '@/match/MatchScreen.jsx';
 import { Results } from '@/match/Results.jsx';
@@ -177,11 +179,43 @@ function JoinedRoom({ code, identity }) {
     );
 }
 
+// --- Continuing from another device ---------------------------------------------------
+
+/** What shows while a link from another device makes this one its player, or can't. */
+function ResumeScreen({ resume, guest }) {
+    const navigate = useNavigate();
+    // Replaced, so going back doesn't open the room as whoever this device is now.
+    const goHome = () => navigate('/', { replace: true });
+
+    if (resume.error) {
+        return (
+            <Notice title="Couldn't continue here" onAction={goHome}>
+                {errorMessage(resume.error)}
+            </Notice>
+        );
+    }
+    return (
+        <>
+            <LobbySkeleton />
+            <ConfirmSheet
+                open={resume.isAsking}
+                onOpenChange={goHome}
+                title={`Replace ${guest?.displayName} on this device?`}
+                description="You'll carry on as the player from your other device. The one on this device can't be brought back."
+                confirmLabel="Replace"
+                isDanger
+                onConfirm={resume.replaceGuest}
+            />
+        </>
+    );
+}
+
 // --- Route --------------------------------------------------------------------------
 
 export function RoomRoute() {
     const { code } = useParams();
     const identity = useIdentity();
+    const resume = useResumeExchange(identity.data);
     const normalisedCode = (code ?? '').toUpperCase();
 
     if (identity.isPending) {
@@ -193,6 +227,10 @@ export function RoomRoute() {
                 {errorMessage(identity.error)}
             </Notice>
         );
+    }
+    // Before the name sheet and the room, so neither they nor the socket start as anyone else.
+    if (!resume.isSettled) {
+        return <ResumeScreen resume={resume} guest={identity.data} />;
     }
     if (!identity.data) {
         return (

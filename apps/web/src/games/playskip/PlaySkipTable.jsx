@@ -235,12 +235,14 @@ function flightCard(flight, size, width, seenCards, definitions) {
     return <Card face={faceOf(card, definitions)} size={size} style={style} />;
 }
 
-/** The desktop layout's sizes as the CSS variables playskip.css reads; undefined without one. */
-function wideStyle(wide) {
-    if (!wide) {
-        return undefined;
+/** The CSS variables playskip.css reads: how many discard piles a player has, and the desktop layout's sizes. */
+function tableStyle(discardPiles, wide) {
+    const style = { '--pc-discard-piles': discardPiles };
+    if (wide) {
+        style['--pc-build-w'] = `${wide.build}px`;
+        style['--pc-opp-w'] = `${wide.opponent}px`;
     }
-    return { '--pc-build-w': `${wide.build}px`, '--pc-opp-w': `${wide.opponent}px` };
+    return style;
 }
 
 /**
@@ -286,7 +288,9 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
     const { drag, dragHandleProps } = useCardDragging(targeting, isMyTurn && !isSending);
     const seenCards = useSeenCards(view);
     const opponents = readOpponents(view, players, mySeat);
-    const wide = useWideLayout(opponents.length);
+    const board = readOwnBoard(view, mySeat);
+    const discardPiles = board.discards.length;
+    const wide = useWideLayout(opponents.length, discardPiles);
     const segment = useEventSegments(match, onPlayedThrough);
     const bursts = useClearBursts(segment);
     usePlaySkipCues(segment, mySeat);
@@ -309,7 +313,6 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
     const isCompact = useMediaQuery(COMPACT_QUERY);
     const { reduced } = useMotionPreset();
 
-    const board = readOwnBoard(view, mySeat);
     const selectedCard = seenCards.get(targeting.selectedCardId) ?? null;
     const summary = outcomeSummary(outcome, players, mySeat);
 
@@ -320,7 +323,7 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
             data-stacked={wide?.isStacked ? '' : undefined}
             data-reduced={reduced ? '' : undefined}
             data-choosing={targeting.selectedCardId === null ? undefined : ''}
-            style={wideStyle(wide)}
+            style={tableStyle(discardPiles, wide)}
             onClick={(event) => clearOnBackgroundTap(event, targeting)}
         >
             {isMyTurn && <TurnGlow isCalm={hasMoved || targeting.selectedCardId !== null} />}

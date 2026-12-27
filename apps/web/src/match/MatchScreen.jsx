@@ -1,5 +1,6 @@
-// The live match: a top bar (game, voice chat, sound, menu) and the game plugin's Table. Plays the cues for
-// each batch of events (F2) and the turn cue when this seat gets moves to make.
+// The live match: a top bar (game, voice chat, sound, continue on another device, menu) and the game
+// plugin's Table. Plays the cues for each batch of events (F2) and the turn cue when this seat gets
+// moves to make.
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { ROOM_ACTION } from '@play/protocol';
 import { GameTheme, SHELL_CUES, Sheet, playCuesFor } from '@play/ui-kit';
@@ -7,11 +8,12 @@ import { TopBar } from '@/components/TopBar.jsx';
 import { SoundButton } from '@/components/SoundButton.jsx';
 import { ErrorBoundary } from '@/components/ErrorBoundary.jsx';
 import { TableSkeleton } from '@/components/Skeletons.jsx';
-import { MenuIcon } from '@/components/icons.jsx';
+import { MenuIcon, PhoneIcon } from '@/components/icons.jsx';
 import { useGamePlugin } from '@/games/useGamePlugin.jsx';
 import { useRoomActions } from '@/realtime/useRoomActions.js';
 import { VoiceButton } from '@/voice/VoiceButton.jsx';
 import { matchPlayers } from './matchPlayers.js';
+import { ResumeSheet } from './ResumeSheet.jsx';
 
 /**
  * Plays event cues for every new update, and the turn cue when moves become available. Whether
@@ -122,6 +124,15 @@ export function MatchScreen({ room, match, me, onLeave, onPlayedThrough }) {
                 <TopBar title={plugin?.name ?? room.gameId} subtitle={`Room ${room.code}`}>
                     <VoiceButton room={room} me={me} />
                     <SoundButton />
+                    <button
+                        type="button"
+                        className="icon-btn"
+                        aria-label="Continue on another device"
+                        title="Continue on another device"
+                        onClick={() => setSheet('resume')}
+                    >
+                        <PhoneIcon />
+                    </button>
                     <button type="button" className="icon-btn" aria-label="Menu" onClick={() => setSheet('menu')}>
                         <MenuIcon />
                     </button>
@@ -137,6 +148,7 @@ export function MatchScreen({ room, match, me, onLeave, onPlayedThrough }) {
                 onEndMatch={endMatch}
                 onLeave={leave}
             />
+            {sheet === 'resume' && <ResumeSheet roomCode={room.code} onOpenChange={(open) => setSheet(open ? 'resume' : null)} />}
             {RulesSheet && sheet === 'rules' && (
                 <Suspense fallback={null}>
                     <RulesSheet open onOpenChange={(open) => setSheet(open ? 'rules' : null)} />

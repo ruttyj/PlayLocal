@@ -35,11 +35,24 @@ function playableCards(view) {
     return cards;
 }
 
+/**
+ * Whether the card goes on the build pile: a number when it is the one needed, × and ÷ when the
+ * pile isn't empty, and any other card always.
+ */
+function fitsPile(view, card, pile) {
+    const number = numberOf(view, card);
+    if (number !== null) {
+        return number === pile.needs;
+    }
+    const { operation } = view.definitions[card.key];
+    const isTimesOrDivide = operation === 'TIMES' || operation === 'DIVIDE';
+    return !isTimesOrDivide || pile.value > 0;
+}
+
 /** The first build pile the card fits, or null. */
 function buildPileFor(view, card) {
-    const number = numberOf(view, card);
     for (const pile of view.buildPiles) {
-        if (number === null || number === pile.needs) {
+        if (fitsPile(view, card, pile)) {
             return pile.buildPile;
         }
     }

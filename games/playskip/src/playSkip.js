@@ -1,14 +1,15 @@
 import { defineGame, defineActions, CardStore, ZoneStore, EventLog } from '@play/core';
 import {
-    HAND_SIZE,
-    CARD_DEFINITIONS,
+    ORDINARY_CARDS,
     DEFAULT_DECK,
-    MAX_COPIES,
     createCard,
     deckListFor,
+    cardDefinitionsFor,
     zoneLayout,
     stockZoneId,
+    discardPileZoneId,
 } from './table.js';
+import { MAX_DECK_SIZE, parseSpecialKey } from './specialCards.js';
 import { legalMoves } from './legalMoves.js';
 import { dealOne } from './deck.js';
 import { phases, startTurn } from './turns.js';
@@ -19,13 +20,14 @@ import { discardAction } from './actions/discard.js';
 import { endTurnAction } from './actions/endTurn.js';
 
 // PlaySkip: a race to empty your stock pile. Each player has a stock pile with its top card
-// face up, a hand, and four face-up discard piles. Four shared build piles climb 1, 2, ... 12
+// face up, a hand, and face-up discard piles. Four shared build piles climb 1, 2, ... 12
 // (a wild counts as whatever number is needed) and are shuffled back into the deck when they
-// reach 12. The host may add step cards (+2 and -1), which go on any build pile and move its value
-// round modulo 12. On your turn your hand is filled to five; play as many cards as you like from your
-// hand or the tops of your stock and discard piles onto the build piles (an emptied hand is
-// filled to five again), then end the turn by discarding one hand card onto one of your
-// discard piles. Whoever empties their stock pile first wins.
+// reach 12. The host may add special cards (+2, -1, ×3, ÷2, ...), which change a build pile's
+// value, round modulo 12, whatever it is at (but × and ÷ don't go on an empty pile). On your turn
+// your hand is filled up; play as many cards as you like from your hand or the tops of your stock
+// and discard piles onto the build piles (an emptied hand is filled up again), then end the turn by
+// discarding one hand card onto one of your discard piles. Whoever empties their stock pile first
+// wins. The host sets how many cards a hand is filled to and how many discard piles each player has.
 //
 // Rules are in turns.js (the turn and when a match is blocked), actions/ (each command) and
 // outcome.js (who wins).
@@ -34,13 +36,25 @@ import { endTurnAction } from './actions/endTurn.js';
 
 const MIN_PLAYERS = 2;
 const MAX_STOCK_SIZE = 30;
+const MAX_HAND_SIZE = 10;
+const MAX_DISCARD_PILES = 6;
 
 // stockSize: cards dealt to each stock pile. null deals the usual amount for the table: 30
 //   for two to four players, 20 for five or six.
-// stepCards: whether the +2 and -1 cards are in the deck.
-// deck: how many copies of each card there are, by key. The step cards' counts wait here,
-//   unused, while stepCards is off.
-const DEFAULT_OPTIONS = { stockSize: null, stepCards: false, deck: DEFAULT_DECK };
+// handSize: cards a hand is filled to at the start of a turn, and again when it empties mid-turn.
+// discardPiles: discard piles each player has.
+// stepCards: whether the deck's special cards are played with. The name is from when +2 and -1
+//   were the only ones; saved presets and matches still use it.
+// deck: how many copies of each card there are, by key: every ordinary card (0 leaves one out) and
+//   whichever special cards the host adds. The special cards' counts wait here, unused, while
+//   stepCards is off.
+const DEFAULT_OPTIONS = {
+    stockSize: null,
+    handSize: 5,
+    discardPiles: 4,
+    stepCards: false,
+    deck: DEFAULT_DECK,
+};
 
 const stockSizeFor = (options, playerCount) => {
     if (options.stockSize !== null) {
@@ -56,35 +70,41 @@ const isWholeNumberIn = (value, min, max) => {
     return Number.isInteger(value) && value >= min && value <= max;
 };
 
-// deck must count every card once, and nothing else. null when it does.
+// deck must count every ordinary card, and nothing else but special cards. null when it does.
 const whyDeckIsWrong = (deck) => {
     if (typeof deck !== 'object' || deck === null) {
         return 'deck must be an object of card counts';
     }
     for (const key of Object.keys(deck)) {
-        if (!Object.hasOwn(DEFAULT_DECK, key)) {
+        const isCard = Object.hasOwn(ORDINARY_CARDS, key) || parseSpecialKey(key) !== null;
+        if (!isCard) {
             return `deck has no card "${key}"`;
         }
     }
-    for (const key of Object.keys(DEFAULT_DECK)) {
-        if (!isWholeNumberIn(deck[key], 0, MAX_COPIES)) {
-            return `deck needs a whole number of ${key} cards from 0 to ${MAX_COPIES}`;
+    for (const key of Object.keys({ ...ORDINARY_CARDS, ...deck })) {
+        if (!isWholeNumberIn(deck[key], 0, MAX_DECK_SIZE)) {
+            return `deck needs a whole number of ${key} cards from 0 to ${MAX_DECK_SIZE}`;
         }
     }
     return null;
 };
 
-// The deck must deal every stock pile and the first hand. null when it can.
-const whyDeckIsTooSmall = (options, playerCount) => {
-    const stockSize = stockSizeFor(options, playerCount);
-    const cardsNeeded = stockSize * playerCount + HAND_SIZE;
+// The cards dealt from must fill every stock pile and the first hand, and not pass the most a deck
+// may hold. null when they do.
+const whyDeckSizeIsWrong = (options, playerCount) => {
     let deckSize = 0;
     for (const count of Object.values(deckListFor(options))) {
         deckSize += count;
     }
+    if (deckSize > MAX_DECK_SIZE) {
+        return `deck has ${deckSize} cards, and the most is ${MAX_DECK_SIZE}`;
+    }
 
+    const stockSize = stockSizeFor(options, playerCount);
+    const cardsNeeded = stockSize * playerCount + options.handSize;
     if (cardsNeeded > deckSize) {
-        return `stockSize ${stockSize} needs ${cardsNeeded} cards for ${playerCount} players, but the deck has ${deckSize}`;
+        return `stockSize ${stockSize} with handSize ${options.handSize} needs ${cardsNeeded} cards `
+            + `for ${playerCount} players, but the deck has ${deckSize}`;
     }
     return null;
 };
@@ -93,17 +113,29 @@ const whyDeckIsTooSmall = (options, playerCount) => {
 // must then be enough for the smallest table, and is checked again once the count is given
 // (GameRuntime.create always gives it).
 const validateOptions = (options, { playerCount = MIN_PLAYERS } = {}) => {
-    const { stockSize, stepCards, deck } = options;
+    const { stockSize, handSize, discardPiles, stepCards, deck } = options;
     if (stockSize !== null && !isWholeNumberIn(stockSize, 1, MAX_STOCK_SIZE)) {
         return `stockSize must be null or a whole number from 1 to ${MAX_STOCK_SIZE}`;
+    }
+    if (!isWholeNumberIn(handSize, 1, MAX_HAND_SIZE)) {
+        return `handSize must be a whole number from 1 to ${MAX_HAND_SIZE}`;
+    }
+    if (!isWholeNumberIn(discardPiles, 1, MAX_DISCARD_PILES)) {
+        return `discardPiles must be a whole number from 1 to ${MAX_DISCARD_PILES}`;
     }
     if (typeof stepCards !== 'boolean') {
         return 'stepCards must be true or false';
     }
-    return whyDeckIsWrong(deck) ?? whyDeckIsTooSmall(options, playerCount);
+    return whyDeckIsWrong(deck) ?? whyDeckSizeIsWrong(options, playerCount);
 };
 
 // --- Setup ------------------------------------------------------------
+
+const addDiscardPiles = (state, playerId) => {
+    for (let pileNumber = 1; pileNumber <= state.settings.discardPiles; pileNumber += 1) {
+        state.zones.addZone(discardPileZoneId(playerId, pileNumber));
+    }
+};
 
 const placeShuffledDeck = (state, events) => {
     for (const cardId of state.cards.ids()) {
@@ -123,12 +155,15 @@ const dealStockPiles = (state, stockSize, events) => {
 
 // The runtime's first settle enters the draw phase, which fills the first player's hand.
 const setup = ({ players, options, rng }) => {
+    const { handSize, discardPiles } = options;
     const stockSize = stockSizeFor(options, players.length);
+    const deckList = deckListFor(options);
 
     const state = {
         rng,
+        settings: { handSize, discardPiles },
         players: [...players],
-        cards: new CardStore(CARD_DEFINITIONS, deckListFor(options), createCard),
+        cards: new CardStore(cardDefinitionsFor(deckList), deckList, createCard),
         zones: new ZoneStore(),
         turn: null,
         winnerId: null,
@@ -140,6 +175,7 @@ const setup = ({ players, options, rng }) => {
     zoneLayout.addSharedZones(state.zones);
     for (const playerId of players) {
         zoneLayout.addPlayerZones(state.zones, playerId);
+        addDiscardPiles(state, playerId);
     }
     placeShuffledDeck(state, setupEvents);
     dealStockPiles(state, stockSize, setupEvents);

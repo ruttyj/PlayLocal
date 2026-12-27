@@ -310,7 +310,18 @@ stateDiagram-v2
 
 `draw` and `done` are transient. Only `play` waits for a player (`playCard`, `discard`, `endTurn`).
 
-The host's options are `stockSize`, `stepCards` and `deck` (how many of each card, 0 to 40). `stepCards` adds the +2 and -1 cards, which go on any build pile and move its value round modulo 12, where 12 and 0 are the same place: -1 on an empty pile makes 11, +2 on 11 completes the pile and starts the next at 1, and -1 on a 1 empties the pile. The default counts, 12 and 6, keep the average move at 1. A deck that can't be dealt is refused; an unbalanced one only gets a warning in the web client's deck editor.
+The host's options are `stockSize`, `stepCards` (whether the special cards are in play) and `deck`, how many there are of each card, as a flat `{ KEY: count }` of at most 1000 cards. The numbers and wilds are always listed, though a count can be 0. Special cards are optional, and the host can list any of them: the key is an operation and an amount from 1 to 99, such as `PLUS_2`, `MINUS_1`, `TIMES_3` or `DIVIDE_2`.
+
+A special card goes on any build pile and moves its value round modulo 12, where 12 and 0 are the same place:
+
+- landing on a multiple of 12 (+2 on 10, ×3 on 8) completes the pile, and the card is shuffled back with the rest;
+- going past one (+2 on 11, ×2 on 7) completes the pile too, and the card stays as the start of the next, at 1 and 2 here;
+- going below 0 comes round from the top without completing anything: −1 on an empty pile makes 11;
+- landing on 0 (−1 on 1) empties the pile.
+
+**To add an operation,** add one entry at the end of `OPERATIONS` in `games/playskip/src/specialCards.js`: its symbol and a `(value, amount) -> whole number`. The option check, the card definitions, the faces, the play previews and the deck editor all follow that table. The web client imports the same file as `@play/game-playskip/special-cards`, so it must stay free of imports.
+
+The default counts, twelve +2s and six −1s, keep the average move at 1. A deck that can't be dealt is refused; an unbalanced one only gets a warning in the web client's deck editor.
 
 ## PlayFlip
 

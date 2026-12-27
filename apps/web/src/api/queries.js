@@ -3,6 +3,7 @@
 // public settings.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { LIMITS } from '@play/protocol';
 import { ApiError, api, errorMessage } from './http.js';
 
 export const queryKeys = {
@@ -49,6 +50,25 @@ export function useSaveIdentity() {
 /** Trades a host token for the host cookie, for a caller who already has a name. */
 export async function claimHost(hostToken) {
     return api.post('/api/identity/host', { hostToken });
+}
+
+/**
+ * A one-time code for continuing as the caller on another device. Every mount makes a new one, and
+ * it is made again long before it runs out, so the code on screen is always good.
+ */
+export function useResumeCode() {
+    return useQuery({
+        queryKey: ['resumeCode'],
+        queryFn: async () => (await api.post('/api/identity/resume-code')).code,
+        gcTime: 0,
+        refetchInterval: LIMITS.RESUME_CODE_LIFETIME_MS / 2,
+        refetchIntervalInBackground: true,
+    });
+}
+
+/** Trades a resume code for the identity cookie of the guest it is for. */
+export async function redeemResumeCode(code) {
+    return api.post('/api/identity/resume', { code });
 }
 
 // --- Games and config ------------------------------------------------------

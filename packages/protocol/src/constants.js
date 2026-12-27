@@ -30,6 +30,8 @@ export const LIMITS = Object.freeze({
     ROOM_CODE_MIN_LENGTH: 4,
     ROOM_CODE_MAX_LENGTH: 8,
     ROOM_CODE_DEFAULT_LENGTH: 4,
+    // How long the one-time code that signs another device in as the same guest can be used.
+    RESUME_CODE_LIFETIME_MS: 5 * 60 * 1000,
     // The most players one room holds (the game's maxPlayers is checked when starting).
     ROOM_MAX_MEMBERS: 8,
     // The largest WebSocket message the server reads, in bytes.

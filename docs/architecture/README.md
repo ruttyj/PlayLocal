@@ -38,7 +38,7 @@ flowchart LR
     Server -- "dispatch(command)" --> Games
 ```
 
-- **The game rules run only on the server.** The client draws the per-seat view the server sends and posts moves back. It never imports a game package.
+- **The game rules run only on the server.** The client draws the per-seat view the server sends and posts moves back. It imports no game package, apart from one small file that PlaySkip shares ([chapter 7](07-web-client.md)).
 - **Every game is a `GameDefinition`** built with `@play/core`. That definition is the only thing the server knows about a game.
 - **Matches are event-sourced.** A match is saved as its seed, options and accepted commands, and is rebuilt by replay.
 - **Room changes go through one path** (`RoomActionRunner`): one SQLite transaction, then a publish to every subscribed socket.

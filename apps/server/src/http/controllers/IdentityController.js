@@ -10,6 +10,9 @@ import { Controller } from './Controller.js';
 //                   new name for the current one; a valid hostToken also makes them the server host
 //   POST /host      { hostToken }: the current guest becomes the server host; 403 for a wrong
 //                   token, then 401 when there is no guest yet
+//   POST /resume-code  { code }: a one-time code for continuing as the caller on another device
+//   POST /resume    { code }: this device becomes the guest the code is for (setting the identity
+//                   cookie); 404 when it has expired, was used or never existed
 
 const ONE_YEAR_SECONDS = 365 * 24 * 60 * 60;
 
@@ -21,7 +24,7 @@ export class IdentityController extends Controller {
     #identities;
     #rateLimit;
 
-    /** `identities` is the IdentityService; `rateLimit` middleware guards creating guests. */
+    /** `identities` is the IdentityService; `rateLimit` middleware guards becoming someone. */
     constructor({ identities, rateLimit }) {
         super();
         this.#identities = identities;
@@ -55,6 +58,15 @@ export class IdentityController extends Controller {
         }, requireCaller, (req, res) => {
             this.#setCookie(req, res, HOST_COOKIE, this.#identities.hostCookieValue(req.caller.playerId));
             res.json(identityView({ ...req.caller, isServerHost: true }));
+        });
+        router.post('/resume-code', this.#rateLimit, requireCaller, (req, res) => {
+            res.json({ code: this.#identities.issueResumeCode(req.caller.playerId, req.headers.cookie) });
+        });
+        // Only the identity cookie: being the server host stays with the device that proved it.
+        router.post('/resume', this.#rateLimit, (req, res) => {
+            const cookieValue = this.#identities.redeemResumeCode(req.body?.code);
+            this.#setCookie(req, res, IDENTITY_COOKIE, cookieValue);
+            res.status(204).end();
         });
     }
 

@@ -4,8 +4,8 @@ import { MotionGlobalConfig } from 'framer-motion';
 import { GameRuntime } from '@play/core';
 import { playSkip } from '@play/game-playskip';
 import { ZoneTransitionProvider, paper } from '@play/ui-kit';
-import { buildPileFace, cascadeFace, faceOf, numberFace, shortLabel, stepFace, wildFace } from '../src/games/playskip/faces.js';
-import { buildHint, cascadeOf, landedCards, landedValue, outcomeSummary, playHint, readBuildPiles, readOpponents, seatsAfter } from '../src/games/playskip/tableModel.js';
+import { buildPileFace, cascadeFace, faceOf, numberFace, shortLabel, specialFace, wildFace } from '../src/games/playskip/faces.js';
+import { buildHint, cascadeOf, landedCards, landedValue, outcomeSummary, previewPlay, readBuildPiles, readOpponents, seatsAfter } from '../src/games/playskip/tableModel.js';
 import { buildableCardIds, movesBySource, nextSelection, sourcelessMove, targetsFor } from '../src/games/playskip/targeting.js';
 import { clearedPiles, isBigMoment, splitAtClears } from '../src/games/playskip/events.js';
 import { PlaySkipTable } from '../src/games/playskip/PlaySkipTable.jsx';
@@ -32,8 +32,10 @@ const DEFINITIONS = {
     NUMBER_5: { number: 5 },
     NUMBER_12: { number: 12 },
     WILD: { tags: ['wild'] },
-    PLUS_2: { tags: ['step'], step: 2 },
-    MINUS_1: { tags: ['step'], step: -1 },
+    PLUS_2: { tags: ['special'], operation: 'PLUS', amount: 2 },
+    MINUS_1: { tags: ['special'], operation: 'MINUS', amount: 1 },
+    TIMES_3: { tags: ['special'], operation: 'TIMES', amount: 3 },
+    DIVIDE_2: { tags: ['special'], operation: 'DIVIDE', amount: 2 },
 };
 
 const play = (cardId, zoneId, buildPile) => ({
@@ -73,10 +75,20 @@ describe('PlaySkip faces', () => {
         expect(cascadeFace({ id: 1, key: 'NUMBER_5' }, DEFINITIONS)).toEqual(numberFace(5));
     });
 
-    it('draws step cards as their step, or the number they took the pile to', () => {
+    it('draws special cards as their operation and amount, or the number they took the pile to', () => {
         expect(faceOf({ id: 1, key: 'PLUS_2', playedAs: null }, DEFINITIONS)).toMatchObject({ big: '+2', ariaLabel: '+2' });
         expect(faceOf({ id: 2, key: 'MINUS_1', playedAs: 11 }, DEFINITIONS)).toMatchObject({ big: '11', corner: '−1', ariaLabel: '−1, played as 11' });
+        expect(faceOf({ id: 3, key: 'TIMES_3', playedAs: null }, DEFINITIONS)).toMatchObject({ big: '×3', corner: '×3', label: 'Any pile' });
+        expect(faceOf({ id: 4, key: 'DIVIDE_2', playedAs: 5 }, DEFINITIONS)).toMatchObject({ big: '5', corner: '÷2', ariaLabel: '÷2, played as 5' });
         expect(shortLabel({ id: 2, key: 'MINUS_1', playedAs: null }, DEFINITIONS)).toBe('−1');
+        expect(shortLabel({ id: 3, key: 'TIMES_3', playedAs: null }, DEFINITIONS)).toBe('×3');
+    });
+
+    it('tells special cards that move a pile on from those that take it back by colour', () => {
+        const toneOf = (key) => faceOf({ id: 1, key }, DEFINITIONS).tone;
+        expect(toneOf('TIMES_3')).toBe(toneOf('PLUS_2'));
+        expect(toneOf('DIVIDE_2')).toBe(toneOf('MINUS_1'));
+        expect(toneOf('PLUS_2')).not.toBe(toneOf('MINUS_1'));
     });
 
     it('gives every number its own colour, readable on the card, and wilds one of their own', () => {
@@ -84,7 +96,7 @@ describe('PlaySkip faces', () => {
         for (let number = 1; number <= 12; number += 1) {
             tones.push(numberFace(number).tone);
         }
-        tones.push(stepFace(2).tone, stepFace(-1).tone);
+        tones.push(specialFace(DEFINITIONS.PLUS_2).tone, specialFace(DEFINITIONS.MINUS_1).tone);
         expect(new Set([...tones, wildFace().tone]).size).toBe(15);
         for (const tone of tones) {
             expect(contrast(tone, paper.face)).toBeGreaterThan(3.5);
@@ -105,13 +117,21 @@ describe('PlaySkip table model', () => {
     });
 
     it('says what the selected card would do to a pile, round past 12', () => {
-        const hintOn = (value, key) => playHint({ value, needs: value + 1 }, { id: 1, key }, DEFINITIONS);
-        expect(hintOn(4, 'WILD')).toBe('wild plays as 5');
-        expect(hintOn(4, 'NUMBER_5')).toBe('next 5');
-        expect(hintOn(11, 'PLUS_2')).toBe('+2 makes it 1');
-        expect(hintOn(10, 'PLUS_2')).toBe('+2 makes 12 · clears');
-        expect(hintOn(0, 'MINUS_1')).toBe('−1 makes it 11');
-        expect(hintOn(1, 'MINUS_1')).toBe('−1 empties it');
+        const textOn = (value, key) => previewPlay({ value }, { id: 1, key }, DEFINITIONS).text;
+        expect(textOn(4, 'WILD')).toBe('wild plays as 5');
+        expect(textOn(11, 'WILD')).toBe('wild plays as 12 · clears');
+        expect(textOn(4, 'NUMBER_5')).toBe('next 5');
+        expect(textOn(11, 'NUMBER_12')).toBe('next 12 · clears');
+        expect(textOn(11, 'PLUS_2')).toBe('+2 makes it 1 · clears');
+        expect(textOn(10, 'PLUS_2')).toBe('+2 makes 12 · clears');
+        expect(textOn(0, 'MINUS_1')).toBe('−1 makes it 11');
+        expect(textOn(1, 'MINUS_1')).toBe('−1 empties it');
+        expect(textOn(8, 'TIMES_3')).toBe('×3 makes 12 · clears');
+        expect(textOn(7, 'TIMES_3')).toBe('×3 makes it 9 · clears');
+        expect(textOn(2, 'TIMES_3')).toBe('×3 makes it 6');
+        expect(textOn(0, 'TIMES_3')).toBe('×3 leaves it empty');
+        expect(textOn(1, 'DIVIDE_2')).toBe('÷2 empties it');
+        expect(textOn(0, 'DIVIDE_2')).toBe('÷2 leaves it empty');
     });
 
     it('shows the number of the last card that landed while others fly', () => {
@@ -321,6 +341,15 @@ describe('PlaySkip discard piles', () => {
         const tiles = [...pile.querySelectorAll('.pc-mini')];
         expect(tiles.map((tile) => tile.textContent)).toEqual(['5', '★', '12']);
         expect(tiles.map((tile) => tile.hasAttribute('data-buried'))).toEqual([true, true, false]);
+    });
+
+    it('shows a special card in an opponent\'s pile by its corner, without the words it would cover', () => {
+        const wild = renderStrip([opponentWith(2, [{ id: 4, key: 'WILD', playedAs: null }])]);
+        expect(wild.getByLabelText('Discard 1: Wild').textContent).toContain('Wild');
+        wild.unmount();
+
+        const special = renderStrip([opponentWith(2, [{ id: 6, key: 'TIMES_3', playedAs: null }])]);
+        expect(special.getByLabelText('Discard 1: ×3').textContent).toBe('×3×3×3');
     });
 
     it('leaves out a card that is still flying there', () => {
@@ -568,6 +597,111 @@ async function letFlightsLand() {
         await new Promise((resolve) => setTimeout(resolve, 20));
     });
 }
+
+// --- What a play would make of each pile --------------------------------------------------
+
+const NO_EVENTS = { emit() {} };
+
+/**
+ * The table on seat 1's turn, holding `hand` (card keys) with the build piles built up to
+ * `piles`, such as { hand: ['PLUS_2'], piles: [10, 11, 0, 3] }.
+ */
+function renderTableWith({ hand, piles }) {
+    const deck = { ...playSkip.defaultOptions.deck, TIMES_2: 2, DIVIDE_2: 2 };
+    const runtime = GameRuntime.create(playSkip, { players: [1, 2], options: { stepCards: true, deck }, seed: 'preview' });
+    const { cards, zones } = runtime.getStateForTests();
+    const moveFromDeck = (key, zoneId) => {
+        const cardId = zones.cardsIn('deck').find((candidate) => cards.get(candidate).key === key);
+        zones.move(cardId, zoneId, NO_EVENTS);
+    };
+
+    for (const cardId of zones.cardsIn('hand:1')) {
+        zones.move(cardId, 'deck', NO_EVENTS);
+    }
+    hand.forEach((key) => moveFromDeck(key, 'hand:1'));
+    piles.forEach((value, index) => {
+        for (let number = 1; number <= value; number += 1) {
+            moveFromDeck(`NUMBER_${number}`, `build:${index + 1}`);
+        }
+    });
+
+    const { container } = render(
+        <PlaySkipTable match={matchUpdateFor(runtime, 1, [], 0)} players={PLAYERS} me="mia" sendCommand={async () => {}} readOnly={false} />,
+    );
+    return container;
+}
+
+/** What each build pile shows over its card, such as ['12 clears', '1 clears', '2', null]. */
+function previewsIn(container) {
+    return [...container.querySelectorAll('.pc-build')].map((pile) => {
+        const preview = pile.querySelector('.pc-build__preview');
+        return preview && [...preview.childNodes].map((node) => node.textContent).join(' ');
+    });
+}
+
+describe('PlaySkip play previews', () => {
+    const handCard = (container) => container.querySelector('[data-zone-id="hand:1"] button.pk-card');
+
+    it.each([
+        ['a number only on the piles that need it', 'NUMBER_5', [4, 11, 0, 4], ['5', null, null, '5']],
+        ['a 12 clearing its pile', 'NUMBER_12', [11, 4, 0, 0], ['12 clears', null, null, null]],
+        ['a wild on every pile', 'WILD', [4, 11, 0, 7], ['5', '12 clears', '1', '8']],
+        ['+2 landing on 12 and going past it', 'PLUS_2', [10, 11, 0, 3], ['12 clears', '1 clears', '2', '5']],
+        ['−1 emptying a pile and wrapping below 0', 'MINUS_1', [1, 0, 5, 11], ['0', '11', '4', '10']],
+        ['×2 on an empty pile, on 12 and past it', 'TIMES_2', [0, 6, 7, 5], ['0', '12 clears', '2 clears', '10']],
+        ['÷2 rounding, and emptying a pile', 'DIVIDE_2', [1, 7, 8, 0], ['0', '3', '4', '0']],
+    ])('shows %s', (_, key, piles, previews) => {
+        const container = renderTableWith({ hand: [key, 'NUMBER_9'], piles });
+        expect(previewsIn(container)).toEqual([null, null, null, null]);
+
+        fireEvent.click(handCard(container));
+        expect(previewsIn(container)).toEqual(previews);
+
+        fireEvent.click(handCard(container));
+        expect(previewsIn(container)).toEqual([null, null, null, null]);
+    });
+
+    it('shows them while the card is dragged, and not after it is dropped elsewhere', async () => {
+        const container = renderTableWith({ hand: ['PLUS_2'], piles: [10, 11, 0, 3] });
+        const handle = handCard(container).closest('[data-draggable]');
+
+        fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientX: 100, clientY: 400 });
+        expect(previewsIn(container)).toEqual([null, null, null, null]);
+        fireEvent.pointerMove(window, { pointerId: 1, clientX: 120, clientY: 200 });
+        expect(previewsIn(container)).toEqual(['12 clears', '1 clears', '2', '5']);
+        fireEvent.pointerUp(window, { pointerId: 1, clientX: 120, clientY: 200 });
+        expect(previewsIn(container)).toEqual([null, null, null, null]);
+
+        // A drop swallows the click that follows it until the next task, which would be the next test's.
+        await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    it('says the whole play in the label, and keeps the line under each pile as it was', () => {
+        const container = renderTableWith({ hand: ['PLUS_2'], piles: [10, 11, 0, 3] });
+        const linesUnder = () => [...container.querySelectorAll('.pc-build__hint')].map((line) => line.textContent);
+        const linesBefore = linesUnder();
+        expect(linesBefore).toEqual(['next 11', 'next 12 · clears', 'empty · next 1', 'next 4']);
+
+        fireEvent.click(handCard(container));
+        const labels = [...container.querySelectorAll('button.pc-build__slot')].map((button) => button.getAttribute('aria-label'));
+        expect(labels).toEqual([
+            'Play on build pile 1 (+2 makes 12 · clears)',
+            'Play on build pile 2 (+2 makes it 1 · clears)',
+            'Play on build pile 3 (+2 makes it 2)',
+            'Play on build pile 4 (+2 makes it 5)',
+        ]);
+        expect(linesUnder()).toEqual(linesBefore);
+        for (const preview of container.querySelectorAll('.pc-build__preview')) {
+            expect(preview.getAttribute('aria-hidden')).toBe('true');
+        }
+    });
+
+    it('shows 0 on an empty build pile, and leaves empty discard piles blank', () => {
+        const container = renderTableWith({ hand: ['NUMBER_9'], piles: [0, 3, 0, 0] });
+        expect([...container.querySelectorAll('.pc-build__empty')].map((slot) => slot.textContent)).toEqual(['0', '0', '0']);
+        expect([...container.querySelectorAll('.pc-discard__empty')].map((slot) => slot.textContent)).toEqual(['', '', '', '']);
+    });
+});
 
 // A whole match takes a few seconds, close to vitest's 5 s limit on a busy machine.
 const WHOLE_MATCH_TIMEOUT_MS = 30_000;

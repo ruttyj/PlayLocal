@@ -1,10 +1,12 @@
 // The four shared build piles, big in the middle (D1 option A). Each shows its top card with the
-// 1→12 tick bar and a "next N" hint; once a card is selected, the piles it fits glow and take the
-// tap (G1). A pile that reaches 12 bursts before its cards fly back to the deck (F1 cinematic).
+// 1→12 tick bar and a "next N" hint; once a card is selected, the piles it fits glow, show the
+// number the play would make and take the tap (G1). A pile that reaches 12 bursts before its cards
+// fly back to the deck (F1 cinematic).
 import { motion } from 'framer-motion';
+import { TOP_NUMBER } from '@play/game-playskip/special-cards';
 import { Card, dropTargetProps, useMotionPreset, useZoneAnchor } from '@play/ui-kit';
-import { TOP_NUMBER, buildPileFace, numberFace } from './faces.js';
-import { buildHint, landedCards, landedValue, playHint } from './tableModel.js';
+import { buildPileFace, numberFace } from './faces.js';
+import { buildHint, landedCards, landedValue, previewPlay } from './tableModel.js';
 
 const BUILD_CARD_STYLE = { '--w': 'var(--pc-build-w)' };
 
@@ -50,7 +52,7 @@ function ClearBurst() {
 function PileContent({ cards, value, definitions }) {
     const top = cards.at(-1);
     if (!top) {
-        return <span className="pc-build__empty">1</span>;
+        return <span className="pc-build__empty">0</span>;
     }
     return (
         <>
@@ -60,11 +62,21 @@ function PileContent({ cards, value, definitions }) {
     );
 }
 
+/** The number the pile would be at after the play, over its card. The button's label says it too. */
+function PlayPreview({ value, isComplete }) {
+    return (
+        <span className="pc-build__preview" aria-hidden="true">
+            {value}
+            {isComplete && <small>clears</small>}
+        </span>
+    );
+}
+
 /**
  * props:
  *   pile          tableModel.readBuildPiles entry
  *   target        the move that puts the selected card here, or undefined
- *   selectedCard  the card about to be played, or null (the hint says what it would do)
+ *   selectedCard  the card about to be played; never null when there is a target
  *   burstKey      set while the pile's clear burst shows
  */
 function BuildPile({ pile, definitions, inFlight, target, selectedCard, burstKey, onTapTarget }) {
@@ -72,27 +84,23 @@ function BuildPile({ pile, definitions, inFlight, target, selectedCard, burstKey
     // A card still flying here isn't drawn yet, so the pile shows the number under it meanwhile.
     const cards = landedCards(pile.cards, inFlight);
     const value = landedValue(pile, cards, definitions);
-    const isTarget = Boolean(target);
-
-    let hint = buildHint(value);
-    if (isTarget && selectedCard) {
-        hint = playHint(pile, selectedCard, definitions);
-    }
-
+    const hint = buildHint(value);
     const content = <PileContent cards={cards} value={value} definitions={definitions} />;
 
     let slot;
-    if (isTarget) {
+    if (target) {
+        const preview = previewPlay(pile, selectedCard, definitions);
         slot = (
             <button
                 type="button"
                 className="pc-build__slot"
                 data-targetable=""
                 {...dropTargetProps(pile.zoneId)}
-                aria-label={`Play on build pile ${pile.pileNumber} (${hint})`}
+                aria-label={`Play on build pile ${pile.pileNumber} (${preview.text})`}
                 onClick={() => onTapTarget(pile.zoneId)}
             >
                 {content}
+                <PlayPreview value={preview.value} isComplete={preview.isComplete} />
             </button>
         );
     } else {
@@ -111,9 +119,7 @@ function BuildPile({ pile, definitions, inFlight, target, selectedCard, burstKey
                 {slot}
                 {burstKey && <ClearBurst key={burstKey} />}
             </div>
-            <span className="pc-build__hint" data-active={isTarget ? '' : undefined}>
-                {hint}
-            </span>
+            <span className="pc-build__hint">{hint}</span>
         </div>
     );
 }

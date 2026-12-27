@@ -125,6 +125,19 @@ describe('PlayDeal table', () => {
         expect(runtime.view(1).turn.playerId).toBe(2);
     });
 
+    it('leaves ending the turn to the other device when the last play was made there', async () => {
+        const { runtime, state } = buildMatch({ drawn: true, options: { actionsPerTurn: 1 }, hands: { 1: ['CASH_3', 'CASH_1'] } });
+        const table = renderTable(runtime, 1);
+
+        runtime.dispatch({ type: 'bankCard', playerId: 1, cardId: cardIdIn(state, 'hand:1', 'CASH_3') });
+        table.show(1);
+        expect(screen.getByRole('button', { name: /Your bank, 3/ })).toBeInTheDocument();
+        await act(() => new Promise((resolve) => setTimeout(resolve, 1000)));
+
+        expect(table.sent).toEqual([]);
+        expect(runtime.view(1).turn.playerId).toBe(1);
+    });
+
     it('keeps the turn open with auto-end off, and the End turn ring pulses instead', async () => {
         localStorage.removeItem('playdeal.autoEndTurn');
         const { runtime } = buildMatch({ drawn: true, options: { actionsPerTurn: 1 }, hands: { 1: ['CASH_3', 'CASH_1'] } });

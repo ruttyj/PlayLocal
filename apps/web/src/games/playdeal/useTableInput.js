@@ -28,12 +28,17 @@ export function commandForServer(command) {
     return rest;
 }
 
-/** send(command) -> true when the server took it; a refusal shows as a toast. */
+/**
+ * send(command) -> true when the server took it; a refusal shows as a toast.
+ * sentCount: how many commands this device has sent.
+ */
 export function useCommandSender(sendCommand) {
     const [isSending, setIsSending] = useState(false);
+    const [sentCount, setSentCount] = useState(0);
 
     async function send(command) {
         setIsSending(true);
+        setSentCount((count) => count + 1);
         try {
             await sendCommand(commandForServer(command));
             return true;
@@ -45,7 +50,7 @@ export function useCommandSender(sendCommand) {
         }
     }
 
-    return { send, isSending };
+    return { send, isSending, sentCount };
 }
 
 function hasPicksToMake(move) {

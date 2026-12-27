@@ -2,7 +2,9 @@
 
 A mobile-first React app built with Vite. The server serves the built client from `apps/web/dist`, so players reach it at the same origin as the API, through the tunnel or on localhost. In development, `npm run dev -w @play/web` runs Vite on port 5173 and proxies `/api` to the server.
 
-**The client holds no game rules.** It depends only on `@play/protocol` and `@play/ui-kit`. Everything about a match (the view, the legal moves, the card definitions) comes from the server in each `MatchUpdate`.
+**The client holds no game rules.** It depends on `@play/protocol` and `@play/ui-kit`. Everything about a match (the view, the legal moves, the card definitions) comes from the server in each `MatchUpdate`.
+
+One file is shared with a game: `@play/game-playskip/special-cards`, what each of PlaySkip's special cards does to a number. The deck editor offers its operations before there is a match, and the table shows what a play would make of each pile. Functions can't be sent in a view, and a copy here would have to be kept in step. The file imports nothing, so no other rules come with it, and the server still decides every move.
 
 ## Source layout
 
@@ -186,7 +188,7 @@ classDiagram
 - `Table` draws `match.view` and offers `match.legalMoves`. It calls `sendCommand(command)`, which rejects on a refusal, so the table can react itself.
 - A table that plays events back over time calls `onPlayedThrough(match.commandCount)` once it has caught up (ui-kit's `usePlaybackQueue` does this). That lets the results screen wait for the final moment, such as the winning animation. A table that never calls it is held for a short cap instead (`useFinalMoment`).
 
-- `OptionsEditor` is optional (`hasOptionsEditor: true` in the registry). The generated `OptionsForm` skips options that are objects, and this edits them. PlaySkip's is the deck editor, with saved presets and balance warnings (`playskip/deckBalance.js`).
+- `OptionsEditor` is optional (`hasOptionsEditor: true` in the registry). The generated `OptionsForm` skips options that are objects, and this edits them. PlaySkip's is the deck editor, with the host's own special cards, saved presets and balance warnings (`playskip/deckBalance.js`).
 
 ### Inside a table (PlayDeal)
 

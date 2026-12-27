@@ -50,7 +50,9 @@ export const GAME_PLUGINS = {
         summary: 'Play cards onto shared piles counting 1 to 12. Whoever empties their stock pile first wins.',
         options: {
             stockSize: { label: 'Stock size', min: 5, max: 30, step: 5, nullLabel: 'Auto' },
-            stepCards: { label: '+2 and −1 cards' },
+            handSize: { label: 'Cards in hand', min: 1, max: 10 },
+            discardPiles: { label: 'Discard piles', min: 1, max: 6 },
+            stepCards: { label: 'Special cards' },
             deck: { label: 'Deck' },
         },
         hasOptionsEditor: true,

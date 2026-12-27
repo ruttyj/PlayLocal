@@ -8,7 +8,7 @@ import { makeDataDir, removeDataDir } from '../support/serviceFixture.js';
 // Saved game options over HTTP, on a file database so a restart can be tested.
 
 const PATH = '/api/presets/playskip';
-const WILD_DECK = { stepCards: true, deck: { ...playSkip.defaultOptions.deck, WILD: 30 } };
+const WILD_DECK = { stepCards: true, deck: { ...playSkip.defaultOptions.deck, WILD: 30, TIMES_3: 5 } };
 
 let server;
 let dataDir;
@@ -63,9 +63,11 @@ describe('/api/presets', () => {
 
     it('refuses options the game would refuse, and saves nothing', async () => {
         const player = await newPlayer('Sam');
-        const badDeck = { deck: { ...WILD_DECK.deck, WILD: 41 } };
+        const tooManyWilds = { deck: { ...WILD_DECK.deck, WILD: 1001 } };
+        const unknownCard = { deck: { ...WILD_DECK.deck, DIVIDE_0: 1 } };
 
-        assert.equal((await player.post(PATH, { name: 'Bad', options: badDeck })).body.code, ERROR_CODE.BAD_OPTIONS);
+        assert.equal((await player.post(PATH, { name: 'Bad', options: tooManyWilds })).body.code, ERROR_CODE.BAD_OPTIONS);
+        assert.equal((await player.post(PATH, { name: 'Bad', options: unknownCard })).body.code, ERROR_CODE.BAD_OPTIONS);
         assert.equal((await player.post(PATH, { name: 'Bad', options: { teams: true } })).body.code, ERROR_CODE.BAD_OPTIONS);
         assert.equal((await player.post(PATH, { name: '', options: WILD_DECK })).status, 400);
         assert.deepEqual((await player.get(PATH)).body, { presets: [] });

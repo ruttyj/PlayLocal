@@ -222,6 +222,41 @@ describe('publishing', () => {
     });
 });
 
+describe('one player on two devices', () => {
+    it('either can play and both hear it; closing one leaves the player online in their seat', () => {
+        const lobby = useLobby();
+        const computer = new FakeSocket(lobby.host);
+        const phone = new FakeSocket(lobby.host);
+        const opponent = new FakeSocket(lobby.guests[0]);
+        for (const socket of [computer, phone, opponent]) {
+            subscribe(lobby, socket);
+        }
+        startMatch(lobby);
+        const endTurn = (socket) => {
+            lobby.receive(socket, { type: 'command', requestId: 'c', roomId: lobby.roomId, command: { type: 'endTurn' } });
+            assert.equal(socket.lastOfType(SERVER_MESSAGE.RESULT).ok, true);
+        };
+
+        endTurn(phone);
+        for (const socket of [computer, phone]) {
+            const { match } = socket.lastOfType(SERVER_MESSAGE.MATCH);
+            assert.equal(match.seat, 1);
+            assert.equal(match.commandCount, 1);
+        }
+
+        lobby.server.disconnect(computer);
+        endTurn(opponent);
+        const { room } = opponent.lastOfType(SERVER_MESSAGE.ROOM);
+        assert.deepEqual(room.members.map((member) => member.online), [true, true]);
+        assert.equal(phone.lastOfType(SERVER_MESSAGE.MATCH).match.commandCount, 2);
+        endTurn(phone);
+
+        lobby.server.disconnect(phone);
+        const afterBoth = opponent.lastOfType(SERVER_MESSAGE.ROOM).room;
+        assert.deepEqual(afterBoth.members.map((member) => member.online), [false, true]);
+    });
+});
+
 describe('sequence numbers', () => {
     it('are kept while the room is open, even with nobody subscribed, and let go when it closes', () => {
         const lobby = useLobby();

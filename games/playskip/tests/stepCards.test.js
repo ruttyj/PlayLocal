@@ -1,7 +1,7 @@
 import { assert } from 'chai';
 import { GameRuntime } from '@play/core';
 import { playSkip, PlaySkipErrors } from '../src/index.js';
-import { valueAfterStep } from '../src/rules.js';
+import { playResult } from '../src/specialCards.js';
 import {
     startPlaySkip,
     seatPlayers,
@@ -51,8 +51,13 @@ describe('PlaySkip: step cards', () => {
     describe('the wrap rule', () => {
         it('moves round modulo 12 from every value, where 12 stands for a complete pile', () => {
             for (let value = 0; value < 12; value += 1) {
-                for (const step of [-1, 1, 2]) {
-                    const after = valueAfterStep(value, step);
+                const cards = [
+                    [-1, { operation: 'MINUS', amount: 1 }],
+                    [1, { number: value + 1 }],
+                    [2, { operation: 'PLUS', amount: 2 }],
+                ];
+                for (const [step, definition] of cards) {
+                    const { value: after } = playResult(value, definition);
                     assert.equal(after % 12, (value + step + 12) % 12, `${value} moved by ${step}`);
                     assert.isTrue(after >= 0 && after <= 12, `${value} moved by ${step} is ${after}`);
                 }
@@ -193,8 +198,8 @@ describe('PlaySkip: the host\'s deck', () => {
         assert.deepEqual(startPlaySkip({ options: { deck: reversed } }).view(1), startPlaySkip().view(1));
     });
 
-    it('refuses counts that are not whole numbers from 0 to 40, missing cards and unknown ones', () => {
-        for (const count of [-1, 41, 1.5, '3', null, undefined]) {
+    it('refuses counts that are not whole numbers from 0 to 1000, missing cards and unknown ones', () => {
+        for (const count of [-1, 1001, 1.5, '3', null, undefined]) {
             assert.match(problemWith({ deck: { ...DEFAULT_DECK, WILD: count } }), /WILD/, String(count));
         }
         assert.match(problemWith({ deck: { ...DEFAULT_DECK, JOKER: 2 } }), /JOKER/);

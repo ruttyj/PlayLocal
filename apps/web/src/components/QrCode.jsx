@@ -33,12 +33,16 @@ function FinderEye({ row, column }) {
     );
 }
 
-export function QrCode({ value, size = 220 }) {
+/**
+ * `size` is the side: px, or any CSS length. `label` is what a screen reader says instead of the
+ * link, for a link not worth reading out.
+ */
+export function QrCode({ value, size = 220, label = `QR code for ${value}` }) {
     const shape = useMemo(() => qrShape(value), [value]);
     const side = shape.size + QUIET_MODULES * 2;
 
     return (
-        <div className="qr-card" style={{ width: size, height: size }} role="img" aria-label={`QR code for ${value}`}>
+        <div className="qr-card" style={{ width: size, height: size }} role="img" aria-label={label}>
             <svg viewBox={`${-QUIET_MODULES} ${-QUIET_MODULES} ${side} ${side}`} width="100%" height="100%" aria-hidden="true">
                 <path className="qr-card__dots" d={dotsPath(shape.dots)} />
                 {shape.finders.map((finder) => (

@@ -9,6 +9,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { claimHost, queryKeys } from '@/api/queries.js';
+import { takeFromUrl } from './takeFromUrl.js';
 
 const QUERY_PARAM = 'hostToken';
 
@@ -36,14 +37,8 @@ export function useHasPendingHostToken() {
  * Moves ?hostToken= from the address bar into memory. Call once at startup, before the router
  * reads the URL. Returns the token, or null.
  */
-export function captureHostTokenFromUrl(location = globalThis.location, history = globalThis.history) {
-    const url = new URL(location.href);
-    const fromUrl = url.searchParams.get(QUERY_PARAM);
-    if (fromUrl) {
-        url.searchParams.delete(QUERY_PARAM);
-        history.replaceState(history.state, '', `${url.pathname}${url.search}${url.hash}`);
-        pendingToken = fromUrl;
-    }
+export function captureHostTokenFromUrl(location, history) {
+    pendingToken = takeFromUrl(QUERY_PARAM, location, history);
     return pendingToken;
 }
 

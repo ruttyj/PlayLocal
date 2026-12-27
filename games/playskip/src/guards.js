@@ -1,5 +1,6 @@
 import { error, CoreErrors } from '@play/core';
 import { handZoneId } from './table.js';
+import { specialLabel } from './specialCards.js';
 import {
     neededNumber,
     isBuildPileNumber,
@@ -33,10 +34,10 @@ const buildPileExists = (state, command) => {
     return null;
 };
 
-// { discardPile }: one of the player's four discard piles, 1 to 4.
+// { discardPile }: one of the player's discard piles, by its number.
 const discardPileExists = (state, command) => {
-    if (!isDiscardPileNumber(command.discardPile)) {
-        return error(PlaySkipErrors.BAD_TARGET, 'Choose a discard pile from 1 to 4');
+    if (!isDiscardPileNumber(state, command.discardPile)) {
+        return error(PlaySkipErrors.BAD_TARGET, `Choose a discard pile from 1 to ${state.settings.discardPiles}`);
     }
     return null;
 };
@@ -63,11 +64,16 @@ const cardIsInHand = (state, command) => {
 
 // List after buildPileExists and cardIsPlayable, which prove the pile and the card exist.
 const cardFitsBuildPile = (state, command) => {
-    if (!cardFits(state, command.cardId, command.buildPile)) {
-        const needed = neededNumber(state, command.buildPile);
-        return error(PlaySkipErrors.CARD_CANT_DO_THAT, `Build pile ${command.buildPile} needs a ${needed}`);
+    const { cardId, buildPile } = command;
+    if (cardFits(state, cardId, buildPile)) {
+        return null;
     }
-    return null;
+
+    const card = state.cards.get(cardId);
+    if (card.hasTag('special')) {
+        return error(PlaySkipErrors.CARD_CANT_DO_THAT, `Build pile ${buildPile} is empty, so ${specialLabel(card.definition)} can't go on it`);
+    }
+    return error(PlaySkipErrors.CARD_CANT_DO_THAT, `Build pile ${buildPile} needs a ${neededNumber(state, buildPile)}`);
 };
 
 // A turn ends with a discard. Ending it without one is only for a player whose hand is empty

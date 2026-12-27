@@ -3,12 +3,12 @@ import { fillHand } from './deck.js';
 import { isGameOver } from './rules.js';
 
 // A turn is draw -> play -> done. draw and done are transient: entering draw fills the hand
-// to five, entering done passes the turn on. The player only acts in play, which ends when
-// they discard (or, with an empty hand and nothing left to draw, end their turn).
+// up, entering done passes the turn on. The player only acts in play, which ends when they
+// discard (or, with an empty hand and nothing left to draw, end their turn).
 //
 // The match is blocked, and ends, when a whole round of turns passes in which nobody draws a
 // card or plays one onto a build pile. Nobody drawing means the deck is empty (every turn
-// starts with a hand short of five, since the last one ended with a discard or an empty
+// starts with a hand that isn't full, since the last one ended with a discard or an empty
 // hand), and with no new cards and no building, the cards a player could build with only get
 // fewer. Without this rule such a match would go round forever. See outcome.js for who wins.
 

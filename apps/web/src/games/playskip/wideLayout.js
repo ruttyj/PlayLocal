@@ -9,9 +9,18 @@ const MIN_WIDTH = 900;
 const MIN_HEIGHT = 640;
 
 // The space each arrangement takes: `fixed` px for bars, labels, gaps and padding, and the cards
-// in build pile widths (rows stacked up; the widest row across).
-const SIDE_BY_SIDE = { fixedHeight: 345, rowsInCards: 3.62, fixedWidth: 150, columnsInCards: 6.6 };
+// in build pile widths (rows stacked up; the widest row across). Side by side, that row is your
+// board and hand, so each of your discard piles widens it; stacked, it is the build piles.
 const STACKED = { fixedHeight: 385, rowsInCards: 4.82, fixedWidth: 100, columnsInCards: 4.7 };
+
+function sideBySide(discardPiles) {
+    return {
+        fixedHeight: 345,
+        rowsInCards: 3.62,
+        fixedWidth: 118 + 8 * discardPiles,
+        columnsInCards: 4.6 + 0.5 * discardPiles,
+    };
+}
 
 const HAND_FRACTION = 0.8;
 const FLIGHT_FRACTION = 0.7;
@@ -19,15 +28,17 @@ const OPPONENT_FRACTION = 0.5;
 
 const SCREEN_PADDING = 28;
 const OPPONENT_GAP = 12;
-// A panel's padding, its stock's frame and the gaps between its five cards (the stock, whose stack
-// sticks out by a fifth of a card, and four discards).
-const OPPONENT_PANEL_EXTRA = 72;
-const OPPONENT_CARDS = 5.2;
+// A panel's padding and its stock's frame, the gap that comes with each discard pile, and the stock in
+// cards (its stack sticks out by a fifth of one).
+const OPPONENT_PANEL_EXTRA = 56;
+const OPPONENT_PILE_GAP = 4;
+const OPPONENT_STOCK_CARDS = 1.2;
 
-function opponentCardWidth(windowWidth, opponentCount, buildWidth) {
+function opponentCardWidth(windowWidth, opponentCount, discardPiles, buildWidth) {
     const count = Math.max(opponentCount, 1);
     const panelsWidth = windowWidth - SCREEN_PADDING - OPPONENT_GAP * (count - 1);
-    const widestThatFits = (panelsWidth / count - OPPONENT_PANEL_EXTRA) / OPPONENT_CARDS;
+    const roomForCards = panelsWidth / count - OPPONENT_PANEL_EXTRA - OPPONENT_PILE_GAP * discardPiles;
+    const widestThatFits = roomForCards / (OPPONENT_STOCK_CARDS + discardPiles);
     return Math.min(buildWidth * OPPONENT_FRACTION, widestThatFits);
 }
 
@@ -41,21 +52,21 @@ function buildWidthIn(arrangement, width, height) {
 /**
  * Card widths in px for a window, or null when it is too small for the desktop layout:
  * { build, hand, flight, opponent, isStacked }, where isStacked puts your hand under your board.
- * Whichever arrangement has the bigger cards is used.
+ * Whichever arrangement has the bigger cards is used. discardPiles is how many each player has.
  */
-export function wideLayout({ width, height, opponentCount }) {
+export function wideLayout({ width, height, opponentCount, discardPiles }) {
     if (width < MIN_WIDTH || height < MIN_HEIGHT) {
         return null;
     }
 
-    const sideBySide = buildWidthIn(SIDE_BY_SIDE, width, height);
+    const besideHand = buildWidthIn(sideBySide(discardPiles), width, height);
     const stacked = buildWidthIn(STACKED, width, height);
-    const build = Math.max(sideBySide, stacked);
+    const build = Math.max(besideHand, stacked);
     return {
         build: Math.floor(build),
         hand: Math.floor(build * HAND_FRACTION),
         flight: Math.floor(build * FLIGHT_FRACTION),
-        opponent: Math.floor(opponentCardWidth(width, opponentCount, build)),
-        isStacked: stacked > sideBySide,
+        opponent: Math.floor(opponentCardWidth(width, opponentCount, discardPiles, build)),
+        isStacked: stacked > besideHand,
     };
 }

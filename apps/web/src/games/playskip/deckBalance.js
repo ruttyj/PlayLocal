@@ -1,18 +1,19 @@
-// Advice on the host's deck: what is off balance, and the step card counts that would put it
+// Advice on the host's deck: what is off balance, and the +2 and -1 counts that would put it
 // right. Pure, so it is tested without React. The server refuses only decks that can't be dealt;
 // anything else is the host's choice, so these are warnings.
 //
-// An ordinary card moves a build pile on by 1. A +2 runs one ahead of that and a -1 falls two
-// behind, so two +2s for every -1 keep the average move at 1 and piles complete at the usual pace.
-import { TOP_NUMBER } from './faces.js';
+// An ordinary card moves a build pile on by 1. A special card's pull is how much further than that
+// it moves one on average: 1 for a +2, -2 for a -1, 4.5 for a ×2. When the pulls in a deck cancel
+// out, as two +2s for every -1 do, piles complete at the usual pace.
+import { OPERATIONS, TOP_NUMBER, specialCardsIn } from '@play/game-playskip/special-cards';
 
 const PLUS_TWOS_PER_MINUS_ONE = 2;
-// One -1 for this many ordinary cards, so with its two +2s the step cards are a tenth of the deck.
+// One -1 for this many ordinary cards, so with its two +2s the special cards are a tenth of the deck.
 const ORDINARY_CARDS_PER_MINUS_ONE = 27;
 // How far the average move may be from 1 before the host is told.
 const MAX_DRIFT = 0.05;
-// Step cards fit anywhere, so past this share of the deck the numbers hardly matter.
-const MAX_STEP_SHARE = 0.2;
+// Special cards fit anywhere, so past this share of the deck the numbers hardly matter.
+const MAX_SPECIAL_SHARE = 0.2;
 
 function countOrdinary(deck) {
     let count = deck.WILD;
@@ -22,35 +23,77 @@ function countOrdinary(deck) {
     return count;
 }
 
-/** How many cards are dealt from: the step cards count only when they are on. */
-export function deckSize({ deck, stepCards }) {
-    const ordinary = countOrdinary(deck);
-    return stepCards ? ordinary + deck.PLUS_2 + deck.MINUS_1 : ordinary;
+function countSpecial(deck) {
+    let count = 0;
+    for (const { key } of specialCardsIn(deck)) {
+        count += deck[key];
+    }
+    return count;
 }
 
-/** The step card counts that balance these numbers and wilds: { PLUS_2, MINUS_1 }. */
+/** How many cards are dealt from: the special cards count only when they are on. */
+export function deckSize({ deck, stepCards }) {
+    const ordinary = countOrdinary(deck);
+    return stepCards ? ordinary + countSpecial(deck) : ordinary;
+}
+
+/** The +2 and -1 counts that balance these numbers and wilds: { PLUS_2, MINUS_1 }. */
 export function balancedStepCards(deck) {
     const minusOnes = Math.max(1, Math.round(countOrdinary(deck) / ORDINARY_CARDS_PER_MINUS_ONE));
     return { PLUS_2: minusOnes * PLUS_TWOS_PER_MINUS_ONE, MINUS_1: minusOnes };
 }
 
-/** What is wrong with the balance of the step cards, as sentences; [] when they are off or fine. */
-export function stepCardWarnings({ deck, stepCards }) {
+/** Whether the deck has no special cards but +2s and -1s, the ones balancedStepCards can put right. */
+export function hasOnlyStepCards(deck) {
+    return specialCardsIn(deck).every(({ key }) => key === 'PLUS_2' || key === 'MINUS_1' || deck[key] === 0);
+}
+
+/** How much further than an ordinary card a special card moves a pile, averaged over every value it can be at. */
+function pullOf({ operation, amount }) {
+    let moved = 0;
+    for (let value = 0; value < TOP_NUMBER; value += 1) {
+        moved += OPERATIONS[operation].apply(value, amount) - value;
+    }
+    return moved / TOP_NUMBER - 1;
+}
+
+/** How far the special cards take the average move from the usual 1, up or down. */
+function driftOf(deck) {
+    let pull = 0;
+    for (const card of specialCardsIn(deck)) {
+        pull += pullOf(card) * deck[card.key];
+    }
+    return pull / deckSize({ deck, stepCards: true });
+}
+
+const STEP_CARD_ADVICE = {
+    tooFast: 'Too many +2s for the −1s: piles will fill faster than usual.',
+    tooSlow: 'Too many −1s for the +2s: piles will keep sliding back.',
+    tooMany: 'More than one card in five is a +2 or −1, so the numbers will hardly matter.',
+};
+const SPECIAL_CARD_ADVICE = {
+    tooFast: 'The special cards move piles forward more than back: piles will fill faster than usual.',
+    tooSlow: 'The special cards move piles back more than forward: piles will keep sliding back.',
+    tooMany: 'More than one card in five is a special card, so the numbers will hardly matter.',
+};
+
+/** What is wrong with the balance of the special cards, as sentences; [] when they are off or fine. */
+export function specialCardWarnings({ deck, stepCards }) {
     if (!stepCards) {
         return [];
     }
 
-    const size = deckSize({ deck, stepCards });
-    const drift = (deck.PLUS_2 - PLUS_TWOS_PER_MINUS_ONE * deck.MINUS_1) / size;
+    const advice = hasOnlyStepCards(deck) ? STEP_CARD_ADVICE : SPECIAL_CARD_ADVICE;
+    const drift = driftOf(deck);
     const warnings = [];
     if (drift > MAX_DRIFT) {
-        warnings.push('Too many +2s for the −1s: piles will fill faster than usual.');
+        warnings.push(advice.tooFast);
     }
     if (drift < -MAX_DRIFT) {
-        warnings.push('Too many −1s for the +2s: piles will keep sliding back.');
+        warnings.push(advice.tooSlow);
     }
-    if ((deck.PLUS_2 + deck.MINUS_1) / size > MAX_STEP_SHARE) {
-        warnings.push('More than one card in five is a +2 or −1, so the numbers will hardly matter.');
+    if (countSpecial(deck) / deckSize({ deck, stepCards }) > MAX_SPECIAL_SHARE) {
+        warnings.push(advice.tooMany);
     }
     return warnings;
 }

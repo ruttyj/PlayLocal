@@ -10,8 +10,8 @@
     --pc-column: min(100vw, 560px) - 28px;
     --pc-build-w: min(84px, calc((var(--pc-column) - 30px) / 4));
     --pc-stock-w: min(66px, calc((var(--pc-column) - 20px) * 0.19));
-    /* What the stock's stack and frame, the gaps and the discards' padding leave, for four piles. */
-    --pc-discard-w: min(46px, calc((var(--pc-column) - var(--pc-stock-w) * 1.2 - 72px) / 4));
+    /* What the stock's stack and frame and the gaps leave for each pile (--pc-discard-piles of them). */
+    --pc-discard-w: min(46px, calc((var(--pc-column) - var(--pc-stock-w) * 1.2 - 40px) / var(--pc-discard-piles) - 8px));
     --pc-cascade: 14px;
     /* A stock pile's frame: gold, then hotter as it runs out (data-heat). */
     --pc-gold: #e9b949;
@@ -40,7 +40,7 @@
         --pc-column: (min(100vw, 560px) - 40px) / 2;
         --pc-build-w: min(60px, calc((var(--pc-column) - 24px) / 4));
         --pc-stock-w: 50px;
-        --pc-discard-w: min(36px, calc((var(--pc-column) - var(--pc-stock-w) * 1.2 - 72px) / 4));
+        --pc-discard-w: min(36px, calc((var(--pc-column) - var(--pc-stock-w) * 1.2 - 40px) / var(--pc-discard-piles) - 8px));
         --pc-cascade: 11px;
         display: grid;
         grid-template-columns: 1fr 1fr;
@@ -98,7 +98,7 @@
 }
 /* Panels as wide as their cards need (wideLayout.js), so a lone opponent isn't stretched. */
 .pc-table[data-wide] .pc-opponents {
-    grid-template-columns: repeat(var(--pc-opp-cols), minmax(0, calc(var(--pc-opp-w) * 5 + 110px)));
+    grid-template-columns: repeat(var(--pc-opp-cols), minmax(0, calc(var(--pc-opp-w) + var(--pc-discard-piles) * (var(--pc-opp-w) + 4px) + 94px)));
     justify-content: center;
     gap: 12px;
 }
@@ -203,7 +203,7 @@
 .pc-opponents[data-dense] .pc-opp__discards {
     grid-area: discards;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 20px));
+    grid-template-columns: repeat(var(--pc-discard-piles), minmax(0, 20px));
     justify-content: space-evenly;
     gap: 2px;
 }
@@ -625,14 +625,42 @@ button.pc-build__slot {
     font-size: calc(var(--w) * 0.42);
     font-weight: 700;
 }
+/* What the selected card would make of the pile: over its card, covering the card's own number, and
+   under the glow. */
+.pc-build__preview {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    border-radius: inherit;
+    background: rgba(7, 10, 18, 0.95);
+    color: var(--tx-0);
+    font-family: var(--font-display);
+    font-size: calc(var(--w) * 0.8);
+    font-weight: 800;
+    line-height: 0.85;
+    pointer-events: none;
+}
+.pc-build__preview small {
+    margin-top: calc(var(--w) * 0.08);
+    color: var(--acc);
+    font-size: calc(var(--w) * 0.19);
+    letter-spacing: 0.06em;
+    line-height: 1;
+    text-transform: uppercase;
+}
+/* The dragged card would hide that number just before it is dropped. It is drawn outside the table
+   (ui-kit's DragGhost), so it is reached from the body. */
+body:has(.pc-build__slot[data-drop-hover]) .pk-drag-ghost {
+    opacity: 0.3;
+}
 .pc-build__hint {
     font-size: 11.5px;
     font-weight: 600;
     color: var(--tx-2);
     white-space: nowrap;
-}
-.pc-build__hint[data-active] {
-    color: var(--acc);
 }
 
 /* The cinematic moment a pile reaches 12 (F1 "C for big moments"). */
