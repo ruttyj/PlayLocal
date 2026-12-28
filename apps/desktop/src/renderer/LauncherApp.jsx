@@ -22,16 +22,17 @@ function HomeScreen({ launcher, session }) {
 
     return (
         <>
-            <HostingPanel session={session} />
+            <HostingPanel session={session}>
+                {snapshot.url && !startingUp && (
+                    <SharePanel
+                        launcher={launcher}
+                        url={snapshot.url}
+                        urlChange={session.urlChange}
+                        onDismissUrlChange={session.dismissUrlChange}
+                    />
+                )}
+            </HostingPanel>
             {startingUp && <StartingPanel status={snapshot.status} />}
-            {snapshot.url && !startingUp && (
-                <SharePanel
-                    launcher={launcher}
-                    url={snapshot.url}
-                    urlChange={session.urlChange}
-                    onDismissUrlChange={session.dismissUrlChange}
-                />
-            )}
             {serverUp && <HostSeatPanel launcher={launcher} />}
             {serverUp && <RoomsPanel launcher={launcher} rooms={rooms} tunnelUrl={snapshot.url} />}
         </>
@@ -61,7 +62,7 @@ export default function LauncherApp({ launcher }) {
                 <h1>Play</h1>
                 <button
                     type="button"
-                    className="button small"
+                    className="btn-ghost button small"
                     aria-pressed={isSettings}
                     onClick={() => setScreen(isSettings ? 'home' : 'settings')}
                 >

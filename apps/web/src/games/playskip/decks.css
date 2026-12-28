@@ -15,8 +15,8 @@
 /* --- A deck's tile -------------------------------------------------------------------------- */
 
 /* What is in a tile is laid out by the tile's own width: columns get narrow on a desktop too. */
-.dk-deck { container-type: inline-size; display: flex; flex-direction: column; gap: 12px; padding: 12px 12px 8px; border: 1px solid var(--hair); border-radius: 18px; background: var(--ink-3); }
-.dk-deck[aria-current='true'] { border-color: var(--acc); background: linear-gradient(180deg, rgb(var(--acc-rgb) / 0.14), transparent 65%), var(--ink-3); box-shadow: 0 0 0 3px rgb(var(--acc-rgb) / 0.25); }
+.dk-deck { container-type: inline-size; display: flex; flex-direction: column; gap: 12px; padding: 12px 12px 8px; border: 1px solid transparent; border-radius: 18px; background: var(--glass-fill); box-shadow: var(--glass-rim); }
+.dk-deck[aria-current='true'] { border-color: var(--acc); background: linear-gradient(180deg, rgb(var(--acc-rgb) / 0.14), transparent 65%) padding-box, var(--glass-fill); box-shadow: var(--glass-rim), 0 0 0 3px rgb(var(--acc-rgb) / 0.25); }
 .dk-deck[data-unsaved] { border-style: dashed; }
 .dk-deck[data-revealed] { animation: dk-reveal 1.6s ease-out; }
 @keyframes dk-reveal { 0%, 45% { box-shadow: 0 0 0 3px var(--acc), 0 0 34px rgb(var(--acc-rgb) / 0.5); } }
@@ -28,12 +28,13 @@
 .dk-deck__detail { margin-top: 2px; color: var(--tx-1); font-size: 12px; }
 
 .dk-deck__actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: auto; }
-.dk-action { display: flex; flex: 1 1 auto; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 44px; min-height: 48px; padding: 4px; border-radius: 12px; color: var(--tx-1); font-size: 11px; font-weight: 600; transition: background-color 0.15s, color 0.15s, transform 0.1s; }
-.dk-action:hover { background: rgba(255, 255, 255, 0.07); color: var(--tx-0); }
+.dk-action { display: flex; flex: 1 1 auto; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 44px; min-height: 48px; padding: 4px; border-radius: 12px; color: var(--tx-1); font-size: 11px; font-weight: 600; transition: background-color 0.15s, color 0.15s, filter 0.1s, transform 0.1s; }
+.dk-action:not(.dk-action--use):hover { background: rgba(255, 255, 255, 0.07); color: var(--tx-0); }
 .dk-action:active { transform: scale(0.96); }
-.dk-action:disabled { opacity: 0.4; background: none; }
-.dk-action--use { flex: 2 1 76px; flex-direction: row; gap: 6px; border: 1px solid var(--hair-2); background: var(--ink-4); color: var(--tx-0); font-size: 15px; font-weight: 800; }
-.dk-action--use[aria-disabled='true'] { border-color: transparent; background: rgb(var(--acc-rgb) / 0.18); color: var(--acc); }
+.dk-action:disabled { opacity: 0.4; background: none; box-shadow: none; }
+.dk-action--use { flex: 2 1 76px; flex-direction: row; gap: 6px; border: 1px solid var(--raised-edge); background: var(--raised-fill); box-shadow: var(--raised-shadow); color: var(--tx-0); font-size: 15px; font-weight: 800; }
+@media (hover: hover) { .dk-action--use:hover:not(:disabled, [aria-disabled='true']) { filter: brightness(1.08); } }
+.dk-action--use[aria-disabled='true'] { border-color: transparent; background: rgb(var(--acc-rgb) / 0.18); box-shadow: none; color: var(--acc); }
 .dk-action--use[aria-busy='true'] { animation: dk-busy 1s 0.2s ease-in-out infinite alternate; }
 @keyframes dk-busy { to { opacity: 0.45; } }
 
@@ -46,7 +47,7 @@
 
 /* The first card stands in front, the others a step to either side (--at). A step is a share of a
    card's width, so --w scales the whole fan. */
-.dk-fan { --step: 0.77; --tilt: 10deg; position: relative; flex: none; width: 132px; height: 88px; overflow: hidden; border-radius: 14px; background: radial-gradient(120% 120% at 20% 0%, color-mix(in srgb, var(--acc) 55%, #0c1222), #0c1222 72%); }
+.dk-fan { --step: 0.77; --tilt: 10deg; position: relative; flex: none; width: 132px; height: 88px; overflow: hidden; border-radius: 14px; background: radial-gradient(120% 120% at 20% 0%, color-mix(in srgb, var(--acc) 55%, #0c1222), #0c1222 72%); box-shadow: var(--well-shadow); }
 .dk-fan > .pk-card[data-size] {
     --w: 43px;
     position: absolute;
@@ -92,17 +93,17 @@
 .dk-action-card { display: grid; grid-template-columns: minmax(136px, 32%) 1fr; gap: 14px; align-items: center; }
 .dk-action-card p { color: var(--tx-1); font-size: 13px; }
 .dk-action-card strong { display: block; color: var(--tx-0); margin-bottom: 4px; font-size: 15px; }
-.dk-count { container-type: inline-size; display: grid; justify-items: center; padding: 12px 4px 10px; border: 1px solid var(--hair); border-radius: 16px; background: var(--ink-3); }
+.dk-count { container-type: inline-size; display: grid; justify-items: center; padding: 12px 4px 10px; border: 1px solid transparent; border-radius: 16px; background: var(--glass-fill); box-shadow: var(--glass-rim); }
 /* Between two buttons of 44px, whatever is left on a small phone. */
 .dk-count .pk-card[data-size] { --w: clamp(36px, 100cqi - 92px, 52px); transition: filter 0.2s; }
 .dk-count__remove { justify-self: center; min-width: 88px; height: 44px; margin-bottom: -10px; color: var(--tx-1); font-size: 13px; font-weight: 600; }
 
 .dk-stepper { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; justify-items: center; row-gap: 8px; width: 100%; max-width: 190px; }
 .dk-stepper > * { scroll-margin-block: 14px; }
-.dk-stepper > button { width: 44px; height: 44px; border-radius: 50%; background: var(--ink-4); color: var(--tx-0); font-size: 22px; font-weight: 700; line-height: 1; transition: transform 0.1s, opacity 0.15s; }
+.dk-stepper > button { width: 44px; height: 44px; border: 1px solid var(--raised-edge); border-radius: 50%; background: var(--raised-fill); box-shadow: var(--raised-shadow); color: var(--tx-0); font-size: 22px; font-weight: 700; line-height: 1; transition: transform 0.1s, opacity 0.15s; }
 .dk-stepper > button:active { transform: scale(0.92); }
 .dk-stepper > button[aria-disabled='true'] { opacity: 0.35; }
-.dk-stepper > input { width: 100%; max-width: 76px; height: 44px; border: 1px solid var(--hair-2); border-radius: 12px; background: var(--ink-1); font-family: var(--font-display); font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; text-align: center; }
+.dk-stepper > input { width: 100%; max-width: 76px; height: 44px; border: 1px solid transparent; border-radius: 12px; background: var(--well-fill); box-shadow: var(--well-shadow); font-family: var(--font-display); font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; text-align: center; }
 /* With a card between the buttons, the number goes below all three. */
 .dk-stepper > .pk-card + input { grid-area: 2 / 1 / auto / -1; }
 /* After the twelve numbers the +1 has a row to itself: its card, then the number between its buttons. */
@@ -111,7 +112,7 @@
 .dk-count[data-card='PLUS_1'] .dk-stepper > * { grid-area: 1 / auto; }
 .dk-count[data-card='PLUS_1'] .pk-card { order: -1; margin-right: 8px; }
 
-.dk-maker { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px 12px; margin-bottom: 10px; padding: 12px; border: 1px solid var(--hair-2); border-radius: 18px; background: var(--ink-3); }
+.dk-maker { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px 12px; margin-bottom: 10px; padding: 12px; border: 1px solid transparent; border-radius: 18px; background: var(--glass-fill); box-shadow: var(--glass-rim); }
 .dk-maker .pk-card[data-size] { --w: 68px; }
 .dk-maker__choices { display: grid; justify-items: center; gap: 8px; }
 .dk-maker__operations { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; width: 100%; }
@@ -120,8 +121,8 @@
     .dk-maker__choices { display: contents; }
     .dk-maker__operations { grid-column: 1 / -1; order: -1; }
 }
-.dk-maker__operations button { height: 44px; border: 1px solid transparent; border-radius: 12px; background: var(--ink-2); color: var(--tx-1); font-family: var(--font-display); font-size: 24px; font-weight: 700; line-height: 1; }
-.dk-maker__operations button[aria-pressed='true'] { border-color: rgb(var(--acc-rgb) / 0.6); background: rgb(var(--acc-rgb) / 0.18); color: var(--acc); }
+.dk-maker__operations button { height: 44px; border: 1px solid var(--raised-edge); border-radius: 12px; background: var(--raised-fill); box-shadow: var(--raised-shadow); color: var(--tx-1); font-family: var(--font-display); font-size: 24px; font-weight: 700; line-height: 1; }
+.dk-maker__operations button[aria-pressed='true'] { border-color: rgb(var(--acc-rgb) / 0.6); background: rgb(var(--acc-rgb) / 0.18); box-shadow: none; color: var(--acc); }
 .dk-maker__add { grid-column: 1 / -1; height: 48px; font-size: 16px; }
 .dk-maker__add[aria-disabled='true'] { opacity: 0.4; }
 .dk-maker__copies { grid-column: 1 / -1; color: var(--tx-1); font-size: 12px; text-align: center; }
@@ -132,7 +133,7 @@
 .dk-editor__buttons > button { flex: 1 1 auto; padding-inline: 14px; white-space: nowrap; }
 .dk-total { display: flex; align-items: center; gap: 12px; color: var(--tx-1); font-size: 14px; }
 .dk-total b { color: var(--tx-0); font-family: var(--font-display); font-size: 24px; font-variant-numeric: tabular-nums; line-height: 1; }
-.dk-total__track { flex: 1; height: 6px; overflow: hidden; border-radius: 3px; background: var(--ink-4); }
+.dk-total__track { flex: 1; height: 6px; overflow: hidden; border-radius: 3px; background: var(--well-fill); box-shadow: var(--well-shadow); }
 .dk-total__track > i { display: block; height: 100%; border-radius: 3px; background: var(--acc); transition: width 0.2s ease-out; }
 .dk-advice { display: grid; justify-items: start; gap: 6px; color: var(--warn); font-size: 13px; }
 /* Always there, so a screen reader hears advice when it comes; it takes no gap while empty. */

@@ -1,7 +1,12 @@
+// Fonts come with the page: it can't reach the network. launcher.css loads after ui-kit, whose surfaces it sizes.
+import '@fontsource-variable/inter';
+import '@fontsource/barlow-condensed/600.css';
+import '@play/ui-kit/styles.css';
+import './launcher.css';
+
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import LauncherApp from './LauncherApp.jsx';
-import './launcher.css';
 
 const root = createRoot(document.getElementById('root'));
 

@@ -43,9 +43,9 @@ const ICON_PATH = path.join(DESKTOP_ROOT, 'build-resources', 'icon.png');
 const RENDERER_DEV_URL = process.env.PLAY_LAUNCHER_RENDERER_URL;
 // Set by `npm run dev`; null in a normal run.
 const DEV_MODE = readDevMode({ env: process.env, isPackaged: app.isPackaged, desktopRoot: DESKTOP_ROOT });
-// Matches --surface in src/renderer/launcher.css, so the window shows it, not a white flash,
+// Matches --ink-0 in packages/ui-kit, so the window shows the page's colour, not a white flash,
 // while the page loads.
-const BACKGROUND_COLOR = '#14161f';
+const BACKGROUND_COLOR = '#070a12';
 
 // Shown until the renderer is built (`npm run build` in apps/desktop).
 const PLACEHOLDER_HTML = `<!doctype html><meta charset="utf-8"><title>${APP_NAME}</title>

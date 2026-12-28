@@ -24,7 +24,7 @@ function SummaryRow({ row, player, isMe, isLeader, isWinner, targetScore, defini
     }
 
     return (
-        <li className={`relative rounded-md border bg-ink-2 px-3 pb-3.5 pt-2.5 ${isWinner || isLeader ? 'border-acc/50' : 'border-hair'}`}>
+        <li className={`glass relative rounded-md px-3 pb-3.5 pt-2.5 ${isWinner || isLeader ? 'border-acc/60' : ''}`}>
             <div className="flex items-center gap-2.5">
                 <Avatar name={player?.name ?? '?'} color={player?.color} size="sm" />
                 <div className="min-w-0 flex-1">

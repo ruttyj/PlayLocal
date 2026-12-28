@@ -1,8 +1,8 @@
 /*
- * @play/ui-kit styles: the token variables and the drawn pieces (cards, piles, hand fan,
- * avatars, timer ring, zones, sheet). Plain CSS rather than Tailwind classes, because a card's
+ * @play/ui-kit styles: the token variables, the surfaces (room, glass, wells, buttons) and the
+ * drawn pieces (cards, piles, hand fan, avatars, timer ring, zones, sheet). Plain CSS rather than Tailwind classes, because a card's
  * every measurement scales from one variable (--w) and that is clearer as calc() than as
- * utilities. Class names are prefixed `pk-` so they never clash with a game's own.
+ * utilities. The drawn pieces are prefixed `pk-` so they never clash with a game's own.
  * The values match src/tokens.js (A1 Midnight Table, A3 Ivory framed).
  */
 
@@ -23,8 +23,8 @@
     --tx-0-rgb: 238 241 250;
     --tx-1: #b4bbd0;
     --tx-1-rgb: 180 187 208;
-    --tx-2: #7c86a3;
-    --tx-2-rgb: 124 134 163;
+    --tx-2: #9ea9c8;
+    --tx-2-rgb: 158 169 200;
     --ok: #3ddc97;
     --ok-rgb: 61 220 151;
     --bad: #ff5a67;
@@ -42,14 +42,147 @@
     --font-ui: 'Inter Variable', Inter, 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
     --font-display: 'Barlow Condensed', 'Inter Variable', Bahnschrift, 'Arial Narrow', sans-serif;
     color-scheme: dark;
+
+    /* Glass: lit from its top left corner, with an edge that catches the same light. The edge is the
+       last layer, drawn under a transparent border. --glass-rim is its shadow without the long part. */
+    --glass-fill:
+        radial-gradient(120% 100% at 0% 0%, rgb(200 216 255 / 0.085), transparent 52%) padding-box,
+        linear-gradient(180deg, rgb(37 49 82 / 0.88), rgb(15 21 39 / 0.95)) padding-box,
+        linear-gradient(160deg, rgb(214 226 255 / 0.4), rgb(190 208 255 / 0.12) 34% 72%, rgb(190 208 255 / 0.2)) border-box;
+    --glass-rim:
+        inset 0 1px 0 rgb(226 235 255 / 0.17),
+        inset 0 -1px 0 rgb(0 0 0 / 0.4),
+        0 2px 4px rgb(0 0 0 / 0.35);
+    --glass-shadow: var(--glass-rim), 0 24px 44px -18px #000;
+
+    /* A well is cut into the glass, so its shadow is inside. */
+    --well-fill: rgb(4 7 14 / 0.6);
+    --well-shadow:
+        inset 0 2px 7px rgb(0 0 0 / 0.65),
+        inset 0 0 0 1px rgb(190 208 255 / 0.08),
+        0 1px 0 rgb(214 226 255 / 0.1);
+
+    /* A raised control in no colour of its own. */
+    --raised-edge: rgb(190 208 255 / 0.13);
+    --raised-fill: linear-gradient(180deg, #2d3859, var(--ink-3) 55%, #192138);
+    --raised-shadow:
+        inset 0 1px 0 rgb(226 235 255 / 0.15),
+        0 1px 2px rgb(0 0 0 / 0.55),
+        0 8px 14px -8px rgb(0 0 0 / 0.8);
+}
+
+/* --- The room ------------------------------------------------------------------------------ */
+
+/* On <body>. */
+.pk-room {
+    background: radial-gradient(130% 55% at 50% 0%, #1a2440 0%, var(--ink-0) 62%) fixed, var(--ink-0);
+}
+/* The faint lattice, on a layer of its own behind the page. It fades out down the screen. */
+.pk-room::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background:
+        repeating-linear-gradient(45deg, rgb(170 192 240 / 0.075) 0 1px, transparent 1px 22px),
+        repeating-linear-gradient(-45deg, rgb(170 192 240 / 0.075) 0 1px, transparent 1px 22px);
+    -webkit-mask-image: linear-gradient(#000, transparent min(620px, 85%));
+    mask-image: linear-gradient(#000, transparent min(620px, 85%));
+    pointer-events: none;
+}
+
+/* --- Glass, wells and buttons ---------------------------------------------------------------- */
+
+/* Surfaces only: an app gives the buttons their size and type, and a border width. */
+.glass {
+    border: 1px solid transparent;
+    border-radius: 18px;
+    background: var(--glass-fill);
+    box-shadow: var(--glass-shadow);
+}
+/* A sheet scrolls, which would cut the long shadow off in a straight line. */
+.pk-sheet .glass {
+    box-shadow: var(--glass-rim);
+}
+.well {
+    background: var(--well-fill);
+    box-shadow: var(--well-shadow);
+}
+
+.btn,
+.btn-primary,
+.btn-ghost,
+.icon-btn {
+    transition: transform 100ms, opacity 100ms, filter 100ms, box-shadow 100ms;
+}
+/* The main button, in the game's colour. Its depth is light from above and shade below: no edge in a
+   second colour. */
+.btn-primary {
+    border: 0;
+    background:
+        radial-gradient(75% 110% at 50% -35%, rgb(255 255 255 / 0.34), transparent),
+        linear-gradient(180deg, color-mix(in oklab, var(--acc) 90%, white), var(--acc) 46%, color-mix(in oklab, var(--acc) 86%, var(--ink-0)));
+    box-shadow:
+        inset 0 1px 0 rgb(255 255 255 / 0.5),
+        inset 0 -2px 4px rgb(7 10 18 / 0.3),
+        0 1px 2px rgb(0 0 0 / 0.7),
+        0 12px 20px -8px rgb(0 0 0 / 0.8),
+        0 4px 26px -6px color-mix(in srgb, var(--acc) 50%, transparent);
+    color: #0b0d14;
+}
+.btn-ghost,
+.icon-btn {
+    border-color: var(--raised-edge);
+    background: var(--raised-fill);
+    box-shadow: var(--raised-shadow);
+}
+.btn-ghost {
+    color: var(--tx-0);
+}
+/* Pressed, the light goes and the shade is on top. */
+.btn-primary:active:not(:disabled) {
+    box-shadow: inset 0 2px 6px rgb(7 10 18 / 0.45), 0 1px 1px rgb(0 0 0 / 0.6);
+}
+.btn-ghost:active:not(:disabled),
+.icon-btn:active:not(:disabled) {
+    box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.5);
+}
+/* Off, both lie flat. */
+.btn-primary:disabled {
+    box-shadow: none;
+    filter: saturate(0.45) brightness(0.8);
+    opacity: 0.6;
+}
+.btn-ghost:disabled {
+    background: rgb(29 38 64 / 0.7);
+    box-shadow: none;
+    color: var(--tx-1);
+}
+/* Only for a mouse: on a phone the last button you tapped would stay lit. */
+@media (hover: hover) {
+    :is(.btn-primary, .btn-ghost, .icon-btn):hover:not(:disabled) {
+        filter: brightness(1.08);
+    }
 }
 
 /* --- Cards (A3 "Ivory framed") ------------------------------------------------------------ */
 
+/* The face is ivory with a trace of the card's own colour. It has a cut edge along the bottom and two
+   shadows: a tight one where it touches the table and a soft one under it. All of it scales with --w.
+   A card with another face sets its own --card-bevel and --edge-tone. */
 .pk-card {
     --w: 64px;
     --set: var(--acc);
+    --edge: calc(var(--w) * 0.024);
+    --edge-tone: #b8ac8e;
+    --card-bevel:
+        inset 0 1px 0 #fff,
+        inset 0 0 0 1px rgb(80 62 24 / 0.2),
+        inset 0 calc(var(--w) * -0.02) calc(var(--w) * 0.035) rgb(110 84 30 / 0.2);
+    --card-drop: 0 calc(var(--w) * 0.17) calc(var(--w) * 0.26) calc(var(--w) * -0.07) rgb(0 0 0 / 0.75);
     position: relative;
+    /* So that nothing on a covered card is drawn over the card on top of it. */
+    isolation: isolate;
     flex: none;
     width: var(--w);
     height: calc(var(--w) * 1.4);
@@ -57,9 +190,15 @@
     overflow: hidden;
     border: 0;
     border-radius: calc(var(--w) * 0.1);
-    background: var(--paper);
+    background:
+        radial-gradient(70% 50% at 50% 48%, color-mix(in srgb, var(--set) 5%, transparent), transparent),
+        linear-gradient(168deg, #fffefa, #fdfaf3 45%, #f8f3e8);
     color: var(--paper-ink);
-    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12), 0 3px 10px rgba(0, 0, 0, 0.45);
+    box-shadow:
+        var(--card-bevel),
+        0 var(--edge) 0 var(--edge-tone),
+        0 calc(var(--edge) + 2px) 5px rgb(0 0 0 / 0.5),
+        var(--card-drop);
     font-family: var(--font-display);
     font-size: calc(var(--w) * 0.155);
     font-weight: 600;
@@ -102,23 +241,24 @@
 
 /* The one shared back: ink weave, a ring in the room's accent and the platform monogram. */
 .pk-card--back {
+    --edge-tone: #3a4566;
+    --card-bevel:
+        inset 0 1px 0 rgb(226 235 255 / 0.3),
+        inset 0 0 0 calc(var(--w) * 0.05) #0f1529,
+        inset 0 0 0 calc(var(--w) * 0.065) color-mix(in srgb, var(--set) 60%, transparent);
     background:
         radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--set) 55%, #0c1222) 0 16%, transparent 17%),
         repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.05) 0 3px, transparent 3px 9px),
-        linear-gradient(160deg, #1d2640, #0b1020);
-    box-shadow:
-        inset 0 0 0 calc(var(--w) * 0.05) #0b1020,
-        inset 0 0 0 calc(var(--w) * 0.065) color-mix(in srgb, var(--set) 60%, transparent),
-        0 3px 10px rgba(0, 0, 0, 0.45);
+        linear-gradient(160deg, #243052, #0b1020);
 }
 .pk-card--back::after { content: 'P'; position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-size: 1.5em; font-weight: 700; }
 
 /* States. Selected lifts (the Hand adds the lift), targetable glows, disabled dims. */
-.pk-card[data-selected] { box-shadow: 0 0 0 3px var(--acc), 0 14px 30px rgba(0, 0, 0, 0.6); }
+.pk-card[data-selected] { box-shadow: 0 0 0 3px var(--acc), var(--card-bevel), 0 14px 30px rgba(0, 0, 0, 0.6); }
 /* Chosen: already tapped as one of a move's places; a solid ring and a tick, no lift. */
-.pk-card[data-chosen] { box-shadow: 0 0 0 3px var(--acc), 0 6px 16px rgba(0, 0, 0, 0.5); }
+.pk-card[data-chosen] { box-shadow: 0 0 0 3px var(--acc), var(--card-bevel), 0 6px 16px rgba(0, 0, 0, 0.5); }
 .pk-card[data-chosen]::before { content: '\2713'; position: absolute; right: 4%; top: 3%; z-index: 2; display: grid; place-items: center; width: calc(var(--w) * 0.26); height: calc(var(--w) * 0.26); border-radius: 50%; background: var(--acc); color: var(--ink-0); font-family: var(--font-ui); font-size: calc(var(--w) * 0.16); font-weight: 900; }
-.pk-card[data-targetable] { box-shadow: 0 0 0 2px var(--acc), 0 0 0 5px color-mix(in srgb, var(--acc) 25%, transparent), 0 0 22px color-mix(in srgb, var(--acc) 45%, transparent); }
+.pk-card[data-targetable] { box-shadow: 0 0 0 2px var(--acc), 0 0 0 5px color-mix(in srgb, var(--acc) 25%, transparent), 0 0 22px color-mix(in srgb, var(--acc) 45%, transparent), var(--card-bevel); }
 .pk-card[data-disabled] { filter: saturate(0.4) brightness(0.7); }
 .pk-card:focus-visible { outline: 2px solid var(--tx-0); outline-offset: 2px; }
 /* A button centres its content vertically; a card's band must sit at the top as in a div. */
@@ -161,7 +301,7 @@ button.pk-card:disabled { cursor: default; }
 .pk-card-row { display: flex; align-items: center; min-width: 0; min-height: calc(var(--cw) * 1.4); }
 .pk-card-row__slot { flex: 0 1 calc(var(--cw) + var(--gap)); min-width: 0; }
 .pk-card-row__slot:last-child { flex-shrink: 0; flex-basis: var(--cw); }
-.pk-card-row__slot > .pk-card { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12), -3px 3px 8px rgba(0, 0, 0, 0.45); }
+.pk-card-row__slot > .pk-card { box-shadow: var(--card-bevel), 0 var(--edge) 0 var(--edge-tone), -3px 3px 8px rgba(0, 0, 0, 0.45); }
 .pk-card-row__empty { font-size: 12px; color: var(--tx-2); }
 
 .pk-number { font-family: var(--font-display); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
@@ -207,9 +347,9 @@ button.pk-seat { cursor: pointer; }
     margin: 0 auto;
     max-width: 560px;
     padding: 10px 18px calc(18px + env(safe-area-inset-bottom));
-    border-top: 1px solid var(--hair-2);
+    border-top: 1px solid rgb(214 226 255 / 0.3);
     border-radius: 28px 28px 0 0;
-    background: var(--ink-2);
+    background: radial-gradient(420px 260px at 0% 0%, rgb(200 216 255 / 0.085), transparent), linear-gradient(180deg, #1c2540, var(--ink-2) 220px);
     box-shadow: 0 -20px 50px rgba(0, 0, 0, 0.55);
     color: var(--tx-0);
     outline: none;
@@ -262,11 +402,10 @@ button.pk-seat { cursor: pointer; }
     margin: 0 auto;
     max-width: 440px;
     padding: 8px 14px 8px 8px;
-    border: 1px solid var(--hair-2);
+    border: 1px solid transparent;
     border-radius: 16px;
-    background: rgba(20, 27, 46, 0.94);
-    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
-    backdrop-filter: blur(10px);
+    background: var(--glass-fill), var(--ink-2);
+    box-shadow: var(--glass-rim), 0 14px 40px rgba(0, 0, 0, 0.55);
 }
 .pk-banner[data-tone='bad'] { border-color: rgba(255, 90, 103, 0.55); }
 .pk-banner[data-tone='good'] { border-color: rgba(61, 220, 151, 0.55); }

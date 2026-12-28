@@ -204,17 +204,23 @@ A small React page (`src/renderer/`):
 
 ```mermaid
 flowchart TB
-    LA["LauncherApp"] --> SP["StartingPanel<br/>(idle / starting / failed)"]
-    LA --> HP["HostingPanel"]
-    HP --> Share["SharePanel<br/>(link + QrCode)"]
-    HP --> Seat["HostSeatPanel<br/>(open my seat)"]
-    HP --> RoomsP["RoomsPanel<br/>(open rooms and their players)"]
-    RoomsP --> RP["RoomPlayer<br/>(way-back link + QrCode)"]
+    LA["LauncherApp"] --> HP["HostingPanel<br/>(status, start / stop / retry)"]
+    LA --> SP["StartingPanel<br/>(while it starts)"]
+    HP --> Share["SharePanel<br/>(while there is a link)"]
+    LA --> Seat["HostSeatPanel<br/>(open my seat)"]
+    LA --> RoomsP["RoomsPanel<br/>(open rooms and their players)"]
+    RoomsP --> RP["RoomPlayer<br/>(way-back link)"]
+    Share --> SL["ShareLink<br/>(QrCode beside the link and Copy)"]
+    RP --> SL
     LA --> Set["SettingsPanel<br/>(port, data folder, voice relay, updates)"]
     Hooks["launcherHooks.js<br/>(subscribe to window.launcher pushes)"] --> LA
 ```
 
 Pure helpers (`hostingStatus.js`, `roomList.js`, `errorMessage.js`) turn session snapshots into what the panels show, and are unit-tested.
+
+**Look.** The page uses ui-kit's stylesheet for its colours and surfaces (`pk-room`, `glass`, `well`, `btn-primary`, `btn-ghost`) and the web client's two fonts, which are bundled because the page can't reach the network. `launcher.css` loads after it and adds the launcher's own layout and sizes. While friends can join, a light runs round the hosting panel. It's the only moving light, and it stands still for someone who asked for less movement.
+
+The QR codes are dark on an ivory card, which is CSS (`.qr`): the code itself has a transparent ground and no margin. The card's padding is the clear border a scanner needs, so don't make it smaller.
 
 **Way-back links.** Each player in the rooms panel has a "Way-back link" button, for when their browser no longer knows them. The main process asks the server for a one-time code and answers with `<share link>/r/<code>?resume=<one-time code>`, which works for 30 minutes ([chapter 4](04-server.md#identity-and-security)). The page shows it as a QR code, as text and to copy, and hides it once the share link has changed, since it points at the old address. While the tunnel is down the link is on `localhost`, and the panel says so.
 

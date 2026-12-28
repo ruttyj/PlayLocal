@@ -202,7 +202,7 @@ function RequestFooter({ request, answers, payCheck, onPay }) {
             {answers.pay && !payCheck.ok && <p className="text-center text-xs text-warn">{payCheck.problem}</p>}
             <div className="flex gap-2">
                 {answers.sayNo.length > 0 && (
-                    <button type="button" className="btn pd-btn-nope flex-1" disabled={isSending} onClick={() => input.sendMove(answers.sayNo[0].command)}>
+                    <button type="button" className="btn-primary pd-btn-nope flex-1" disabled={isSending} onClick={() => input.sendMove(answers.sayNo[0].command)}>
                         {nopeLabel(answers.sayNo.length)}
                     </button>
                 )}

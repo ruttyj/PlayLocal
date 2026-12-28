@@ -25,7 +25,7 @@ export function ConfirmSheet({
                     </button>
                     <button
                         type="button"
-                        className={isDanger ? 'btn flex-1 bg-bad text-[#1a0306]' : 'btn-primary flex-1'}
+                        className={isDanger ? 'btn-primary flex-1 text-[#1a0306] [--acc:var(--bad)]' : 'btn-primary flex-1'}
                         disabled={isBusy}
                         onClick={onConfirm}
                     >

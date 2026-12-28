@@ -23,7 +23,7 @@ export default function RoomsPanel({ launcher, rooms, tunnelUrl }) {
                     const members = room.members ?? [];
                     return (
                         <li key={room.id} className="rooms">
-                            <div className="room">
+                            <div className="well room">
                                 <div>
                                     <p className="room-title">{lines.title}</p>
                                     <p className="muted">{lines.status} · {lines.players}</p>
@@ -49,7 +49,7 @@ export default function RoomsPanel({ launcher, rooms, tunnelUrl }) {
     }
 
     return (
-        <section className="panel" aria-labelledby="rooms-heading">
+        <section className="glass panel" aria-labelledby="rooms-heading">
             <div className="panel-heading">
                 <h2 id="rooms-heading">Open rooms</h2>
                 {rooms !== null && <span className="muted">{describeTotals(rooms)}</span>}

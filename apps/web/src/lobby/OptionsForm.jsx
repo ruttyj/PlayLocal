@@ -9,11 +9,11 @@ function Stepper({ field, onChange, disabled }) {
     const isAtMin = field.value !== null && field.value <= field.min;
     const isAtMax = field.value !== null && field.value >= field.max;
     return (
-        <span className="flex items-center gap-1 rounded-sm bg-ink-1 p-[3px]">
+        <span className="well flex items-center gap-1 rounded-sm p-[3px]">
             {field.nullable && (
                 <button
                     type="button"
-                    className={`rounded-[7px] px-3 py-1.5 text-sm font-bold ${field.value === null ? 'bg-ink-3 text-tx-0' : 'text-tx-2'}`}
+                    className={`rounded-[7px] px-3 py-1.5 text-sm font-bold ${field.value === null ? 'raised text-tx-0' : 'text-tx-2'}`}
                     aria-pressed={field.value === null}
                     disabled={disabled}
                     onClick={() => onChange(null)}
@@ -55,10 +55,10 @@ function Toggle({ field, onChange, disabled }) {
             aria-label={field.label}
             disabled={disabled}
             onClick={() => onChange(!field.value)}
-            className={`relative h-7 w-[46px] rounded-full transition-colors ${field.value ? 'bg-acc' : 'bg-ink-4'}`}
+            className={`well relative h-7 w-[46px] rounded-full transition-colors ${field.value ? 'bg-acc' : ''}`}
         >
             <span
-                className={`absolute top-[3px] h-[22px] w-[22px] rounded-full bg-tx-0 transition-[left] ${field.value ? 'left-[21px]' : 'left-[3px]'}`}
+                className={`absolute top-[3px] h-[22px] w-[22px] rounded-full bg-tx-0 shadow-[0_1px_3px_rgb(0_0_0/0.6)] transition-[left] ${field.value ? 'left-[21px]' : 'left-[3px]'}`}
             />
         </button>
     );
@@ -66,7 +66,7 @@ function Toggle({ field, onChange, disabled }) {
 
 function Choice({ field, onChange, disabled }) {
     return (
-        <span className="flex gap-[3px] rounded-sm bg-ink-1 p-[3px]" role="radiogroup" aria-label={field.label}>
+        <span className="well flex gap-[3px] rounded-sm p-[3px]" role="radiogroup" aria-label={field.label}>
             {field.choices.map((choice) => (
                 <button
                     key={choice}
@@ -75,7 +75,7 @@ function Choice({ field, onChange, disabled }) {
                     aria-checked={field.value === choice}
                     disabled={disabled}
                     onClick={() => onChange(choice)}
-                    className={`rounded-[7px] px-3 py-1.5 text-sm font-bold capitalize ${field.value === choice ? 'bg-ink-3 text-tx-0' : 'text-tx-2'}`}
+                    className={`rounded-[7px] px-3 py-1.5 text-sm font-bold capitalize ${field.value === choice ? 'raised text-tx-0' : 'text-tx-2'}`}
                 >
                     {choice}
                 </button>
@@ -87,7 +87,7 @@ function Choice({ field, onChange, disabled }) {
 function TextOption({ field, onChange, disabled }) {
     return (
         <input
-            className="h-9 w-32 rounded-sm border border-hair-2 bg-ink-1 px-2.5 text-sm"
+            className="well h-9 w-32 rounded-sm border border-transparent px-2.5 text-sm"
             defaultValue={field.value}
             aria-label={field.label}
             disabled={disabled}

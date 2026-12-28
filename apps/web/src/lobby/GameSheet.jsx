@@ -17,9 +17,7 @@ function GameTile({ game, isChosen, onChoose, disabled }) {
                 aria-pressed={isChosen}
                 disabled={disabled}
                 onClick={onChoose}
-                className={`flex w-full items-center gap-3 rounded-lg border bg-ink-3 p-2.5 text-left transition-[box-shadow,border-color] ${
-                    isChosen ? 'border-acc shadow-[0_0_0_3px_rgb(var(--acc-rgb)/0.25)]' : 'border-hair'
-                }`}
+                className="game-tile flex w-full items-center gap-3 rounded-lg p-2.5 text-left transition-[box-shadow,border-color]"
             >
                 <div className="h-[66px] w-[66px] flex-none overflow-hidden rounded-sm">
                     <Suspense fallback={<div className="skeleton h-full w-full" />}>
@@ -62,7 +60,7 @@ function PluginOptions({ game, room, onChangeOptions }) {
 /** The room's voice chat switch: on or off for everyone, whatever the game's default. */
 function VoiceSwitch({ isOn, disabled, onChange }) {
     return (
-        <label className="mt-[18px] flex items-center gap-3 rounded-lg border border-hair bg-ink-3 p-3">
+        <label className="glass mt-[18px] flex items-center gap-3 p-3">
             <span className="min-w-0 flex-1">
                 <b className="block text-sm">Voice chat</b>
                 <span className="text-xs text-tx-2">Players can talk to each other while they play.</span>

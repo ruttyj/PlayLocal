@@ -28,7 +28,7 @@ function voiceStatusOf(member, { room, peers, speakingIds }) {
 
 function PersonRow({ member, status, isMutedHere, isHostMuted, isHost, isBusy, onToggleMute, onToggleHostMute }) {
     return (
-        <li className="flex items-center gap-2 rounded-md border border-hair bg-ink-2 px-3 py-2">
+        <li className="glass flex items-center gap-2 rounded-md px-3 py-2">
             <div className="min-w-0 flex-1">
                 <b className="block truncate text-sm">{member.displayName}</b>
                 <span className="text-xs text-tx-2">

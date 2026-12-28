@@ -52,7 +52,6 @@ export default {
                 card: elevation.card,
                 raised: elevation.raised,
                 sheet: elevation.sheet,
-                glow: '0 8px 24px rgb(var(--acc-rgb) / 0.4)',
             },
             spacing: {
                 'safe-t': 'env(safe-area-inset-top)',

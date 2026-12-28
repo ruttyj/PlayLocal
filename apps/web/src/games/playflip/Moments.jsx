@@ -17,7 +17,7 @@ function bannerIcon(moment, definitions) {
     }
     if (moment.action) {
         return (
-            <span className="grid h-8 w-8 place-items-center rounded-full bg-ink-3 text-[22px] text-acc">
+            <span className="well grid h-8 w-8 place-items-center rounded-full text-[22px] text-acc">
                 <ActionGlyph action={moment.action} />
             </span>
         );

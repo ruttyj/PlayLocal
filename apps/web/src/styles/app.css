@@ -2,8 +2,8 @@
 @tailwind components;
 @tailwind utilities;
 
-/* The shell's base: the ink page with its soft top light (A1), safe-area aware, no rubber-band
-   zoom on double tap. */
+/* The shell's base: safe-area aware, no rubber-band zoom on double tap. The page's background is
+   ui-kit's `pk-room`, on <body>. */
 @layer base {
     html,
     body,
@@ -14,7 +14,6 @@
 
     body {
         margin: 0;
-        background: radial-gradient(130% 55% at 50% 0%, #1a2440 0%, var(--ink-0) 62%) fixed, var(--ink-0);
         color: var(--tx-0);
         font-family: var(--font-ui);
         line-height: 1.3;
@@ -38,7 +37,8 @@
     }
 }
 
-/* Shell components lifted from the B1–B3 mockups. */
+/* Shell components lifted from the B1–B3 mockups. ui-kit has the glass, the wells and the surfaces of
+   the buttons (colour, light, shadow, pressed and off); their sizes and type are here. */
 @layer components {
     .screen {
         @apply relative mx-auto flex min-h-[100dvh] w-full max-w-[560px] flex-col gap-3;
@@ -46,22 +46,16 @@
             calc(env(safe-area-inset-bottom) + 14px) calc(env(safe-area-inset-left) + 14px);
     }
 
-    .glass {
-        @apply rounded-lg border border-hair;
-        background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.025));
-        backdrop-filter: blur(8px);
-    }
-
     .btn {
-        @apply inline-flex h-14 flex-none select-none items-center justify-center gap-2 rounded-lg px-5 text-[17px] font-extrabold transition-[transform,opacity,filter] duration-100 active:scale-[0.98] disabled:cursor-default disabled:active:scale-100;
+        @apply inline-flex h-14 flex-none select-none items-center justify-center gap-2 rounded-lg px-5 text-[17px] font-extrabold active:scale-[0.98] disabled:cursor-default disabled:active:scale-100;
     }
 
     .btn-primary {
-        @apply btn bg-acc text-[#0b0d14] shadow-glow disabled:opacity-60 disabled:shadow-none;
+        @apply btn;
     }
 
     .btn-ghost {
-        @apply btn border border-hair-2 bg-ink-3 text-base font-bold text-tx-0 disabled:text-tx-1;
+        @apply btn border text-base font-bold;
     }
 
     .btn-sm {
@@ -69,7 +63,7 @@
     }
 
     .icon-btn {
-        @apply grid h-[38px] w-[38px] flex-none place-items-center rounded-full border border-hair bg-ink-3 text-base text-tx-1 transition-transform active:scale-95;
+        @apply grid h-[38px] w-[38px] flex-none place-items-center rounded-full border text-base text-tx-1 active:scale-95;
     }
 
     /* The voice chat button: dim until joined, green ring while your own voice goes out. */
@@ -86,15 +80,16 @@
     }
 
     .pill {
-        @apply inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-full border border-hair bg-ink-3 px-2.5 text-xs font-semibold text-tx-1;
+        @apply inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 text-xs font-semibold text-tx-1;
+        border-color: var(--raised-edge);
+        background: linear-gradient(180deg, #2a3453, #1b233b);
+        box-shadow: inset 0 1px 0 rgb(226 235 255 / 0.12);
     }
 
     .pill-acc {
-        @apply pill border-acc/45 bg-acc/[0.18] text-acc;
-    }
-
-    .pill-ok {
-        @apply pill border-ok/40 bg-ok/[0.14] text-ok;
+        @apply pill border-acc/45 text-acc;
+        background: linear-gradient(180deg, color-mix(in srgb, var(--acc) 28%, transparent), color-mix(in srgb, var(--acc) 13%, transparent));
+        box-shadow: inset 0 1px 0 color-mix(in srgb, var(--acc) 38%, transparent);
     }
 
     /* The lobby's "You're ready" state, in the same green as the ready badge on the seats. */
@@ -120,11 +115,40 @@
     }
 
     .field {
-        @apply h-[54px] w-full rounded-md border-[1.5px] border-hair-2 bg-ink-1 px-4 text-lg font-semibold text-tx-0 outline-none transition-colors placeholder:text-tx-2 focus:border-acc;
+        @apply h-[54px] w-full rounded-md border-[1.5px] px-4 text-lg font-semibold text-tx-0 outline-none transition-colors placeholder:text-tx-2 focus:border-acc;
+        border-color: rgb(190 208 255 / 0.12);
+        background: var(--well-fill);
+        box-shadow: var(--well-shadow);
     }
 
     .skeleton {
         @apply animate-pulse rounded-md bg-ink-3/70;
+    }
+
+    /* Glass over things that scroll or change, so there is a solid colour under it. */
+    .glass-over {
+        border: 1px solid transparent;
+        background: var(--glass-fill), var(--ink-2);
+        box-shadow: var(--glass-shadow);
+    }
+
+    /* The chosen one in a well of choices. */
+    .raised {
+        background: var(--raised-fill);
+        box-shadow: var(--raised-shadow);
+    }
+
+    /* A game in the picker. */
+    .game-tile {
+        border: 1px solid transparent;
+        background: var(--glass-fill);
+        box-shadow: var(--glass-rim);
+    }
+
+    .game-tile[aria-pressed='true'] {
+        border-color: var(--acc);
+        background: linear-gradient(180deg, rgb(var(--acc-rgb) / 0.14), transparent 65%) padding-box, var(--glass-fill);
+        box-shadow: var(--glass-rim), 0 0 0 3px rgb(var(--acc-rgb) / 0.25);
     }
 
     /* Room round the tiles, so their rings aren't cut off where the body scrolls. */
@@ -155,16 +179,18 @@
         }
     }
 
-    /* The QR code as a playing card: ivory face, a thin accent frame inset from the edge, and
-       a soft accent glow on the ink page. The frame sits in the padding, clear of the code. */
+    /* The QR code as a playing card: ivory face, a cut edge, a thin accent frame inset from the edge,
+       and a soft accent glow. The frame sits in the padding, clear of the code. */
     .qr-card {
         @apply flex-none rounded-[18px] p-3;
-        background: var(--paper);
+        background: linear-gradient(168deg, #fffef9, var(--paper) 45%, #ece4d2);
         box-shadow:
-            inset 0 0 0 4px var(--paper),
+            inset 0 1px 0 #fff,
+            inset 0 0 0 4px #fbf8f0,
             inset 0 0 0 5px rgb(var(--acc-rgb) / 0.55),
-            0 12px 28px rgba(0, 0, 0, 0.45),
-            0 0 40px rgb(var(--acc-rgb) / 0.22);
+            0 2px 0 #b0a484,
+            0 16px 26px -8px rgb(0 0 0 / 0.8),
+            0 0 40px rgb(var(--acc-rgb) / 0.16);
     }
 
     .qr-card svg {

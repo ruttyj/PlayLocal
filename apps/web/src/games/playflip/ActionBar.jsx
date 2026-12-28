@@ -93,7 +93,7 @@ function waitingText({ view, me, myRecord, nameOf }) {
 function Waiting({ view, me, myRecord, nameOf }) {
     const choiceAction = view.choice ? CHOICE_ACTIONS[view.choice.kind] : null;
     return (
-        <div className="flex h-[58px] items-center justify-center gap-2 rounded-[18px] border border-hair bg-ink-2/80 px-4 text-center text-[15px] font-semibold text-tx-1" role="status">
+        <div className="glass flex h-[58px] items-center justify-center gap-2 px-4 text-center text-[15px] font-semibold text-tx-1" role="status">
             {choiceAction && (
                 <span className="text-acc">
                     <ActionGlyph action={choiceAction} />

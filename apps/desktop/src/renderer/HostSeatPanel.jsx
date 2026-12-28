@@ -10,11 +10,11 @@ export default function HostSeatPanel({ launcher }) {
     const { error, run } = useRequestError();
 
     return (
-        <section className="panel" aria-labelledby="seat-heading">
+        <section className="glass panel" aria-labelledby="seat-heading">
             <h2 id="seat-heading">Your seat</h2>
             <p className="muted">Play from this computer as the server host: you can run any room. Friends can host their own rooms from wherever they play.</p>
             <div className="actions">
-                <button type="button" className="button primary" onClick={() => run(() => launcher.openHostSeat())}>
+                <button type="button" className="btn-primary button" onClick={() => run(() => launcher.openHostSeat())}>
                     Open my seat
                 </button>
             </div>

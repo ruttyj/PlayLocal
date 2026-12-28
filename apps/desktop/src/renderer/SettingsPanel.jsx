@@ -29,12 +29,12 @@ function PortSetting({ settings, onSave, error }) {
             <div className="inline">
                 <input
                     id="port-input"
-                    className="input"
+                    className="well input"
                     inputMode="numeric"
                     value={draft}
                     onChange={(event) => setDraft(event.target.value)}
                 />
-                <button type="submit" className="button" disabled={!isChanged}>Save</button>
+                <button type="submit" className="btn-ghost button" disabled={!isChanged}>Save</button>
             </div>
             {error && <p role="alert" className="error-text">{error}</p>}
         </form>
@@ -76,7 +76,7 @@ function RoomCodeLengthSetting({ settings, isHosting, onSave, error }) {
             <div className="inline">
                 <select
                     id="room-code-length"
-                    className="input select"
+                    className="well input select"
                     value={draft}
                     onChange={(event) => setDraft(Number(event.target.value))}
                 >
@@ -86,7 +86,7 @@ function RoomCodeLengthSetting({ settings, isHosting, onSave, error }) {
                         </option>
                     ))}
                 </select>
-                <button type="submit" className="button" disabled={!isChanged}>Save</button>
+                <button type="submit" className="btn-ghost button" disabled={!isChanged}>Save</button>
             </div>
             <p className="muted">
                 Takes effect the next time you start hosting, for rooms made after that. Rooms that already
@@ -145,7 +145,7 @@ function VoiceRelaySetting({ settings, isHosting, onSave, error }) {
             <label htmlFor="voice-relay-urls">Relay URLs</label>
             <input
                 id="voice-relay-urls"
-                className="input"
+                className="well input"
                 placeholder="turn:relay.example.com:3478, turns:relay.example.com:443"
                 value={draft.urls}
                 onChange={(event) => update('urls', event.target.value)}
@@ -153,7 +153,7 @@ function VoiceRelaySetting({ settings, isHosting, onSave, error }) {
             <label htmlFor="voice-relay-username">Username</label>
             <input
                 id="voice-relay-username"
-                className="input"
+                className="well input"
                 autoComplete="off"
                 value={draft.username}
                 onChange={(event) => update('username', event.target.value)}
@@ -161,16 +161,16 @@ function VoiceRelaySetting({ settings, isHosting, onSave, error }) {
             <label htmlFor="voice-relay-credential">Credential</label>
             <input
                 id="voice-relay-credential"
-                className="input"
+                className="well input"
                 type="password"
                 autoComplete="off"
                 value={draft.credential}
                 onChange={(event) => update('credential', event.target.value)}
             />
             <div className="actions">
-                <button type="submit" className="button" disabled={!isChanged}>Save</button>
+                <button type="submit" className="btn-ghost button" disabled={!isChanged}>Save</button>
                 {settings.voiceRelay && (
-                    <button type="button" className="button" onClick={() => onSave({ voiceRelay: null })}>
+                    <button type="button" className="btn-ghost button" onClick={() => onSave({ voiceRelay: null })}>
                         Remove the relay
                     </button>
                 )}
@@ -204,10 +204,10 @@ function DataFolderSetting({ launcher, settings, onSettings }) {
             <p className="muted">Where rooms, matches and players are saved. A change applies the next time you start hosting.</p>
             <p className="path">{settings.dataDir}</p>
             <div className="actions">
-                <button type="button" className="button" onClick={() => run(() => launcher.openDataDir())}>Open</button>
-                <button type="button" className="button" onClick={() => change(() => launcher.chooseDataDir())}>Change…</button>
+                <button type="button" className="btn-ghost button" onClick={() => run(() => launcher.openDataDir())}>Open</button>
+                <button type="button" className="btn-ghost button" onClick={() => change(() => launcher.chooseDataDir())}>Change…</button>
                 {!settings.isDefaultDataDir && (
-                    <button type="button" className="button" onClick={() => change(() => launcher.resetDataDir())}>
+                    <button type="button" className="btn-ghost button" onClick={() => change(() => launcher.resetDataDir())}>
                         Use the default
                     </button>
                 )}
@@ -241,7 +241,7 @@ function UpdateSetting({ launcher, isHosting }) {
     if (status.canInstall && status.phase === 'ready') {
         body = (
             <div className="actions">
-                <button type="button" className="button primary" disabled={isHosting} onClick={() => run(() => launcher.installUpdate())}>
+                <button type="button" className="btn-primary button" disabled={isHosting} onClick={() => run(() => launcher.installUpdate())}>
                     Restart to update
                 </button>
                 {isHosting && <p className="muted">Stop hosting first.</p>}
@@ -252,7 +252,7 @@ function UpdateSetting({ launcher, isHosting }) {
     if (canCheck) {
         body = (
             <div className="actions">
-                <button type="button" className="button" onClick={() => run(() => launcher.downloadUpdate())}>
+                <button type="button" className="btn-ghost button" onClick={() => run(() => launcher.downloadUpdate())}>
                     Check for an update
                 </button>
             </div>
@@ -307,7 +307,7 @@ export default function SettingsPanel({ launcher, isHosting }) {
     }
 
     return (
-        <section className="panel" aria-labelledby="settings-heading">
+        <section className="glass panel" aria-labelledby="settings-heading">
             <h2 id="settings-heading">Settings</h2>
             <PortSetting settings={settings} onSave={(changes) => save(changes, setPortError)} error={portError} />
             <RoomCodeLengthSetting

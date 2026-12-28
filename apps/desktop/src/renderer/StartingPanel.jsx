@@ -33,7 +33,7 @@ export default function StartingPanel({ status }) {
     const currentIndex = STEPS.findIndex((step) => step.status === status);
 
     return (
-        <section className="panel starting" aria-labelledby="starting-heading" aria-busy="true">
+        <section className="glass panel" aria-labelledby="starting-heading" aria-busy="true">
             <div className="starting-heading">
                 <span className="spinner" aria-hidden="true" />
                 <h2 id="starting-heading">Getting ready…</h2>

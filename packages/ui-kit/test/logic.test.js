@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
-import { colorVariables, accentFor, hexToRgbChannels } from '../src/tokens.js';
+import { colorVariables, accentFor, hexToRgbChannels, surface, text } from '../src/tokens.js';
 import { planFlights, ownerOf } from '../src/motion/planFlights.js';
 import { MOTION_PRESETS } from '../src/motion/presets.js';
 import { cueFor, SHELL_CUES } from '../src/feedback/cues.js';
@@ -12,11 +12,29 @@ import { remainingFraction } from '../src/components/TurnTimerRing.jsx';
 
 const rect = (left, top) => ({ left, top, width: 40, height: 56 });
 
+// The lightest that --glass-fill gets, in its lit corner.
+const LIT_GLASS = '#313c5b';
+
+function luminance(hex) {
+    const [red, green, blue] = hexToRgbChannels(hex).split(' ').map((value) => {
+        const channel = Number(value) / 255;
+        return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+}
+
 describe('tokens', () => {
     it('declares every colour variable in ui-kit.css with the same value', () => {
         const css = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../src/styles/ui-kit.css'), 'utf8');
         for (const [name, value] of Object.entries(colorVariables())) {
             expect(css).toContain(`${name}: ${value};`);
+        }
+    });
+
+    it.each(text)('keeps %s readable (WCAG AA) on ink and on glass', (color) => {
+        for (const background of [surface.ink0, surface.ink3, LIT_GLASS]) {
+            const contrast = (luminance(color) + 0.05) / (luminance(background) + 0.05);
+            expect(contrast).toBeGreaterThanOrEqual(4.5);
         }
     });
 

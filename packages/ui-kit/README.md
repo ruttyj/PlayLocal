@@ -1,10 +1,11 @@
 # @play/ui-kit
 
-The shared look and moving parts of the Play web client and its game tables: design tokens,
-the one card template, piles, the hand fan, zones, seats, the turn ring, the bottom sheet,
+The shared look and moving parts of the Play web client and its game tables (the desktop launcher uses its stylesheet): design tokens,
+the room, glass and button surfaces, the one card template, piles, the hand fan, zones, seats, the turn ring, the bottom sheet,
 motion presets, card flights between zones, and haptic/sound cues. It follows the UI decisions
 in [docs/plans/platform/ui/decisions.md](../../docs/plans/platform/ui/decisions.md) (A1, A2, A3,
-F1, F2, G1); the IDs below refer to that file.
+F1, F2, G1); the IDs below refer to that file. The depth of the surfaces and the cards is from
+[docs/plans/ui-depth/decisions.md](../../docs/plans/ui-depth/decisions.md).
 
 Source is plain JSX consumed by Vite directly (no build step). React 18, framer-motion and
 `@radix-ui/react-dialog` are peer dependencies.
@@ -21,7 +22,7 @@ export default { presets: [playPreset], content: [...] };
 The preset gives `bg-ink-0..4`, `text-tx-0..2`, `bg-acc` / `text-acc` (with opacity:
 `bg-acc/20`), `ok`, `bad`, `warn`, `paper`, `border-hair` / `border-hair-2`, `font-ui`,
 `font-display`, the A2 type scale (`text-xs` 12 … `text-2xl` 40), radii (`rounded-sm` 10 …
-`rounded-sheet` 28) and `shadow-card` / `shadow-raised` / `shadow-sheet` / `shadow-glow`.
+`rounded-sheet` 28) and `shadow-card` / `shadow-raised` / `shadow-sheet`.
 
 ## Tokens (`tokens.js`)
 
@@ -30,6 +31,28 @@ The preset gives `bg-ink-0..4`, `text-tx-0..2`, `bg-acc` / `text-acc` (with opac
 `elevation`, `cardWidths` (xs 30, sm 44, md 64, lg 84, xl 104). Helpers: `accentFor(gameId)`,
 `accentVariables(hex)`, `colorVariables()`. Every colour is also a CSS variable (`--ink-2`,
 `--acc`, `--acc-rgb` …); a test keeps `ui-kit.css` and `tokens.js` in step.
+
+## Surfaces (`styles.css`)
+
+| Class | What it is |
+| --- | --- |
+| `pk-room` | On `<body>`: the navy page with its faint lattice. The page's content needs no z-index, because the lattice is behind it. |
+| `glass` | A panel, lit from its top left corner. Its 1px border is transparent, and the lit edge is drawn under it. |
+| `well` | A place cut into a panel, such as a field or a link. |
+| `btn-primary`, `btn-ghost`, `icon-btn` | A raised button in the accent, a neutral one and a round one: colour, light, shadow, hover, pressed and off. The app adds size, type and border width. |
+
+A surface with a class of its own (a deck's tile, an opponent's panel) uses the variables behind these:
+`--glass-fill` and `--glass-shadow` (or `--glass-rim`, without the long shadow, inside something that
+scrolls), `--well-fill` and `--well-shadow`, `--raised-fill`,
+`--raised-shadow` and `--raised-edge`. There is no `backdrop-filter`: the glass is nearly solid, and
+blurring behind it costs time during a game.
+
+The bottom sheet and `MomentBanner` have the same light. What lies over things that scroll or change
+gets a solid colour under its glass: `background: var(--glass-fill), var(--ink-2)`.
+
+A card's edge and shadows scale with its `--w`. A rule that replaces a card's `box-shadow` (a ring, say)
+keeps its rim of light by including `var(--card-bevel)`. A card with a face in another colour sets its
+own `--card-bevel` and `--edge-tone`.
 
 ## Components
 

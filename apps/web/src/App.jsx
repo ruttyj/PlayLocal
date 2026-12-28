@@ -56,8 +56,9 @@ export function App() {
                 offset="calc(env(safe-area-inset-top) + 12px)"
                 toastOptions={{
                     style: {
-                        background: 'var(--ink-2)',
-                        border: '1px solid var(--hair-2)',
+                        background: 'var(--glass-fill), var(--ink-2)',
+                        border: '1px solid transparent',
+                        boxShadow: 'var(--glass-shadow)',
                         color: 'var(--tx-0)',
                         fontFamily: 'var(--font-ui)',
                         // An open sheet turns taps off for the rest of the page.

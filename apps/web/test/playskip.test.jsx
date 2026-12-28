@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { act, fireEvent, render, renderHook, waitFor, within } from '@testing-library/react';
 import { MotionGlobalConfig } from 'framer-motion';
@@ -430,6 +432,20 @@ describe('PlaySkip discard piles', () => {
         expect(tiles.map((tile) => tile.hasAttribute('data-buried'))).toEqual([true, true, false]);
     });
 
+    it('gives two opponents a row for their piles on a phone held sideways, where one row is too narrow', () => {
+        const isDense = () => {
+            const { container } = renderStrip([opponentWith(2, CARDS), opponentWith(3, [])]);
+            return container.querySelector('.pc-opponents').hasAttribute('data-dense');
+        };
+        expect(isDense()).toBe(false);
+
+        vi.stubGlobal('matchMedia', (query) => ({ matches: query.includes('landscape'), addEventListener: () => {}, removeEventListener: () => {} }));
+        onTestFinished(() => {
+            vi.unstubAllGlobals();
+        });
+        expect(isDense()).toBe(true);
+    });
+
     it('shows a special card in an opponent\'s pile by its corner, without the words it would cover', () => {
         const { getByLabelText } = renderStrip([opponentWith(2, [{ id: 6, key: 'TIMES_3', playedAs: null }])]);
         expect(getByLabelText('Discard 1: ×3').textContent).toBe('×3×3×3');
@@ -463,6 +479,18 @@ describe('PlaySkip stock piles', () => {
 
     it('heats up over the last three cards', () => {
         expect([0, 1, 2, 3, 4, 30].map(stockHeat)).toEqual([0, 3, 2, 1, 0, 0]);
+    });
+
+    it('keeps the number readable (WCAG AA) at every heat', () => {
+        const css = fs.readFileSync(path.join(import.meta.dirname, '../src/games/playskip/playskip.css'), 'utf8');
+        const [, numberColor] = css.match(/\n\.pc-count \{[^}]*\n {4}color: (#[0-9a-f]{6});/);
+        const heats = [...css.matchAll(/\[data-heat='\d'\] \{ --heat: (#[0-9a-f]{6});/g)].map(([, heat]) => heat);
+        expect(heats).toHaveLength(3);
+        for (const heat of heats) {
+            expect(contrast(numberColor, heat)).toBeGreaterThanOrEqual(4.5);
+        }
+        // Nothing gives a hot stock's number a colour of its own.
+        expect(css).not.toMatch(/\.pc-stock\[data-heat[^{]*\.pc-count \{[^}]*[^-]color:/);
     });
 
     it('alerts when a stock runs low and at its last card, and at nothing else', () => {

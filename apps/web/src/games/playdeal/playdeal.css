@@ -61,6 +61,7 @@
 /* Wild: both district colours fill the card, the active one on top; an ivory panel carries the
    district name and its rent. */
 .pd-card--wild {
+    --card-bevel: inset 0 1px 0 rgb(255 255 255 / 0.4);
     background: linear-gradient(162deg, var(--set) 0 48%, var(--set2, var(--set)) 52% 100%);
 }
 .pd-card--wild .pk-card__band {
@@ -114,6 +115,8 @@
 /* Action cards (rent included) are dark, so they never pass for a property. */
 .pd-card--action,
 .pd-card--rent {
+    --edge-tone: #3a4566;
+    --card-bevel: inset 0 1px 0 rgb(226 235 255 / 0.3);
     background:
         radial-gradient(120% 70% at 50% 0%, color-mix(in srgb, var(--set) 22%, transparent), transparent 70%),
         linear-gradient(165deg, #252c46, #121726);
@@ -209,7 +212,7 @@
 }
 
 .pd-glow-soft {
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--acc) 70%, transparent), 0 3px 10px rgba(0, 0, 0, 0.45);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--acc) 70%, transparent), var(--card-bevel), 0 3px 10px rgba(0, 0, 0, 0.45);
 }
 
 .pd-coin-sm {
@@ -316,9 +319,10 @@
     gap: 6px;
     min-width: 0;
     padding: 7px 8px 8px;
-    border: 1px solid var(--hair);
+    border: 1px solid transparent;
     border-radius: 14px;
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.025));
+    background: var(--glass-fill);
+    box-shadow: var(--glass-shadow);
     color: var(--tx-0);
     text-align: left;
     transition: transform 120ms, border-color 160ms, box-shadow 160ms;
@@ -327,14 +331,18 @@
     transform: scale(0.98);
 }
 .pd-opp[data-turn] {
-    border-color: color-mix(in srgb, var(--acc) 55%, transparent);
+    border-color: color-mix(in srgb, var(--acc) 70%, transparent);
+    box-shadow:
+        var(--glass-shadow),
+        0 0 0 3px color-mix(in srgb, var(--acc) 16%, transparent),
+        0 0 24px color-mix(in srgb, var(--acc) 22%, transparent);
 }
 .pd-opp[data-open] {
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.04));
+    background: linear-gradient(180deg, rgb(200 216 255 / 0.13), rgb(200 216 255 / 0.05)) padding-box, var(--glass-fill);
 }
 .pd-opp[data-targetable] {
     border: 2px solid var(--acc);
-    box-shadow: 0 0 0 4px color-mix(in srgb, var(--acc) 22%, transparent), 0 0 24px color-mix(in srgb, var(--acc) 45%, transparent);
+    box-shadow: var(--glass-rim), 0 0 0 4px color-mix(in srgb, var(--acc) 22%, transparent), 0 0 24px color-mix(in srgb, var(--acc) 45%, transparent);
 }
 
 .pd-opp__top {
@@ -401,7 +409,7 @@
     gap: 1.5px;
     padding: 1.5px;
     border-radius: 3px;
-    background: rgba(255, 255, 255, 0.06);
+    background: var(--well-fill);
 }
 .pd-pip i {
     width: 5px;
@@ -440,8 +448,10 @@
     width: 30px;
     height: 30px;
     place-items: center;
+    border: 1px solid var(--raised-edge);
     border-radius: 50%;
-    background: var(--ink-3);
+    background: var(--raised-fill);
+    box-shadow: var(--raised-shadow);
     color: var(--tx-1);
     font-size: 18px;
 }
@@ -490,6 +500,7 @@
     padding: 1px 6px;
     border-radius: 8px;
     background: color-mix(in srgb, var(--set) 75%, #000);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25);
     color: #fff;
     white-space: nowrap;
 }
@@ -500,7 +511,8 @@
     height: 16px;
     padding: 0 5px;
     border-radius: 8px;
-    background: rgba(255, 255, 255, 0.1);
+    background: var(--well-fill);
+    box-shadow: var(--well-shadow);
     color: var(--tx-0);
     white-space: nowrap;
 }
@@ -551,9 +563,10 @@
     flex-direction: column;
     gap: 6px;
     padding: 10px 10px 6px;
-    border: 1px solid var(--hair);
+    border: 1px solid transparent;
     border-radius: 18px;
-    background: radial-gradient(140% 120% at 0% 0%, color-mix(in srgb, var(--acc) 10%, transparent), transparent 60%), rgba(255, 255, 255, 0.03);
+    background: radial-gradient(140% 120% at 0% 0%, color-mix(in srgb, var(--acc) 10%, transparent), transparent 60%) padding-box, var(--glass-fill);
+    box-shadow: var(--glass-shadow);
 }
 .pd-mine__head {
     display: flex;
@@ -568,7 +581,8 @@
     width: 18px;
     height: 6px;
     border-radius: 3px;
-    background: rgba(255, 255, 255, 0.12);
+    background: var(--well-fill);
+    box-shadow: var(--well-shadow);
 }
 .pd-mine__goal i[data-on] {
     background: #f4c95d;
@@ -596,8 +610,10 @@
     gap: 4px;
     width: 74px;
     padding: 8px 4px;
-    border: 1px dashed var(--hair-2);
+    border: 1px solid transparent;
     border-radius: 14px;
+    background: var(--well-fill);
+    box-shadow: var(--well-shadow);
     color: var(--tx-1);
     transition: box-shadow 160ms, border-color 160ms;
 }
@@ -626,6 +642,7 @@
     padding: 8px;
     border-radius: 12px;
     background: color-mix(in srgb, var(--acc) 14%, transparent);
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--acc) 38%, transparent);
 }
 .pd-pending__label {
     color: var(--tx-0);
@@ -657,6 +674,8 @@
     place-items: center;
     border: 1px dashed var(--hair-2);
     border-radius: 14px;
+    background: var(--well-fill);
+    box-shadow: var(--well-shadow);
     transition: box-shadow 160ms, border-color 160ms;
 }
 .pd-play[data-targetable] {
@@ -686,7 +705,8 @@
     min-width: 0;
     padding: 6px 10px;
     border-radius: 10px;
-    background: rgba(255, 255, 255, 0.04);
+    background: var(--glass-fill);
+    box-shadow: var(--glass-rim);
     color: var(--tx-1);
     font-size: 12.5px;
     font-weight: 600;
@@ -714,13 +734,14 @@
     padding: 8px 10px;
     border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent);
     border-radius: 12px;
-    background: color-mix(in srgb, var(--warn) 10%, transparent);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--warn) 16%, transparent), color-mix(in srgb, var(--warn) 8%, transparent)) padding-box, var(--glass-fill);
+    box-shadow: var(--glass-rim);
     font-size: 12.5px;
     font-weight: 600;
 }
 .pd-banner__row[data-mine] {
     border-color: var(--acc);
-    background: color-mix(in srgb, var(--acc) 16%, transparent);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--acc) 24%, transparent), color-mix(in srgb, var(--acc) 13%, transparent)) padding-box, var(--glass-fill);
 }
 .pd-banner__dot {
     width: 8px;
@@ -742,14 +763,15 @@
 }
 .pd-chain__nope {
     border-color: color-mix(in srgb, var(--bad) 50%, transparent);
-    background: color-mix(in srgb, var(--bad) 16%, transparent);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--bad) 28%, transparent), color-mix(in srgb, var(--bad) 13%, transparent));
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--bad) 38%, transparent);
     color: #ffb3ba;
 }
 
+/* The main button, in the Nope's red. */
 .pd-btn-nope {
-    background: linear-gradient(180deg, #e0424f, #b3263a);
+    --acc: #c62f40;
     color: #fff;
-    box-shadow: 0 6px 20px rgba(179, 38, 58, 0.45);
 }
 
 .pd-choice {
@@ -767,7 +789,8 @@
     padding: 0 6px 0 12px;
     overflow: hidden;
     border-radius: 17px;
-    background: var(--ink-3);
+    background: var(--well-fill);
+    box-shadow: var(--well-shadow);
 }
 .pd-meter__fill {
     position: absolute;
@@ -805,24 +828,25 @@
 
 /* --- Action bar and hand ------------------------------------------------------------------ */
 
+/* The table scrolls behind the bar, so there is a solid colour under its glass. */
 .pd-bar {
     display: flex;
     align-items: center;
     gap: 10px;
     min-height: 52px;
     padding: 6px 6px 6px 10px;
-    border: 1px solid var(--hair);
+    border: 1px solid transparent;
     border-radius: 16px;
-    background: rgba(20, 27, 46, 0.92);
-    backdrop-filter: blur(10px);
+    background: var(--glass-fill), var(--ink-2);
+    box-shadow: var(--glass-rim);
 }
 .pd-bar--turn[data-mine] {
-    border-color: color-mix(in srgb, var(--acc) 50%, transparent);
+    border-color: color-mix(in srgb, var(--acc) 70%, transparent);
 }
 .pd-bar--confirm,
 .pd-bar--selected {
     border-color: var(--acc);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--acc) 18%, transparent);
+    box-shadow: var(--glass-rim), 0 0 0 3px color-mix(in srgb, var(--acc) 18%, transparent);
 }
 .pd-bar__text {
     flex: 1;
@@ -857,6 +881,14 @@
     padding-top: 24px;
     padding-bottom: 18px;
 }
+/* Each card also shades the one beside it. */
+.pd-hand .pk-card:not([data-selected], [data-chosen], [data-targetable]) {
+    box-shadow:
+        var(--card-bevel),
+        0 var(--edge) 0 var(--edge-tone),
+        -5px 2px 12px -2px rgb(0 0 0 / 0.42),
+        var(--card-drop);
+}
 .pd-hand__empty {
     align-self: center;
     color: var(--tx-2);
@@ -866,7 +898,7 @@
 /* --- Phase buttons ------------------------------------------------------------------------ */
 
 /*
- * After the original PlayDeal: a large ring with a white rim over a blurred glass centre that
+ * After the original PlayDeal: a large ring with a white rim over a raised centre that
  * moves the turn on, and a small solid white disc on its lower left for auto-end. The rim is
  * half white at rest and turns solid on hover; a ring waiting on someone else is dimmed.
  */
@@ -897,8 +929,7 @@
     padding: 10px;
     border: 5px solid rgba(255, 255, 255, 0.55);
     border-radius: 50%;
-    background: rgba(255, 255, 255, 0.05);
-    backdrop-filter: blur(15px);
+    background: radial-gradient(90% 70% at 50% 0%, rgb(226 235 255 / 0.2), transparent) padding-box, var(--raised-fill) padding-box;
     color: #fff;
     text-align: center;
     cursor: pointer;
@@ -962,9 +993,9 @@
     place-items: center;
     border: 4px solid #fff;
     border-radius: 50%;
-    background: #fff;
+    background: linear-gradient(180deg, #fff, #dde3f3);
     color: #3f50b5;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+    box-shadow: 0 1px 0 #9aa5c4, 0 4px 10px rgba(0, 0, 0, 0.6);
     cursor: pointer;
     transition: transform 120ms;
 }

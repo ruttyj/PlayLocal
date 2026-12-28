@@ -270,14 +270,17 @@ To add voice to another game: set `voice: true` in its registry entry, and optio
 
 ## `@play/ui-kit`
 
-The shared design system, used by the web client (and the launcher's styles):
+The shared design system, used by the web client. The launcher uses its styles, and none of its components ([chapter 8](08-desktop-launcher.md#renderer)):
 
 | Area | Exports |
 |---|---|
 | Tokens and styles | `tokens.js`, `tailwind.preset.js`, `styles.css` |
+| Surfaces | `pk-room` (on `<body>` in `index.html`), `glass`, `well`, `btn-primary`, `btn-ghost`, `icon-btn`, and the variables behind them (`--glass-fill`, `--well-fill`, `--raised-fill`...) |
 | Components | `Card`, `Pile`, `Hand`, `Zone`, `Seat`, `Avatar`, `TurnTimerRing`, `Sheet`, `GameTheme`, `TurningCard`, `CardRow`, `AnimatedNumber`, `MomentBanner`, `FullScreenMoment` |
 | Motion | `MOTION_PRESETS`, `ZoneTransitionProvider`, `useCardAnchor`, `useZoneAnchor`, `planFlights` (cards flying between zones from `cardMoved` events), `usePlaybackQueue`, `useIsMotionReduced` |
 | Feedback | `SHELL_CUES`, `cueFor`, `playCue`, `playCuesFor`, `playSound`, `vibrate`, feedback settings (sound and haptics on or off) |
+
+ui-kit owns how a surface looks, and `apps/web/src/styles/app.css` its size and type. `app.css` loads after `ui-kit.css`, so a background, border colour or shadow set there would win over ui-kit's: only what ui-kit doesn't have, such as `.pill`, `.field`, `.game-tile` and `.qr-card`, sets its own. A game's stylesheet builds its panels, buttons and wells from the same variables, in the game's own colour (`playdeal.css`, `playflip.css`, `playskip.css`). The [ui-kit README](../../packages/ui-kit/README.md#surfaces-stylescss) describes each surface.
 
 ```mermaid
 sequenceDiagram

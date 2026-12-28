@@ -147,14 +147,18 @@
     gap: 6px;
     min-width: 0;
     padding: 7px 8px 8px;
-    border: 1px solid var(--hair);
+    border: 1px solid transparent;
     border-radius: 14px;
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.02));
+    background: var(--glass-fill);
+    box-shadow: var(--glass-shadow);
     transition: border-color 200ms, box-shadow 200ms;
 }
 .pc-opp[data-turn] {
     border-color: color-mix(in srgb, var(--acc) 70%, transparent);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--acc) 16%, transparent), 0 0 24px color-mix(in srgb, var(--acc) 22%, transparent);
+    box-shadow:
+        var(--glass-shadow),
+        0 0 0 3px color-mix(in srgb, var(--acc) 16%, transparent),
+        0 0 24px color-mix(in srgb, var(--acc) 22%, transparent);
 }
 .pc-opp[data-offline] {
     opacity: 0.6;
@@ -231,6 +235,13 @@
     justify-content: space-evenly;
     gap: 2px;
 }
+/* Only two opponents, on a phone held sideways: as high as panels that aren't dense, which keeps the
+   build piles where they are in every layout with two. */
+@media (orientation: landscape) and (max-height: 520px) {
+    .pc-table:not([data-many-piles]) .pc-opponents[data-dense]:not(:has(> :nth-child(3))) .pc-opp {
+        padding-block: 2.5px;
+    }
+}
 
 /* An opponent's discard pile, cascaded like yours. The room for a full cascade is always kept, so
    the table doesn't move as piles grow. */
@@ -293,9 +304,9 @@
     width: 20px;
     height: 26px;
     border-radius: 4px;
-    background: var(--paper);
+    background: linear-gradient(168deg, #fffef9, var(--paper) 45%, #e5dac4);
     color: var(--set);
-    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12), 0 2px 5px rgba(0, 0, 0, 0.4);
+    box-shadow: inset 0 1px 0 #fff, 0 1px 0 #b0a484, 0 3px 6px rgb(0 0 0 / 0.5);
     font-family: var(--font-display);
     font-size: 14px;
     font-weight: 700;
@@ -423,8 +434,6 @@
     animation: pc-smoulder var(--throb) ease-in-out infinite;
 }
 .pc-stock[data-heat] .pc-count {
-    color: #fff;
-    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
     animation: pc-throb var(--throb) ease-in-out infinite;
 }
 @keyframes pc-smoulder {
@@ -505,7 +514,11 @@
 
 /* A card that can go onto a build pile, before anything is selected. */
 .pk-card.pc-playable {
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--acc) 70%, transparent), 0 0 14px color-mix(in srgb, var(--acc) 40%, transparent), 0 3px 10px rgba(0, 0, 0, 0.45);
+    box-shadow:
+        0 0 0 2px color-mix(in srgb, var(--acc) 70%, transparent),
+        0 0 14px color-mix(in srgb, var(--acc) 40%, transparent),
+        var(--card-bevel),
+        0 3px 10px rgb(0 0 0 / 0.45);
 }
 
 /* --- Turn bar ----------------------------------------------------------------------------- */
@@ -736,12 +749,13 @@ button.pc-build__slot {
         box-shadow: 0 0 0 2px var(--acc), 0 0 0 9px color-mix(in srgb, var(--acc) 14%, transparent), 0 0 34px color-mix(in srgb, var(--acc) 60%, transparent);
     }
 }
+/* The card under the top one. */
 .pc-build__under {
     position: absolute;
     inset: 0;
     border-radius: inherit;
-    background: #0b1020;
-    box-shadow: inset 0 0 0 1px var(--hair-2);
+    background: linear-gradient(135deg, #e9dfc9, #a89a78);
+    box-shadow: inset 0 0 0 1px rgb(80 62 24 / 0.5), 0 8px 14px -4px rgb(0 0 0 / 0.75);
 }
 .pc-build__empty {
     position: absolute;
@@ -846,11 +860,22 @@ body:has(.pc-build__half[data-drop-hover]) .pk-drag-ghost {
 .pc-build__half:is(:hover, :focus-visible, [data-drop-hover]) :is(b, small) {
     color: inherit;
 }
+/* Positioned, so that it is drawn after the card's shadow, which would dim it. */
 .pc-build__hint {
+    position: relative;
     font-size: 11.5px;
     font-weight: 600;
     color: var(--tx-2);
     white-space: nowrap;
+}
+/* The piles are narrower than "next 12 · clears" here, so it takes two lines. */
+@media (orientation: landscape) and (max-height: 520px) {
+    .pc-build__hint {
+        max-width: 100%;
+        text-align: center;
+        text-wrap: balance;
+        white-space: normal;
+    }
 }
 
 /* Give the Action pile a separate lane, even after a card covers the lightning bolt. */
@@ -1037,6 +1062,14 @@ button.pc-discard {
 .pc-table[data-big-hand] .pc-hand .pk-hand {
     padding-inline: calc(var(--pc-build-w) * 0.2);
     padding-bottom: 16px;
+}
+/* Each card also shades the one beside it. */
+.pc-hand .pk-card:not([data-selected]) {
+    box-shadow:
+        var(--card-bevel),
+        0 var(--edge) 0 var(--edge-tone),
+        -5px 2px 12px -2px rgb(0 0 0 / 0.42),
+        var(--card-drop);
 }
 .pc-hand__empty {
     display: grid;

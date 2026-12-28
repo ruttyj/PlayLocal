@@ -2,20 +2,22 @@
 // their turn), their stock pile (StockPile.jsx: the race), and their discard piles, cascaded like yours.
 // Every pile is a flight anchor, and the avatar is their seat anchor, so a card drawn into a
 // hand nobody else sees flies to its owner.
-import { Avatar, Card, describeFace, useZoneAnchor } from '@play/ui-kit';
+import { Avatar, Card, describeFace, useMediaQuery, useZoneAnchor } from '@play/ui-kit';
 import { faceOf, shortLabel } from './faces.js';
 import { StockPile } from './StockPile.jsx';
 import { cascadeOf, landedCards } from './tableModel.js';
 
 // On a narrower card than this, the number and both corners run into each other.
 const MIN_WIDE_CARD = 26;
+// playskip.css puts the table in two columns here, so two panels share half the screen.
+const SIDEWAYS_PHONE_QUERY = '(orientation: landscape) and (max-height: 520px)';
 
 /**
  * How the strip lays out for this many opponents: columns, card size, mini tiles, and dense panels,
  * which give the discard piles a row of their own. The desktop layout has room for everyone side by
  * side with real cards (sized by --pc-opp-w), unless more piles than usual make those too narrow.
  */
-function stripLayout(count, hasManyPiles, wideCardWidth) {
+function stripLayout(count, hasManyPiles, isSidewaysPhone, wideCardWidth) {
     if (wideCardWidth !== null) {
         const isTooNarrow = hasManyPiles && wideCardWidth < MIN_WIDE_CARD;
         if (isTooNarrow) {
@@ -27,7 +29,7 @@ function stripLayout(count, hasManyPiles, wideCardWidth) {
         return { columns: 1, cardSize: 'sm', useMiniTiles: false, isDense: false };
     }
     if (count === 2) {
-        return { columns: 2, cardSize: 'xs', useMiniTiles: true, isDense: hasManyPiles };
+        return { columns: 2, cardSize: 'xs', useMiniTiles: true, isDense: hasManyPiles || isSidewaysPhone };
     }
     return { columns: 3, cardSize: 'xs', useMiniTiles: true, isDense: true };
 }
@@ -155,11 +157,12 @@ function OpponentPanel({ opponent, isTurn, run, definitions, inFlight, layout })
  * hasManyPiles (more discard piles each than the usual four), wideCardWidth (px in the desktop layout, else null)
  */
 export function OpponentStrip({ opponents, turnSeat, definitions, inFlight, run, hasManyPiles, wideCardWidth }) {
+    const isSidewaysPhone = useMediaQuery(SIDEWAYS_PHONE_QUERY);
     if (opponents.length === 0) {
         return null;
     }
 
-    const layout = stripLayout(opponents.length, hasManyPiles, wideCardWidth);
+    const layout = stripLayout(opponents.length, hasManyPiles, isSidewaysPhone, wideCardWidth);
     return (
         <div className="pc-opponents" data-dense={layout.isDense ? '' : undefined} data-single={opponents.length === 1 ? '' : undefined} style={{ '--pc-opp-cols': layout.columns }}>
             {opponents.map((opponent) => (

@@ -43,7 +43,7 @@ export function ReconnectBanner() {
                     exit={{ y: -60, opacity: 0 }}
                     transition={transitions.panel}
                 >
-                    <div className="flex items-center gap-2 rounded-full border border-warn/40 bg-ink-2/95 px-4 py-2 text-sm font-semibold text-warn shadow-raised">
+                    <div className="glass-over flex items-center gap-2 rounded-full border-warn/40 px-4 py-2 text-sm font-semibold text-warn">
                         <span className="h-2 w-2 animate-pulse rounded-full bg-warn" aria-hidden="true" />
                         {message}
                     </div>

@@ -43,7 +43,7 @@ function RankRow({ player, me }) {
     const isMe = player.playerId === me;
     return (
         <li
-            className={`flex items-center gap-2.5 rounded-md border bg-ink-2 px-3 py-2.5 ${player.isWinner ? 'border-acc/50' : 'border-hair'}`}
+            className={`glass flex items-center gap-2.5 rounded-md px-3 py-2.5 ${player.isWinner ? 'border-acc/60' : ''}`}
         >
             <span className={`w-6 font-display text-xl font-bold ${player.isWinner ? 'text-acc' : 'text-tx-2'}`}>{player.position}</span>
             <Avatar name={player.name} color={player.color} size="sm" />

@@ -1,14 +1,14 @@
 import QRCode from 'qrcode';
 import React, { useEffect, useState } from 'react';
 
-const QR_SIZE_PX = 200;
+const QR_SIZE_PX = 164;
 
-// Dark modules on white, the contrast phone cameras read most reliably.
+// Dark modules on nothing: the light behind them, and the clear border round them, are .qr's ivory card.
 const QR_OPTIONS = {
     type: 'svg',
-    margin: 2,
+    margin: 0,
     errorCorrectionLevel: 'M',
-    color: { dark: '#111111', light: '#ffffff' },
+    color: { dark: '#1a1d27', light: '#0000' },
 };
 
 /**

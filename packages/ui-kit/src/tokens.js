@@ -28,8 +28,8 @@ export const status = {
     warn: '#ffb547',
 };
 
-// Text on ink, strongest first. All three meet WCAG AA on ink0-ink3.
-export const text = ['#eef1fa', '#b4bbd0', '#7c86a3'];
+// Text on ink, strongest first. All three meet WCAG AA on ink0-ink3 and on glass.
+export const text = ['#eef1fa', '#b4bbd0', '#9ea9c8'];
 
 // Card faces: ivory paper with dark ink.
 export const paper = {
