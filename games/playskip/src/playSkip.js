@@ -39,7 +39,7 @@ import { answerUndoAction } from './actions/answerUndo.js';
 // --- Options ----------------------------------------------------------
 
 const MIN_PLAYERS = 2;
-const MAX_STOCK_SIZE = 30;
+const MAX_STOCK_SIZE = 100;
 const MAX_HAND_SIZE = 10;
 const MAX_DISCARD_PILES = 6;
 

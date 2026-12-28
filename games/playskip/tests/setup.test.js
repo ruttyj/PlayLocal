@@ -50,6 +50,19 @@ describe('PlaySkip setup', () => {
             assert.equal(view.zones['stock:5'].count, 7);
         });
 
+        it('deals more than the usual 30, up to 100, when the deck has the cards', () => {
+            const bigDeck = {};
+            for (const [key, count] of Object.entries(playSkip.defaultOptions.deck)) {
+                bigDeck[key] = count * 4;
+            }
+
+            const twoPlayers = startPlaySkip({ options: { stockSize: 50 } }).view(1);
+            const sixPlayers = startPlaySkip({ players: seatPlayers(6), options: { stockSize: 100, deck: bigDeck } }).view(1);
+
+            assert.equal(twoPlayers.zones['stock:2'].count, 50);
+            assert.equal(sixPlayers.zones['stock:6'].count, 100);
+        });
+
         it('fills only the first player\'s hand, to five, and starts their play phase', () => {
             const view = startPlaySkip({ players: [1, 2, 3] }).view(1);
 
@@ -78,8 +91,8 @@ describe('PlaySkip setup', () => {
             assert.isObject(deck);
         });
 
-        it('refuses a stock size that isn\'t a whole number from 1 to 30', () => {
-            for (const stockSize of [0, 31, 2.5, '10', -1, 1e300]) {
+        it('refuses a stock size that isn\'t a whole number from 1 to 100', () => {
+            for (const stockSize of [0, 101, 2.5, '10', -1, 1e300]) {
                 assert.throws(() => startPlaySkip({ options: { stockSize } }), /stockSize/, String(stockSize));
             }
         });

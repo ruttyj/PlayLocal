@@ -2,7 +2,7 @@
 // gets as it runs out. Pure, so it is tested without React.
 import { LOW_STOCK } from './tableModel.js';
 
-// The game deals 30 cards at most; a stack is at its thickest there.
+// The usual stock for up to four players; a bigger one is drawn no thicker.
 const THICKEST_AT = 30;
 // Below 1, so the last cards are further apart and each one played shows more near the end.
 const SPREAD = 0.7;

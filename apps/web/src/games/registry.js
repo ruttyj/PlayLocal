@@ -52,7 +52,7 @@ export const GAME_PLUGINS = {
         pitch: 'Build piles 1 to 12; empty your stock first.',
         summary: 'Play cards onto shared piles counting 1 to 12. Whoever empties their stock pile first wins.',
         options: {
-            stockSize: { label: 'Stock size', min: 5, max: 30, step: 5, nullLabel: 'Auto' },
+            stockSize: { label: 'Stock size', min: 5, max: 100, step: 5, nullLabel: 'Auto' },
             handSize: { label: 'Cards in hand', min: 1, max: 10 },
             discardPiles: { label: 'Discard piles', min: 1, max: 6 },
             // Whether the special cards are on follows from the deck, so the deck gallery sets both.
