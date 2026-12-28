@@ -9,12 +9,13 @@ import { TOP_NUMBER, optionalCardKeys, replaceWilds } from '@play/game-playskip/
 import { deckSize } from './deckBalance.js';
 import { cardWord } from './faces.js';
 
-/** The keys of the cards every deck lists: 'NUMBER_1' to 'NUMBER_12', then 'PLUS_1'. */
-export const ORDINARY_KEYS = [];
+/** 'NUMBER_1' to 'NUMBER_12'. */
+export const NUMBER_KEYS = [];
 for (let number = 1; number <= TOP_NUMBER; number += 1) {
-    ORDINARY_KEYS.push(`NUMBER_${number}`);
+    NUMBER_KEYS.push(`NUMBER_${number}`);
 }
-ORDINARY_KEYS.push('PLUS_1');
+/** The keys of the cards every deck lists: the numbers, then 'PLUS_1'. */
+export const ORDINARY_KEYS = [...NUMBER_KEYS, 'PLUS_1'];
 
 // --- The cards in a deck ----------------------------------------------------------
 
@@ -129,7 +130,7 @@ export function showcaseCards(options, limit) {
 /** What is in a deck, for a screen reader: '12 of each number, 18 of +1, 12 of +2, 6 of −1'. */
 export function describeCards(options) {
     const cards = dealtCards(options);
-    const numbers = ORDINARY_KEYS.filter((key) => key !== 'PLUS_1').map((key) => cards[key] ?? 0);
+    const numbers = NUMBER_KEYS.map((key) => cards[key] ?? 0);
     const isEven = numbers.every((count) => count === numbers[0]);
 
     const parts = [isEven ? `${numbers[0]} of each number` : `numbers 1 to ${TOP_NUMBER}: ${numbers.join(', ')}`];

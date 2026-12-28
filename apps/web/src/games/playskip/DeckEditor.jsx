@@ -10,7 +10,7 @@ import { ConfirmSheet } from '@/components/ConfirmSheet.jsx';
 import { CloseIcon } from '@/components/icons.jsx';
 import { DeckChart, DeckFan } from './DeckPicture.jsx';
 import { balancedStepCards, deckSize, hasOnlyStepCards, missingNumbersWarning, specialCardWarnings } from './deckBalance.js';
-import { ORDINARY_KEYS, dealtCards, deckOptions, isSameDeck, tidyName } from './decks.js';
+import { NUMBER_KEYS, dealtCards, deckOptions, isSameDeck, tidyName } from './decks.js';
 import { faceOf, specialFace } from './faces.js';
 
 // --- Numbers ------------------------------------------------------------------------
@@ -300,10 +300,10 @@ export function DeckEditor({ open, deck, isInUse, onSave, onClose }) {
                     <DeckChart options={options} />
                 </div>
                 <div className="dk-editor__cards">
-                    <section aria-label="Numbers and +1">
-                        <h3 className="tiny mb-2">Numbers and +1</h3>
+                    <section aria-label="Numbers">
+                        <h3 className="tiny mb-2">Numbers</h3>
                         <ul className="dk-counts">
-                            {ORDINARY_KEYS.map((key) => (
+                            {NUMBER_KEYS.map((key) => (
                                 <CardCount key={key} cardKey={key} count={counts[key] ?? 0} roomLeft={roomLeft} onChange={changeCount} />
                             ))}
                         </ul>
@@ -324,6 +324,8 @@ export function DeckEditor({ open, deck, isInUse, onSave, onClose }) {
                         <h3 className="tiny mb-2">Special cards</h3>
                         <CardMaker counts={counts} isFull={roomLeft === 0} onAdd={(key) => changeCount(key, (counts[key] ?? 0) + 1)} />
                         <ul className="dk-counts">
+                            {/* Every deck counts the +1, so it is always listed and can't be removed. */}
+                            <CardCount cardKey="PLUS_1" count={counts.PLUS_1 ?? 0} roomLeft={roomLeft} onChange={changeCount} />
                             {specialCardsIn(counts).map(({ key }) => (
                                 <CardCount key={key} cardKey={key} count={counts[key]} roomLeft={roomLeft} onChange={changeCount} onRemove={removeCard} />
                             ))}

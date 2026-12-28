@@ -106,11 +106,6 @@
 .dk-stepper > input { width: 100%; max-width: 76px; height: 44px; border: 1px solid transparent; border-radius: 12px; background: var(--well-fill); box-shadow: var(--well-shadow); font-family: var(--font-display); font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; text-align: center; }
 /* With a card between the buttons, the number goes below all three. */
 .dk-stepper > .pk-card + input { grid-area: 2 / 1 / auto / -1; }
-/* After the twelve numbers the +1 has a row to itself: its card, then the number between its buttons. */
-.dk-count[data-card='PLUS_1'] { grid-column: 1 / -1; }
-.dk-count[data-card='PLUS_1'] .dk-stepper { grid-template-columns: auto 44px 76px 44px; justify-content: center; column-gap: 12px; max-width: none; }
-.dk-count[data-card='PLUS_1'] .dk-stepper > * { grid-area: 1 / auto; }
-.dk-count[data-card='PLUS_1'] .pk-card { order: -1; margin-right: 8px; }
 
 .dk-maker { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px 12px; margin-bottom: 10px; padding: 12px; border: 1px solid transparent; border-radius: 18px; background: var(--glass-fill); box-shadow: var(--glass-rim); }
 .dk-maker .pk-card[data-size] { --w: 68px; }

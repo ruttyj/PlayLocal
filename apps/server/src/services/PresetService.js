@@ -65,6 +65,23 @@ export class PresetService {
     }
 
     /**
+     * Gives a new guest copies of the presets saved under their name before. The tunnel's address
+     * changes with every hosting and the identity cookie stays with the old one, so someone who
+     * comes back is a new guest: without this their decks would be gone. The originals stay as
+     * they are. Of two presets with one name, the guest who was here last has the one that counts.
+     */
+    copyFromNamesakes(player) {
+        // shortcut: a deck deleted by one guest comes back from an older namesake; fix with real accounts
+        for (const { gameId, name, options } of this.#presets.listOfNamesakes(player)) {
+            const saved = this.#presets.listFor(player.id, gameId);
+            const isTaken = saved.some((preset) => preset.name === name);
+            if (!isTaken && saved.length < LIMITS.MAX_PRESETS_PER_GAME) {
+                this.#presets.insert({ id: newId(), playerId: player.id, gameId, name, options });
+            }
+        }
+    }
+
+    /**
      * Renames one of the player's own presets, replaces its options, or both; a 404 for anyone
      * else's. body: { name?, options? }
      */

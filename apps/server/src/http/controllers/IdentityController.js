@@ -22,12 +22,17 @@ function identityView(caller) {
 
 export class IdentityController extends Controller {
     #identities;
+    #presets;
     #rateLimit;
 
-    /** `identities` is the IdentityService; `rateLimit` middleware guards becoming someone. */
-    constructor({ identities, rateLimit }) {
+    /**
+     * `identities` is the IdentityService, `presets` the PresetService; `rateLimit` middleware
+     * guards becoming someone.
+     */
+    constructor({ identities, presets, rateLimit }) {
         super();
         this.#identities = identities;
+        this.#presets = presets;
         this.#rateLimit = rateLimit;
     }
 
@@ -79,6 +84,7 @@ export class IdentityController extends Controller {
         }
 
         const { player, token } = this.#identities.register(displayName);
+        this.#presets.copyFromNamesakes(player);
         this.#setCookie(req, res, IDENTITY_COOKIE, this.#identities.identityCookieValue(player.id, token));
         return { playerId: player.id, displayName: player.displayName, isServerHost: false };
     }

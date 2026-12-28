@@ -498,9 +498,12 @@ describe('the deck editor', () => {
         click('Add +1');
         expect(screen.getByText('19 of +1 in the deck')).toBeInTheDocument();
         expect(total()).toBe(163);
-        // The one count, where it was.
-        expect(within(screen.getByRole('region', { name: 'Numbers and +1' })).getByLabelText('+1 cards')).toHaveValue('19');
-        expect(within(screen.getByRole('region', { name: 'Special cards' })).queryAllByRole('listitem')).toEqual([]);
+        // The one count, among the special cards and not the numbers.
+        const specialCards = within(screen.getByRole('region', { name: 'Special cards' }));
+        expect(specialCards.getAllByRole('listitem')).toHaveLength(1);
+        expect(specialCards.getByLabelText('+1 cards')).toHaveValue('19');
+        expect(specialCards.queryByRole('button', { name: 'Remove +1 cards' })).toBeNull();
+        expect(within(screen.getByRole('region', { name: 'Numbers' })).queryByLabelText('+1 cards')).toBeNull();
 
         type('Deck name', 'One more');
         click('Save');

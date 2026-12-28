@@ -23,7 +23,10 @@ after(async () => {
     removeDataDir(dataDir);
 });
 
-async function newPlayer(displayName) {
+let playerCount = 0;
+
+/** Every player has a name of their own unless one is given: a namesake starts with copies of the presets. */
+async function newPlayer(displayName = `Sam ${(playerCount += 1)}`) {
     const client = new HttpClient(server.baseUrl);
     await client.identify(displayName);
     return client;
@@ -41,13 +44,13 @@ describe('/api/presets', () => {
     it('needs a name, and a game the server hosts', async () => {
         assert.equal((await new HttpClient(server.baseUrl).get(PATH)).status, 401);
 
-        const player = await newPlayer('Sam');
+        const player = await newPlayer();
         assert.equal((await player.get('/api/presets/chess')).body.code, ERROR_CODE.UNKNOWN_GAME);
         assert.equal((await player.post('/api/presets/chess', { name: 'A', options: {} })).status, 404);
     });
 
     it('saves, lists by name and deletes', async () => {
-        const player = await newPlayer('Sam');
+        const player = await newPlayer();
         await player.post(PATH, { name: ' Wild  night ', options: CUSTOM_DECK });
         const saved = await player.post(PATH, { name: 'Classic', options: { stepCards: false } });
 
@@ -73,6 +76,21 @@ describe('/api/presets', () => {
         assert.deepEqual(await listPresets(owner), presets);
     });
 
+    it('gives a guest who comes back without their cookie copies of their presets', async () => {
+        const before = await newPlayer('Jordan');
+        const kept = await savePreset(before, 'Wild night');
+        const other = await newPlayer('Janice');
+
+        const after = await newPlayer('jordan');
+        const [copy] = await listPresets(after);
+        assert.deepEqual([copy.name, copy.options], ['Wild night', CUSTOM_DECK]);
+        assert.deepEqual(await listPresets(other), []);
+
+        // A copy is the new guest's own: nothing they do to it reaches the original.
+        await after.delete(`${PATH}/${copy.id}`);
+        assert.deepEqual(await listPresets(before), [kept]);
+    });
+
     it('lets two players use the same name', async () => {
         const first = await newPlayer('First');
         const second = await newPlayer('Second');
@@ -82,7 +100,7 @@ describe('/api/presets', () => {
     });
 
     it('changes the name and the options of a preset, which keeps its id', async () => {
-        const player = await newPlayer('Sam');
+        const player = await newPlayer();
         const { id } = await savePreset(player, 'Wild night');
         const options = { stepCards: false, deck: CUSTOM_DECK.deck };
 
@@ -94,7 +112,7 @@ describe('/api/presets', () => {
     });
 
     it('changes only what the request names', async () => {
-        const player = await newPlayer('Sam');
+        const player = await newPlayer();
         const { id } = await savePreset(player, 'Wild night');
 
         await player.patch(`${PATH}/${id}`, { name: 'Renamed' });
@@ -105,7 +123,7 @@ describe('/api/presets', () => {
     });
 
     it('has no preset to change under an unknown id, or for another game', async () => {
-        const player = await newPlayer('Sam');
+        const player = await newPlayer();
         const { id } = await savePreset(player, 'Wild night');
 
         assert.equal((await player.patch(`${PATH}/nope`, { name: 'New' })).status, 404);
@@ -116,7 +134,7 @@ describe('/api/presets', () => {
     });
 
     it('refuses a name the player already uses, and overwrites nothing', async () => {
-        const player = await newPlayer('Sam');
+        const player = await newPlayer();
         const calm = await savePreset(player, 'Calm night', { stepCards: false });
         const wild = await savePreset(player, 'Wild night');
 
@@ -132,7 +150,7 @@ describe('/api/presets', () => {
     });
 
     it('lets a preset keep its own name when its options change', async () => {
-        const player = await newPlayer('Sam');
+        const player = await newPlayer();
         const { id } = await savePreset(player, 'Wild night');
 
         const changed = await player.patch(`${PATH}/${id}`, { name: 'Wild night', options: { stepCards: false } });
@@ -141,7 +159,7 @@ describe('/api/presets', () => {
     });
 
     it('refuses options the game would refuse, and saves nothing', async () => {
-        const player = await newPlayer('Sam');
+        const player = await newPlayer();
         const tooManyPlusOnes = { deck: { ...CUSTOM_DECK.deck, PLUS_1: 1001 } };
         const unknownCard = { deck: { ...CUSTOM_DECK.deck, DIVIDE_0: 1 } };
 
@@ -153,7 +171,7 @@ describe('/api/presets', () => {
     });
 
     it('refuses a change the game or the name rules would refuse, and changes nothing', async () => {
-        const player = await newPlayer('Sam');
+        const player = await newPlayer();
         const preset = await savePreset(player, 'Wild night');
         const path = `${PATH}/${preset.id}`;
 
@@ -168,7 +186,7 @@ describe('/api/presets', () => {
     });
 
     it('stops at the limit, but still changes the ones there are', async () => {
-        const player = await newPlayer('Sam');
+        const player = await newPlayer();
         for (let index = 1; index <= LIMITS.MAX_PRESETS_PER_GAME; index += 1) {
             assert.equal((await player.post(PATH, { name: `Deck ${index}`, options: CUSTOM_DECK })).status, 200);
         }
@@ -184,7 +202,7 @@ describe('/api/presets', () => {
     });
 
     it('gives a saved deck back to be played, after a server restart too', async () => {
-        const player = await newPlayer('Sam');
+        const player = await newPlayer();
         await player.post(PATH, { name: 'Keep', options: CUSTOM_DECK });
         const cookie = player.cookieHeader;
         await server.close();

@@ -98,6 +98,7 @@ Indexes: `rooms_open_code` (a *partial* unique index on `code WHERE status <> 'c
 Notes on the design:
 
 - **Players are guests.** No email or password; a player is a display name plus a token hash.
+- **Presets follow the name.** The tunnel's address changes with every hosting and the cookie stays behind, so a new guest gets copies of the presets that guests of the same name saved. The originals are never changed.
 - **`seats_json` on the match** records who sits where, so a match replays and reports results correctly even after the room's members change. When another guest takes over a seat, it names them and keeps who had it before in `formerPlayerIds`.
 - **`rooms.version`** lets clients order room snapshots.
 - **Closed rooms and finished matches are kept** as history.
@@ -249,7 +250,7 @@ flowchart TD
     M -- "a migration fails" --> X["roll it back, skip the rest,<br/>close the file, throw"]
 ```
 
-- Migrations are numbered files in `database/migrations/` (listed in `index.js`), each `{ version, name, up(db) }`. Today there are three: `0001_initial`, `0002_voice` and `0003_presets`.
+- Migrations are numbered files in `database/migrations/` (listed in `index.js`), each `{ version, name, up(db) }`. Today there are four: `0001_initial`, `0002_voice`, `0003_presets` and `0004_namesake_presets`.
 - Each runs in its own write transaction (`BEGIN IMMEDIATE`, so two server processes on the same `DATA_DIR` can't both apply it) and is recorded by that same transaction.
 - A database **newer** than the migration list is refused.
 - Before migrating a database that holds data, a copy goes to `DATA_DIR/backups/`. A desktop user never takes a backup by hand, so this copy is the way back.

@@ -1,8 +1,9 @@
 import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { LIMITS } from '@play/protocol';
 import { playSkip } from '@play/game-playskip';
 import { nextPlaySkipCommand } from '../support/playSkipBot.js';
-import { createLobby, startMatch } from '../support/serviceFixture.js';
+import { createLobby, createServiceFixture, startMatch } from '../support/serviceFixture.js';
 
 // PlaySkip rooms and matches stored before the +1 took the place of the wild. Each test puts such
 // options in the database where today's would be.
@@ -84,5 +85,55 @@ describe('a PlaySkip match stored with wilds', () => {
         fixture.get('matchService').forgetLiveMatches();
 
         assert.deepEqual(viewsOf(matchId), before);
+    });
+});
+
+describe('a PlaySkip deck saved with wilds', () => {
+    // As saved before the +1 and the Swap cards came.
+    const OLD_DECK = { stepCards: true, deck: { ...withoutPlusOnes, WILD: 18, PLUS_3: 3, TIMES_2: 6 } };
+    const NEW_DECK = { stepCards: true, deck: { ...playSkip.defaultOptions.deck, SWAP: 4 } };
+    const decksOf = (player) => {
+        return fixture.get('presetService').list(player.playerId, 'playskip').map(({ name, options }) => ({ name, options }));
+    };
+    const saveOldDeck = (player, name, options = OLD_DECK) => {
+        fixture.repositories.presets.insert({ id: `${player.playerId}-${name}`, playerId: player.playerId, gameId: 'playskip', name, options });
+    };
+
+    it('is still listed after another deck is saved, changed and deleted, and can be played', () => {
+        fixture = createServiceFixture();
+        const presets = fixture.get('presetService');
+        const host = fixture.addGuest('Jordan', { isServerHost: true });
+        saveOldDeck(host, 'Old');
+
+        presets.create(host.playerId, 'playskip', { name: 'New', options: NEW_DECK });
+        assert.deepEqual(decksOf(host), [{ name: 'New', options: NEW_DECK }, { name: 'Old', options: OLD_DECK }]);
+        const { id } = presets.list(host.playerId, 'playskip').find((preset) => preset.name === 'New');
+        presets.update(host.playerId, 'playskip', id, { options: { stepCards: false } });
+        presets.remove(host.playerId, 'playskip', id);
+        assert.deepEqual(decksOf(host), [{ name: 'Old', options: OLD_DECK }]);
+
+        const room = fixture.run(host, 'create', null, { gameId: 'playskip', options: OLD_DECK });
+        assert.equal(room.status, 200, JSON.stringify(room.body));
+    });
+
+    it('goes to a new guest of the same name, the last one\'s version of it, up to the limit', () => {
+        fixture = createServiceFixture();
+        const first = fixture.addGuest('Jordan');
+        saveOldDeck(first, 'Same');
+        for (let number = 1; number <= LIMITS.MAX_PRESETS_PER_GAME; number += 1) {
+            saveOldDeck(first, `Old ${number}`);
+        }
+        fixture.advance(1000);
+        const second = fixture.addGuest('Jordan');
+        saveOldDeck(second, 'Same', NEW_DECK);
+
+        const third = fixture.addGuest('Jordan');
+        fixture.get('presetService').copyFromNamesakes({ id: third.playerId, displayName: 'Jordan' });
+
+        const decks = decksOf(third);
+        assert.equal(decks.length, LIMITS.MAX_PRESETS_PER_GAME);
+        assert.deepEqual(decks.find((deck) => deck.name === 'Same').options, NEW_DECK);
+        assert.deepEqual(decks.find((deck) => deck.name === 'Old 1').options, OLD_DECK);
+        assert.equal(decksOf(first).length, LIMITS.MAX_PRESETS_PER_GAME + 1);
     });
 });

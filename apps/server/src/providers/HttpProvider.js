@@ -90,6 +90,7 @@ export class HttpProvider extends BaseProvider {
             const now = app.get('now');
             return new IdentityController({
                 identities: app.get('identityService'),
+                presets: app.get('presetService'),
                 rateLimit: createRateLimit({ ...IDENTITY_RATE_LIMIT, now: () => now().getTime() }),
             });
         });

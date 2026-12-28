@@ -67,6 +67,32 @@ describe('migrations', () => {
         connection.close();
     });
 
+    it('gives guests the presets of their namesakes, and changes none there are', () => {
+        const connection = new SqliteConnection(':memory:');
+        runMigrations(connection, MIGRATIONS.filter((migration) => migration.version <= 3));
+        const addPlayer = connection.prepare("INSERT INTO players VALUES (?, ?, 'hash', '', ?)");
+        addPlayer.run('first', 'Jordan', '2026-01-01');
+        addPlayer.run('second', 'Jordan', '2026-01-02');
+        addPlayer.run('third', 'jordan', '2026-01-03');
+        addPlayer.run('other', 'Janice', '2026-01-04');
+        const addPreset = connection.prepare("INSERT INTO presets VALUES (?, ?, 'playskip', ?, ?)");
+        addPreset.run('a', 'first', 'Wilds', '{"deck":{"WILD":18}}');
+        addPreset.run('b', 'first', 'Same', '{"stepCards":false}');
+        addPreset.run('c', 'second', 'Same', '{"stepCards":true}');
+
+        runMigrations(connection, MIGRATIONS);
+
+        const presetsOf = (playerId) => {
+            const rows = connection.prepare('SELECT name, options_json FROM presets WHERE player_id = ? ORDER BY name').raw().all(playerId);
+            return Object.fromEntries(rows);
+        };
+        assert.deepEqual(presetsOf('first'), { Same: '{"stepCards":false}', Wilds: '{"deck":{"WILD":18}}' });
+        assert.deepEqual(presetsOf('second'), { Same: '{"stepCards":true}', Wilds: '{"deck":{"WILD":18}}' });
+        assert.deepEqual(presetsOf('third'), presetsOf('second'));
+        assert.deepEqual(presetsOf('other'), {});
+        connection.close();
+    });
+
     it('refuses a database from a newer server', () => {
         const connection = new SqliteConnection(':memory:');
         runMigrations(connection, MIGRATIONS);
