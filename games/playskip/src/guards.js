@@ -18,7 +18,7 @@ import { lastPlay, playersToAnswer } from './undo.js';
 const PlaySkipErrors = {
     ...CoreErrors,
     HAND_NOT_EMPTY: 'HAND_NOT_EMPTY', // ending the turn without discarding while holding cards
-    NOTHING_TO_UNDO: 'NOTHING_TO_UNDO', // no play this turn can be taken back
+    NOTHING_TO_UNDO: 'NOTHING_TO_UNDO', // the player on turn has no play to take back
     UNDO_ALREADY_ASKED: 'UNDO_ALREADY_ASKED', // the others are still answering the last request
 };
 
@@ -104,12 +104,16 @@ const handIsEmpty = (state, command) => {
 
 // --- Undo -------------------------------------------------------------
 
-const hasPlayToUndo = (state) => {
-    if (state.turn.undoRequest !== null) {
-        return error(PlaySkipErrors.UNDO_ALREADY_ASKED, 'You have already asked to take that play back');
-    }
-    if (lastPlay(state) === null) {
+// The last play or discard that can go back is the player's own.
+const hasPlayToUndo = (state, command) => {
+    if (lastPlay(state)?.playerId !== command.playerId) {
+        if (state.turn.playerId !== command.playerId) {
+            return error(PlaySkipErrors.NOT_YOUR_TURN, 'It is too late to take your card back');
+        }
         return error(PlaySkipErrors.NOTHING_TO_UNDO, 'There is no play you can take back');
+    }
+    if (state.turn.undoRequest !== null) {
+        return error(PlaySkipErrors.UNDO_ALREADY_ASKED, 'You have already asked to take that card back');
     }
     return null;
 };
@@ -128,14 +132,14 @@ const isYesOrNo = (state, command) => {
 const isUndoOpen = (state, command) => {
     const isOpen = state.turn.undoRequest !== null && lastPlay(state).cardId === command.cardId;
     if (!isOpen) {
-        return error(PlaySkipErrors.REQUEST_NOT_OPEN, 'Nobody is asking to take that play back any more');
+        return error(PlaySkipErrors.REQUEST_NOT_OPEN, 'Nobody is asking to take that card back any more');
     }
     return null;
 };
 
 const isStillToAnswer = (state, command) => {
     if (!playersToAnswer(state).includes(command.playerId)) {
-        return error(PlaySkipErrors.NOT_YOUR_RESPONSE, 'You have no answer to give about that play');
+        return error(PlaySkipErrors.NOT_YOUR_RESPONSE, 'You have no answer to give about that card');
     }
     return null;
 };

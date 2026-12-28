@@ -1059,10 +1059,17 @@ function openTables(runtime, players) {
         await letFlightsLand();
     }
 
+    async function discard(seat, key, discardPile) {
+        const { cards } = runtime.getStateForTests();
+        const move = wireMoves(runtime, seat).find(({ command }) => command.discardPile === discardPile && cards.get(command.cardId).key === key);
+        selectAndTarget(at(seat), move, runtime.view(seat));
+        await letFlightsLand();
+    }
+
     for (const player of players) {
         tables.set(player.seat, render(tableFor(player, [])));
     }
-    return { at, tap, play };
+    return { at, tap, play, discard };
 }
 
 describe('PlaySkip Swap', () => {
@@ -1348,11 +1355,83 @@ describe('PlaySkip undo', { timeout: UNDO_TIMEOUT_MS }, () => {
         expect(calloutIn(container)).toEqual(callout);
     });
 
+    it('takes a discard back in the next turn, when everyone approves, also the player on turn', async () => {
+        const runtime = matchWith({ hand: ['NUMBER_7', 'NUMBER_9'], piles: [0, 0, 0, 0], players: [1, 2, 3] });
+        const { at, tap, discard } = openTables(runtime, THREE_PLAYERS);
+        const statusIn = (table) => within(table).getByRole('status').textContent;
+        await discard(1, 'NUMBER_7', 2);
+        expect(undoButton(at(1))).not.toBeNull();
+        expect(undoButton(at(2))).toBeNull();
+        expect(at(1).querySelector('.pc-turn-banner')).toBeNull();
+
+        await tap(1, 'Undo');
+        const waiting = 'Waiting for Jo and Raf to approve. The discard stands if Jo plays on.';
+        expect(hintIn(at(1))).toBe(waiting);
+        expect(statusIn(at(1))).toBe(`${waiting}Waiting for Jo and Raf`);
+        for (const seat of [2, 3]) {
+            expect(questionIn(at(seat))).toBe('Mia wants to take back the 7 from their discard pile');
+        }
+        // Jo's turn goes on meanwhile.
+        expect(at(2).querySelector('[data-my-turn]')).not.toBeNull();
+        expect(at(2).querySelectorAll('[data-zone-id="hand:2"] button.pk-card').length).toBe(5);
+
+        await tap(2, 'Approve');
+        expect(hintIn(at(2))).toBe('You approved. Waiting for Raf. Playing on drops the request.');
+        expect(at(2).querySelector('.pc-turn-banner__waiting').textContent).toBe('Waiting for Raf');
+        await tap(3, 'Approve');
+        await eventually(() => expect(handIn(at(1))).toEqual(['7', '9']));
+        expect(at(1).querySelector('.pc-turn-banner')).not.toBeNull();
+        expect(at(2).querySelector('.pc-turn-banner')).toBeNull();
+        await eventually(() => expect(at(2).querySelectorAll('[data-zone-id="hand:2"] .pk-card')).toHaveLength(0));
+        await seesCallout(at(1), ['Taken back', 'You took back the 7 from your discard pile']);
+        await seesCallout(at(3), ['Taken back', 'Mia took back the 7 from their discard pile']);
+    });
+
+    it.each([
+        ['one player says no', async ({ tap }) => tap(2, 'Decline'), 'said no'],
+        ['the next player plays on', async ({ play }) => play(2, 'NUMBER_1', 1), 'played on'],
+    ])('leaves a discard where it is when %s', async (_, answer, reason) => {
+        const runtime = matchWith({ hand: ['NUMBER_7', 'NUMBER_9'], piles: [0, 0, 0, 0] });
+        moveFromDeck(runtime, 'NUMBER_1', 'hand:2');
+        const tables = openTables(runtime, PLAYERS);
+        await tables.discard(1, 'NUMBER_7', 2);
+        await tables.tap(1, 'Undo');
+        await answer(tables);
+
+        expect(undoButton(tables.at(1))).toBeNull();
+        expect(questionIn(tables.at(2))).toBeNull();
+        expect(hintIn(tables.at(1))).toBe('Jo is playing…');
+        expect(handIn(tables.at(1))).toEqual(['9']);
+        await seesCallout(tables.at(1), ['The discard stands', `Jo ${reason}`]);
+    });
+
+    it.each([
+        ['nudges the player on turn who is asked and does nothing', false, ['Your turn']],
+        ["doesn't nudge them once they have approved", true, []],
+    ])('about a discard, %s', (_, hasApproved, callout) => {
+        vi.useFakeTimers();
+        onTestFinished(() => vi.useRealTimers());
+        const runtime = matchWith({ hand: ['NUMBER_7', 'NUMBER_9'], piles: [0, 0, 0, 0], players: [1, 2, 3] });
+        const { command } = wireMoves(runtime, 1).find((move) => move.command.type === 'discard');
+        runtime.dispatch({ ...command, playerId: 1 });
+        runtime.dispatch({ type: 'askUndo', playerId: 1 });
+        if (hasApproved) {
+            runtime.dispatch({ type: 'answerUndo', playerId: 2, cardId: command.cardId, approve: true });
+        }
+        const { container } = render(
+            <PlaySkipTable match={matchUpdateFor(runtime, 2, [], 3)} players={THREE_PLAYERS} me="jo" sendCommand={async () => {}} readOnly={false} />,
+        );
+        act(() => vi.advanceTimersByTime(20_100));
+        expect(calloutIn(container)).toEqual(callout);
+    });
+
     it('says how each request ended', () => {
-        const textOf = (ending) => {
-            const { title, detail } = undoMoment(ending, '7', PLAYERS, 2);
+        const textOf = (ending, wasDiscard = false) => {
+            const { title, detail } = undoMoment(ending, { card: '7', wasDiscard }, PLAYERS, 2);
             return [title, detail];
         };
+        expect(textOf({ type: 'playUndone', playerId: 2, cardId: 5, discardPile: 3 }, true)).toEqual(['Taken back', 'You took back the 7 from your discard pile']);
+        expect(textOf({ type: 'undoDropped', playerId: 2 }, true)).toEqual(['The discard stands', 'You played on']);
         expect(textOf({ type: 'playUndone', playerId: 1, cardId: 5, buildPile: 3 })).toEqual(['Taken back', 'Mia took back the 7 from pile 3']);
         expect(textOf({ type: 'undoAnswered', playerId: 2, approve: false })).toEqual(['The play stands', 'You said no']);
         expect(textOf({ type: 'undoDropped', playerId: 1 })).toEqual(['The play stands', 'Mia played on']);

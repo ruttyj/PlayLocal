@@ -13,8 +13,9 @@ import { viewUndoRequest } from './undo.js';
 //     zones: { zoneId: zoneView },          see ZoneLayout.viewZone
 //     buildPiles: [{ buildPile, value, needs }],   value 0 = empty; needs = the next number
 //     turn: { playerId, phase },
-//     undoRequest,                          null, or the last play the player on turn asks to take back:
-//                                           { playerId, card: { id, key }, buildPile, approvedBy, waitingFor }
+//     undoRequest,                          null, or the last play a player asks to take back:
+//                                           { playerId, card: { id, key }, buildPile, approvedBy, waitingFor },
+//                                           with discardPile instead of buildPile for a discard
 //     outcome,                              null while the match is on
 //     settings: { handSize, discardPiles }, what the host chose
 //     definitions,                          the card definitions, by key

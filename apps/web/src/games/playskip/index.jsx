@@ -19,7 +19,7 @@ const RULE_PAGES = [
     { heading: 'Your turn', body: 'Your hand fills up: to 5 cards, unless the host chose another number. Play from your hand, the top of your stock or your discard piles. Discard one to end.' },
     {
         heading: 'Undo',
-        body: 'In your turn you can ask to take back your last play, then the one before it, if every other player approves. A play from your stock or one that filled your hand brought out new cards, so it stays, and so do the plays before it.',
+        body: 'In your turn you can ask to take back your last play, then the one before it, if every other player approves. A play from your stock or one that filled your hand brought out new cards, so it stays, and so do the plays before it. You can ask for your discard back too, until the next player makes a move.',
     },
     { heading: '+1', body: 'A +1 goes on any build pile and counts as the next number.', cards: [specialFace(PLUS_1), specialFace(PLUS_1, 7)] },
     {

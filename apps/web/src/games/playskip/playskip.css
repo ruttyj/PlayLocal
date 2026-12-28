@@ -635,7 +635,7 @@
 /* --- Taking a play back --------------------------------------------------------------------- */
 
 /* The question to the other players. It moves the piles down rather than cover anything: in the turn
-   bar's place, or over both columns of a landscape phone. */
+   bar's place, or over both columns of a landscape phone. For the player whose turn it is, see below. */
 .pc-ask {
     display: flex;
     flex: 1;
@@ -671,6 +671,21 @@
 .pc-ask .btn-sm {
     flex: 1 0 auto;
     padding-inline: 10px;
+}
+/* A discard can be asked about while the next player is about to tap a card. Nothing may move under
+   their finger, so there it grows upwards from the turn bar, over the other players' panels. */
+.pc-turnbar[data-my-turn] {
+    position: relative;
+    justify-content: flex-end;
+}
+.pc-turnbar[data-my-turn] .pc-ask {
+    position: absolute;
+    inset: auto 0 0;
+    z-index: 2;
+}
+/* Its answers stay side by side: a phone's width would fit just one of them beside the question. */
+.pc-table:not([data-wide]) .pc-turnbar[data-my-turn] .pc-ask__question {
+    flex-basis: 100%;
 }
 
 /* --- Build piles -------------------------------------------------------------------------- */

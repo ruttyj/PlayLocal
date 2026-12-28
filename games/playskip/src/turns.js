@@ -15,21 +15,23 @@ import { dropUndoRequest } from './undo.js';
 
 // --- Turn state -------------------------------------------------------
 
-// turn: { playerId, hasDrawn, isOver, madeProgress, swapCardId, undoablePlays, undoRequest }
+// turn: { playerId, hasDrawn, cardsDrawn, isOver, madeProgress, swapCardId, undoablePlays, undoRequest }
 //   hasDrawn       the hand has been filled for this turn (the draw phase is over)
+//   cardsDrawn     how many cards that took
 //   isOver         the player has discarded or ended the turn (the done phase)
 //   madeProgress   a card was drawn or played onto a build or action pile this turn
 //   swapCardId     the Swap waiting for its player's choice, or null
-//   undoablePlays  the plays that can still be taken back, and the open request to take back the
-//   undoRequest    last of them, or null: see undo.js
-const startTurn = (state, playerId, events) => {
+//   undoablePlays  the plays that can still be taken back (and the discard before them), and the
+//   undoRequest    open request to take back the last of them, or null: see undo.js
+const startTurn = (state, playerId, events, undoablePlays = []) => {
     state.turn = {
         playerId,
         hasDrawn: false,
+        cardsDrawn: 0,
         isOver: false,
         madeProgress: false,
         swapCardId: null,
-        undoablePlays: [],
+        undoablePlays,
         undoRequest: null,
     };
     events.emit('turnStarted', { playerId });
@@ -48,6 +50,7 @@ const drawForTurn = (state, events) => {
         state.turn.madeProgress = true;
     }
     state.turn.hasDrawn = true;
+    state.turn.cardsDrawn = drawn;
 };
 
 const countIdleTurns = (state) => {
@@ -68,7 +71,7 @@ const finishTurn = (state, events) => {
         events.emit('gameBlocked', {});
         return;
     }
-    startTurn(state, nextPlayerId(state), events);
+    startTurn(state, nextPlayerId(state), events, state.turn.undoablePlays);
 };
 
 // --- Phases -----------------------------------------------------------

@@ -76,7 +76,7 @@ const playCardAction = {
         if (showsNewCards) {
             forgetPlays(state);
         } else {
-            state.turn.undoablePlays.push(play);
+            state.turn.undoablePlays = [...state.turn.undoablePlays, play];
         }
     },
 };

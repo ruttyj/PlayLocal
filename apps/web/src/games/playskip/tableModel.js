@@ -230,10 +230,21 @@ function joinNames(names) {
 // --- Undo ---------------------------------------------------------------------
 // view.undoRequest is null, or the play somebody asks to take back:
 // { playerId, card: { id, key }, buildPile, approvedBy: [seat], waitingFor: [seat] }
+// For a discard it has discardPile instead of buildPile, and the next player is on turn already.
 
-/** What the players still to answer are asked: 'Hana wants to take back the ×2 from pile 3'. */
-export function undoQuestion({ playerId, card, buildPile }, players, mySeat, definitions) {
-    return `${nameOf(players, playerId, mySeat)} wants to take back the ${cardWord(card, definitions)} from pile ${buildPile}`;
+/** Whether an undo (view.undoRequest or the playUndone event) is about a discard. */
+export function isAboutDiscard(undo) {
+    return undo.discardPile !== undefined;
+}
+
+/**
+ * What the players still to answer are asked: 'Hana wants to take back the ×2 from pile 3', or
+ * '... from their discard pile'.
+ */
+export function undoQuestion(undoRequest, players, mySeat, definitions) {
+    const place = isAboutDiscard(undoRequest) ? 'their discard pile' : `pile ${undoRequest.buildPile}`;
+    const name = nameOf(players, undoRequest.playerId, mySeat);
+    return `${name} wants to take back the ${cardWord(undoRequest.card, definitions)} from ${place}`;
 }
 
 function namesToAnswer({ waitingFor }, players, mySeat) {
@@ -254,13 +265,17 @@ export function undoWaitingLine(undoRequest, players, mySeat) {
 }
 
 /** What the others read meanwhile: the player asking, and those who have approved. */
-export function undoWaitingText(undoRequest, players, mySeat) {
-    const { playerId } = undoRequest;
+export function undoWaitingText(undoRequest, players, mySeat, turnSeat) {
     const names = namesToAnswer(undoRequest, players, mySeat);
-    if (playerId === mySeat) {
-        return `Waiting for ${names} to approve. Playing on drops the request.`;
+    const isAsking = undoRequest.playerId === mySeat;
+    const waiting = isAsking ? `Waiting for ${names} to approve.` : `You approved. Waiting for ${names}.`;
+    if (turnSeat === mySeat) {
+        return `${waiting} Playing on drops the request.`;
     }
-    return `You approved. Waiting for ${names}.`;
+    if (isAsking) {
+        return `${waiting} The discard stands if ${nameOf(players, turnSeat, mySeat)} plays on.`;
+    }
+    return waiting;
 }
 
 // --- Outcome ------------------------------------------------------------------

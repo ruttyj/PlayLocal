@@ -8,8 +8,13 @@ function isFinished(players) {
     return players.some((player) => player.room?.status === 'finished');
 }
 
+/** Whether the player has a move to play. One who has just discarded in PlaySkip can only ask for the card back. */
+export function hasMoveToPlay(player) {
+    return player.legalMoves.some((move) => move.command.type !== 'askUndo');
+}
+
 function playerToMove(players) {
-    return players.find((player) => player.legalMoves.length > 0) ?? null;
+    return players.find(hasMoveToPlay) ?? null;
 }
 
 /**

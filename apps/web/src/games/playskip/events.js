@@ -5,7 +5,8 @@
 // not see the card), turnStarted { playerId }, buildPileCleared { pileNumber }, gameBlocked {},
 // core's phaseChanged, and for taking a play back undoAsked { playerId, cardId, buildPile },
 // undoAnswered { playerId, approve }, playUndone { playerId, cardId, buildPile } and
-// undoDropped { playerId } (the player asking carried on with their turn).
+// undoDropped { playerId } (the player on turn carried on). undoAsked and playUndone have discardPile
+// instead of buildPile for a discard.
 
 /** A card leaving a build pile for the deck: one of the twelve moves of a pile clearing. */
 export function isClearMove(event) {
@@ -63,8 +64,10 @@ export function isBigMoment(events) {
 }
 
 /**
- * A move of an undo: the card going from its build pile back to where it was played from, or a card
- * that was under it coming back out of the deck.
+ * A move of an undo: the card going from its build pile back to where it was played from, a card that
+ * was under it coming back out of the deck, a discard going back to the hand, or a card that the next
+ * player had drawn going back to the deck. The cards a Swap returns look like that last one too, but
+ * the cards it draws come first.
  */
 export function isUndoMove(event) {
     if (event.type !== 'cardMoved') {
@@ -72,7 +75,9 @@ export function isUndoMove(event) {
     }
     const leavesPile = Boolean(event.from?.startsWith('build:')) && event.to !== 'deck';
     const returnsToPile = event.from === 'deck' && event.to.startsWith('build:');
-    return leavesPile || returnsToPile;
+    const leavesDiscards = Boolean(event.from?.startsWith('discard:')) && event.to.startsWith('hand:');
+    const returnsToDeck = Boolean(event.from?.startsWith('hand:')) && event.to === 'deck';
+    return leavesPile || returnsToPile || leavesDiscards || returnsToDeck;
 }
 
 /** The event that ended a request to take a play back (undone, refused or dropped), or null. */

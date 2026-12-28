@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { expect, test as base } from '../support/fixtures.js';
-import { autoplay } from '../support/autoplay.js';
+import { autoplay, hasMoveToPlay } from '../support/autoplay.js';
 import { GAME_NAMES, chooseGame, waitForMatchStart } from '../support/lobby.js';
 import { MOBILE_CONTEXT, Player } from '../support/Player.js';
 import { REPO_ROOT } from '../support/paths.js';
@@ -102,7 +102,7 @@ async function startMatch({ host, players }) {
 /** Plays at least `minMoves`, then on until the host has a move (or the match ends). */
 async function playUntilHostToMove({ host, players }, driver, minMoves) {
     await autoplay(players, driver, { maxMoves: minMoves });
-    while (host.legalMoves.length === 0 && host.room.status === 'playing') {
+    while (!hasMoveToPlay(host) && host.room.status === 'playing') {
         await autoplay(players, driver, { maxMoves: 1 });
     }
 }

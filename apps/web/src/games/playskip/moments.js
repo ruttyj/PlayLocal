@@ -1,7 +1,7 @@
 // PlaySkip's callouts: your turn, a stock pile running out, a player's streak (stock cards
 // played in one turn, which is what wins the race), and how a request to take a play back ended.
 // Pure, so it is tested without React.
-import { nameOf } from './tableModel.js';
+import { isAboutDiscard, nameOf } from './tableModel.js';
 
 // From this many stock cards in a turn, a counter shows on the player's stock pile.
 const STREAK_STARTS_AT = 2;
@@ -88,17 +88,26 @@ export function lowStockMoment({ seat, count }, players, mySeat) {
     };
 }
 
+/** Where a playUndone event took the card from: 'pile 3', 'your discard pile' or 'their discard pile'. */
+function takenBackFrom(undone, mySeat) {
+    if (!isAboutDiscard(undone)) {
+        return `pile ${undone.buildPile}`;
+    }
+    return undone.playerId === mySeat ? 'your discard pile' : 'their discard pile';
+}
+
 /**
  * The ui-kit FullScreenMoment for how a request to take a play back ended (events.js undoEnding).
- * card names the card asked about (faces.js cardWord).
+ * card names the card asked about (faces.js cardWord), and wasDiscard says whether it was a discard.
  */
-export function undoMoment(ending, card, players, mySeat) {
+export function undoMoment(ending, { card, wasDiscard }, players, mySeat) {
     const name = nameOf(players, ending.playerId, mySeat);
     if (ending.type === 'playUndone') {
-        return { key: 'undo-done', title: 'Taken back', detail: `${name} took back the ${card} from pile ${ending.buildPile}`, look: 'stamp' };
+        const place = takenBackFrom(ending, mySeat);
+        return { key: 'undo-done', title: 'Taken back', detail: `${name} took back the ${card} from ${place}`, look: 'stamp' };
     }
     const reason = ending.type === 'undoDropped' ? 'played on' : 'said no';
-    return { key: 'undo-refused', title: 'The play stands', detail: `${name} ${reason}`, look: 'stamp' };
+    return { key: 'undo-refused', title: wasDiscard ? 'The discard stands' : 'The play stands', detail: `${name} ${reason}`, look: 'stamp' };
 }
 
 /** The ui-kit FullScreenMoment for the viewer's turn; `showing` counts them, so each one stamps. */

@@ -23,7 +23,7 @@ export const PLAYSKIP_EVENT_CUES = {
         ...SHELL_CUES.cardMoved,
         sound: (event, viewerId) => (isUndoMove(event) || isPlayOf(viewerId, event) ? null : SHELL_CUES.cardMoved.sound),
     },
-    // Somebody asks to take their last play back: everyone else has an answer to give.
+    // Somebody asks to take their last play or discard back: everyone else has an answer to give.
     undoAsked: {
         who: 'all',
         haptic: (event, viewerId) => (event.playerId === viewerId ? null : SHELL_CUES.requestOpened.haptic),

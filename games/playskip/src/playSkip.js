@@ -32,11 +32,11 @@ import { answerUndoAction } from './actions/answerUndo.js';
 // is filled up again), then end the turn by discarding one hand card onto one of your discard piles.
 // An optional Swap goes on the action pile and lets you redraw cards from your remaining hand.
 // Whoever empties their stock pile first wins. The host sets how many cards a hand is filled to and
-// how many discard piles each player has. A build that showed no new cards can be taken back when all
-// the other players approve.
+// how many discard piles each player has. A build that showed no new cards, and a discard until the
+// next player makes a move, can be taken back when all the other players approve.
 //
 // Rules are in turns.js (the turn and when a match is blocked), actions/ (each command), undo.js
-// (which plays can go back, and how) and outcome.js (who wins).
+// (what can be taken back, and how) and outcome.js (who wins).
 
 // --- Options ----------------------------------------------------------
 

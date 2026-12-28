@@ -308,7 +308,7 @@ stateDiagram-v2
     play --> [*] : stock empty (a winner)
 ```
 
-`draw` and `done` are transient. Only `play` waits for a player: the one on turn (`playCard`, `discard`, `endTurn`, `askUndo`), and anyone asked to approve an undo (`answerUndo`).
+`draw` and `done` are transient. Only `play` waits for a player: the one on turn (`playCard`, `discard`, `endTurn`, `askUndo`), the one who has just discarded (`askUndo`), and anyone asked to approve an undo (`answerUndo`).
 
 The host's options are `stockSize` (how many cards each stock pile is dealt, 1 to 100, if the deck has enough for everyone), `handSize` (what a hand is filled to, 1 to 10), `discardPiles` (how many each player has, 1 to 6), `stepCards` (whether special cards besides the +1 are in play) and `deck`, how many there are of each card, as a flat `{ KEY: count }` of at most 1000 cards. The numbers and the +1 (`PLUS_1`) are always listed, though a count can be 0. Other special cards are optional, and the host can list any of them: the key is an operation and an amount from 1 to 99, such as `PLUS_2`, `MINUS_1`, `TIMES_3`, `DIVIDE_2` or `PLUS_OR_MINUS_2`. Decks saved in an older form count `WILD` instead of `PLUS_1`, and are read as having that many +1s (`replaceWilds` in `specialCards.js`).
 
@@ -327,11 +327,13 @@ The default counts, twelve +2s and six −1s, keep the average move at 1. A deck
 
 ### Taking a play back
 
-The player on turn can ask to take back their last play (`askUndo`). Every other player gets an `answerUndo { cardId, approve }` move for each answer. Once all of them have approved, the play is undone, and the one before it can be asked about next. One "no" and the play stands, with every play before it. The request holds nothing up: playing on, discarding or ending the turn drops it, so a player who is away can't block the table.
+A player can ask to take back their last play, or the discard that ended their turn (`askUndo`). Every other player gets an `answerUndo { cardId, approve }` move for each answer. Once all of them have approved, it is undone, and the one before it can be asked about next. One "no" and it stands, with everything before it. The request holds nothing up: when the player on turn plays on, discards or ends the turn, it is dropped, so a player who is away can't block the table.
 
 Only plays that showed nobody a new card can go back: from the hand or a discard pile, and without a hand refill that drew a card. A play from the stock turns its next card over, so it stands, and so do the plays before it.
 
-`undo.js` keeps all of this on `state.turn`: for each play that can still go back, where the card came from and what lay on its build pile. An undo moves those cards back, out of the deck too if the play completed the pile, and leaves the rest of the deck in the order it is in. The view shows everyone the open request as `undoRequest: { playerId, card, buildPile, approvedBy, waitingFor }`, or null. Naming the card gives nothing away, because it was played face up.
+A discard can go back until the next player makes a move, and that player is then one of those asked. The turn is the asker's again, and what the next player drew goes back on top of the deck in its old order. Nobody else learns those cards, because a move from a hand to the deck hides its card from everyone but the hand's owner. If the next player's own move is taken back, the discard before it can be asked about again. A turn ended with an empty hand (`endTurn`) can't go back.
+
+`undo.js` keeps all of this on `state.turn`: for each play or discard that can still go back, where the card came from, the turn as it was, and what lay on the build pile. An undo moves those cards back, out of the deck too if the play completed the pile, and leaves the rest of the deck in the order it is in. The view shows everyone the open request as `undoRequest: { playerId, card, buildPile, approvedBy, waitingFor }`, or null, with `discardPile` instead of `buildPile` for a discard. Naming the card gives nothing away, because it was played face up.
 
 ## PlayFlip
 

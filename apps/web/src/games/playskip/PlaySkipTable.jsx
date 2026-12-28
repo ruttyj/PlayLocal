@@ -7,7 +7,7 @@
 // Plugin Table contract: { match, room, players, me, sendCommand, readOnly, onPlayedThrough },
 // where match is this seat's MatchUpdate { seat, events, view, legalMoves, outcome, ... } and
 // players are [{ seat, playerId, name, color, online, isMe }].
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
 import {
@@ -49,6 +49,7 @@ import { movesToOffer, withPlays } from './onTheirWay.js';
 import {
     countOf,
     handZoneId,
+    isAboutDiscard,
     nameOf,
     outcomeSummary,
     readBuildPiles,
@@ -87,7 +88,7 @@ function DeckPill({ count }) {
     );
 }
 
-/** undoRequest: the open request to take a play back, which in the viewer's turn is their own, or null. */
+/** undoRequest: the open request to take a play back, for the viewer who asked or approved, or null. */
 function TurnWho({ turnSeat, mySeat, players, undoRequest }) {
     if (turnSeat === null) {
         return <span className="text-tx-2">Match over</span>;
@@ -99,12 +100,21 @@ function TurnWho({ turnSeat, mySeat, players, undoRequest }) {
                 <span className="pc-turn-banner__waiting" aria-hidden="true">
                     {undoWaitingLine(undoRequest, players, mySeat)}
                 </span>
-                <span className="sr-only">{undoWaitingText(undoRequest, players, mySeat)}</span>
+                <span className="sr-only">{undoWaitingText(undoRequest, players, mySeat, turnSeat)}</span>
             </span>
         );
     }
     if (turnSeat === mySeat) {
         return <span className="pc-turn-banner">Your turn</span>;
+    }
+    // Asking for a discard back, in the next player's turn.
+    if (undoRequest?.playerId === mySeat) {
+        return (
+            <>
+                <span className="sr-only">{undoWaitingText(undoRequest, players, mySeat, turnSeat)}</span>
+                <span aria-hidden="true">{undoWaitingLine(undoRequest, players, mySeat)}</span>
+            </>
+        );
     }
 
     const player = players.find((candidate) => candidate.seat === turnSeat);
@@ -141,7 +151,7 @@ function UndoPrompt({ question, answers, isSending, onSend }) {
 /** Whose turn it is, or `prompt` in its place, Undo (`undo` is that move, or null) and the draw pile. */
 function TurnBar({ turnSeat, mySeat, players, undoRequest, deckCount, prompt, undo, isSending, onSend }) {
     return (
-        <div className="pc-turnbar">
+        <div className="pc-turnbar" data-my-turn={turnSeat === mySeat ? '' : undefined}>
             {prompt ?? (
                 <div className="pc-turnbar__who" role="status" aria-live="polite">
                     <TurnWho turnSeat={turnSeat} mySeat={mySeat} players={players} undoRequest={undoRequest} />
@@ -272,11 +282,15 @@ function useAnnouncements({ match, segment, seenCards, players, mySeat, isMyTurn
 
     useLowStock(match, mySeat, (alert) => announce(CALLOUT.LOW_STOCK, lowStockMoment(alert, players, mySeat)));
     const run = useStreak(match, mySeat, (reached) => announce(CALLOUT.STREAK, milestoneMoment(reached, players, mySeat)));
+    // The view that comes with a request's ending has no request any more, and the event doesn't say what it was about.
+    const lastRequestRef = useRef(null);
+    lastRequestRef.current = match.view.undoRequest ?? lastRequestRef.current;
     useEffect(() => {
         const ending = undoEnding(segment);
         if (ending !== null) {
             const card = cardWord(seenCards.get(ending.cardId), match.view.definitions);
-            announce(CALLOUT.UNDO, undoMoment(ending, card, players, mySeat));
+            const wasDiscard = lastRequestRef.current !== null && isAboutDiscard(lastRequestRef.current);
+            announce(CALLOUT.UNDO, undoMoment(ending, { card, wasDiscard }, players, mySeat));
         }
         // Once per segment.
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -430,6 +444,7 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
     // Not only whether there are moves: answering a request is one, and comes in another player's turn.
     const isMyTurn = turnSeat === mySeat && legalMoves.length > 0;
     const { undoRequest } = view;
+    const hasAskedOrApproved = Boolean(undoRequest) && !undoRequest.waitingFor.includes(mySeat);
     const undoAnswers = legalMoves.filter((move) => move.command.type === 'answerUndo');
     const swap = sourcelessMove(legalMoves, 'finishSwap');
     const deckCount = countOf(view, 'deck');
@@ -479,17 +494,18 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
         mySeat,
         isMyTurn,
         // Holding a card or waiting for the server or for an answer is not forgetting to play.
-        isBusy: isSending || drag.dragging !== null || Boolean(undoRequest) || Boolean(swap),
+        isBusy: isSending || drag.dragging !== null || hasAskedOrApproved || Boolean(swap),
         activity: `${match.commandCount}:${targeting.selectedCardId}`,
     });
     const isCompact = useMediaQuery(COMPACT_QUERY);
+    // Over both columns, except in the viewer's own turn, when it may not move the piles.
+    const isPromptOnTop = isCompact && turnSeat !== mySeat;
     const { reduced } = useMotionPreset();
 
     const selectedCard = seenCards.get(targeting.selectedCardId) ?? null;
     const summary = outcomeSummary(outcome, players, mySeat);
-    const hasAskedOrApproved = Boolean(undoRequest) && !undoRequest.waitingFor.includes(mySeat);
     // Two lines at most: a third, of long names, would push the hand up.
-    const undoWaiting = hasAskedOrApproved ? <span className="line-clamp-2">{undoWaitingText(undoRequest, players, mySeat)}</span> : null;
+    const undoWaiting = hasAskedOrApproved ? <span className="line-clamp-2">{undoWaitingText(undoRequest, players, mySeat, turnSeat)}</span> : null;
     let prompt = null;
     if (undoAnswers.length > 0) {
         const question = undoQuestion(undoRequest, players, mySeat, definitions);
@@ -511,7 +527,7 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
         >
             {isMyTurn && <TurnGlow isCalm={hasMoved || targeting.selectedCardId !== null} />}
             <FullScreenMoment moment={outcome ? null : moment} />
-            {isCompact && prompt}
+            {isPromptOnTop && prompt}
             <div className="pc-left">
                 <OpponentStrip
                     opponents={opponents}
@@ -529,9 +545,9 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
                         turnSeat={turnSeat}
                         mySeat={mySeat}
                         players={players}
-                        undoRequest={undoRequest}
+                        undoRequest={hasAskedOrApproved ? undoRequest : null}
                         deckCount={deckCount}
-                        prompt={isCompact ? null : prompt}
+                        prompt={isPromptOnTop ? null : prompt}
                         undo={sourcelessMove(legalMoves, 'askUndo')}
                         isSending={isSending}
                         onSend={send}

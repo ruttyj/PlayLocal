@@ -7,8 +7,8 @@ import { lastPlay, playersToAnswer } from './undo.js';
 // Every move the player may make now (the definition's legalMoves), for "select a card, then
 // tap where it goes": playing a card onto a build pile it fits, discarding a hand card onto
 // one of the player's discard piles (which ends the turn), ending the turn with an empty hand, or
-// asking to take back the last play, which the other players then answer. legalActions is the
-// default: the types of these moves.
+// asking to take back their last play or discard, which the other players then answer. legalActions is
+// the default: the types of these moves.
 
 // The commands that play a card onto a build pile: one for each way a ± can go, else just one.
 const playCommands = (state, playerId, { cardId, pileNumber }) => {
@@ -76,15 +76,9 @@ const answerUndoMoves = (state, playerId) => {
     ];
 };
 
-// [] when the match is over. When it isn't the player's turn, all they can do is answer a request to
-// take a play back. A turn ends with a discard, or with endTurn only when the hand is empty.
-const legalMoves = (state, playerId) => {
-    if (isGameOver(state)) {
-        return [];
-    }
-    if (state.turn.playerId !== playerId) {
-        return answerUndoMoves(state, playerId);
-    }
+// The moves of the player on turn. While a Swap is open they can only finish it. A turn ends with a
+// discard, or with endTurn only when the hand is empty.
+const turnMoves = (state, playerId) => {
     if (state.turn.swapCardId !== null) {
         return [makeMove({
             command: { type: 'finishSwap', playerId, swapCardId: state.turn.swapCardId, cardIds: [] },
@@ -99,10 +93,30 @@ const legalMoves = (state, playerId) => {
     } else {
         moves.push(...discardMoves(state, playerId));
     }
-    if (lastPlay(state) !== null && state.turn.undoRequest === null) {
-        moves.push(makeMove({ command: { type: 'askUndo', playerId }, label: 'Undo' }));
-    }
     return moves;
+};
+
+const askUndoMoves = (state, playerId) => {
+    const canAsk = lastPlay(state)?.playerId === playerId && state.turn.undoRequest === null;
+    if (!canAsk) {
+        return [];
+    }
+    return [makeMove({ command: { type: 'askUndo', playerId }, label: 'Undo' })];
+};
+
+// [] when the match is over. When it isn't the player's turn, all they can do is ask for their discard
+// back, or answer another player's request.
+const legalMoves = (state, playerId) => {
+    if (isGameOver(state)) {
+        return [];
+    }
+
+    const isOnTurn = state.turn.playerId === playerId;
+    return [
+        ...(isOnTurn ? turnMoves(state, playerId) : []),
+        ...askUndoMoves(state, playerId),
+        ...answerUndoMoves(state, playerId),
+    ];
 };
 
 export { legalMoves };
