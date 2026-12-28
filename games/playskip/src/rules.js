@@ -68,11 +68,14 @@ const isPlayableBy = (state, playerId, cardId) => {
     return playableCards(state, playerId).some(card => card.cardId === cardId);
 };
 
-// Every card the player could play right now, with each build pile it fits:
-// [{ zoneId, cardId, pileNumber }, ...], where zoneId is where the card is now.
+// A Swap goes to the action pile. Other plays name the build pile they fit.
 const possiblePlays = (state, playerId) => {
     const plays = [];
     for (const { zoneId, cardId } of playableCards(state, playerId)) {
+        if (state.cards.get(cardId).key === 'SWAP') {
+            plays.push({ zoneId, cardId, action: 'playSwap' });
+            continue;
+        }
         for (let pileNumber = 1; pileNumber <= BUILD_PILE_COUNT; pileNumber += 1) {
             if (cardFits(state, cardId, pileNumber)) {
                 plays.push({ zoneId, cardId, pileNumber });
@@ -80,6 +83,13 @@ const possiblePlays = (state, playerId) => {
         }
     }
     return plays;
+};
+
+// Only offer exchanges the draw pile can cover before the old cards go back in.
+const swapChoices = (state, playerId) => {
+    const options = state.zones.cardsIn(handZoneId(playerId));
+    const max = Math.min(options.length, state.zones.count('deck'));
+    return { field: 'cardIds', kind: 'cards', options, min: 0, max };
 };
 
 const isHandEmpty = (state, playerId) => {
@@ -98,6 +108,7 @@ export {
     cardFits,
     isPlayableBy,
     possiblePlays,
+    swapChoices,
     isHandEmpty,
     isGameOver,
 };

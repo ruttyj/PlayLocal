@@ -1,5 +1,5 @@
 import { Card, defineZones } from '@play/core';
-import { TOP_NUMBER, replaceWilds, specialCardsIn } from './specialCards.js';
+import { TOP_NUMBER, actionKeysIn, optionalCardKeys, replaceWilds, specialCardsIn } from './specialCards.js';
 
 // PlaySkip's cards and zones: everything about the table that isn't a rule.
 
@@ -59,7 +59,7 @@ const deckListFor = (options) => {
     const { stepCards, deck } = replaceWilds(options);
     const keys = Object.keys(ORDINARY_CARDS);
     if (stepCards) {
-        keys.push(...specialCardsIn(deck).map(card => card.key));
+        keys.push(...optionalCardKeys(deck));
     }
 
     const deckList = {};
@@ -75,6 +75,9 @@ const cardDefinitionsFor = (deckList) => {
     const definitions = { ...ORDINARY_CARDS };
     for (const { key, operation, amount } of specialCardsIn(deckList)) {
         definitions[key] = { tags: ['special'], operation, amount };
+    }
+    for (const key of actionKeysIn(deckList)) {
+        definitions[key] = { tags: ['action'] };
     }
     return definitions;
 };
@@ -93,6 +96,7 @@ const createCard = (id, key, definition) => {
 
 //   deck                 face down; drawn from. Cleared build piles are shuffled back in.
 //   build:1 .. build:4   the shared build piles, face up
+//   action               used actions, top face up, only in decks that deal actions
 //   hand:<id>            only its owner sees it
 //   stock:<id>           dealt face down; only the top card shows. Empty it to win.
 //   discard:<id>:1 ..    each player's own discard piles, face up; only the top is playable. Setup
@@ -100,6 +104,7 @@ const createCard = (id, key, definition) => {
 const zoneLayout = defineZones({
     deck: { visibility: 'hidden' },
     build: { visibility: 'public', count: BUILD_PILE_COUNT },
+    action: { visibility: 'topCard', dynamic: true },
     hand: { visibility: 'owner', perPlayer: true },
     stock: { visibility: 'topCard', perPlayer: true },
     discard: { visibility: 'public', dynamic: true },

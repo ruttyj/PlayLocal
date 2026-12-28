@@ -527,7 +527,7 @@ function readWindowSize() {
 }
 
 /** The desktop layout's card widths (wideLayout.js), following the window, or null on small ones. */
-export function useWideLayout(opponentCount, discardPiles) {
+export function useWideLayout(opponentCount, discardPiles, hasActionPile) {
     const [size, setSize] = useState(readWindowSize);
 
     useEffect(() => {
@@ -536,5 +536,8 @@ export function useWideLayout(opponentCount, discardPiles) {
         return () => window.removeEventListener('resize', update);
     }, []);
 
-    return useMemo(() => wideLayout({ ...size, opponentCount, discardPiles }), [size, opponentCount, discardPiles]);
+    return useMemo(
+        () => wideLayout({ ...size, opponentCount, discardPiles, hasActionPile }),
+        [size, opponentCount, discardPiles, hasActionPile],
+    );
 }

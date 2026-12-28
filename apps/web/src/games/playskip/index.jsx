@@ -4,7 +4,7 @@ import { OPERATIONS } from '@play/game-playskip/special-cards';
 import { RulesPages } from '../placeholder/RulesPages.jsx';
 import { ThumbnailScene } from '../placeholder/ThumbnailScene.jsx';
 import { DeckGallery } from './DeckGallery.jsx';
-import { numberFace, specialFace } from './faces.js';
+import { faceOf, numberFace, specialFace } from './faces.js';
 import { PlaySkipTable } from './PlaySkipTable.jsx';
 
 const PLUS_1 = { operation: 'PLUS', amount: 1 };
@@ -21,11 +21,16 @@ const RULE_PAGES = [
         heading: 'Undo',
         body: 'In your turn you can ask to take back your last play, then the one before it, if every other player approves. A play from your stock or one that filled your hand brought out new cards, so it stays, and so do the plays before it.',
     },
-    { heading: '+1', body: 'A +1 goes on any pile and counts as the next number.', cards: [specialFace(PLUS_1), specialFace(PLUS_1, 7)] },
+    { heading: '+1', body: 'A +1 goes on any build pile and counts as the next number.', cards: [specialFace(PLUS_1), specialFace(PLUS_1, 7)] },
     {
         heading: 'Special cards',
-        body: 'Only when the host adds them. They go on any pile and change its number, round past 12: a +2 on 11 makes 1, a −2 on an empty pile makes 10. Only × and ÷ can’t go on an empty pile. A ± is yours to choose: put it on the left half of a pile for minus, on the right half for plus.',
+        body: 'These optional cards change a build pile’s number. A +2 on 11 makes 1. A −2 on an empty pile makes 10. Only × and ÷ need a nonempty pile. For ±, choose the left half for minus or the right half for plus.',
         cards: Object.keys(OPERATIONS).map((operation) => specialFace({ operation, amount: 2 })),
+    },
+    {
+        heading: 'Swap',
+        body: 'When the deck includes Swap, play it on the Action pile. Choose as many cards from your hand as the draw pile can replace. Draw one for each, then shuffle the old cards back into the deck. Keep playing. You can’t undo a Swap or earlier plays.',
+        cards: [faceOf({ key: 'SWAP' })],
     },
 ];
 

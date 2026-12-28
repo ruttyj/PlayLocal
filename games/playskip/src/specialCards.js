@@ -27,6 +27,16 @@ const OPERATIONS = {
     PLUS_OR_MINUS: { symbol: '±', fitsEmptyPile: true, choices: ['MINUS', 'PLUS'] },
 };
 
+// Action cards go on their own pile. Keep them after the arithmetic cards in deck order
+// so existing decks still deal the same ids.
+const ACTION_CARDS = {
+    SWAP: { label: 'Swap', symbol: '⇄' },
+};
+
+const actionKeysIn = (deck) => {
+    return Object.keys(ACTION_CARDS).filter(key => deck[key] > 0);
+};
+
 // --- Limits -----------------------------------------------------------
 
 // Amounts are whole numbers from 1 to this, so nothing is ever divided by 0.
@@ -82,6 +92,11 @@ const specialCardsIn = (deck) => {
         }
     }
     return specialCards.sort(compareSpecialCards);
+};
+
+const optionalCardKeys = (deck) => {
+    const arithmetic = specialCardsIn(deck).map(card => card.key);
+    return [...arithmetic, ...actionKeysIn(deck)];
 };
 
 // --- Cards with a choice ----------------------------------------------
@@ -156,6 +171,9 @@ const replaceWilds = (options) => {
 
 export {
     OPERATIONS,
+    ACTION_CARDS,
+    actionKeysIn,
+    optionalCardKeys,
     MAX_AMOUNT,
     MAX_DECK_SIZE,
     TOP_NUMBER,

@@ -308,6 +308,18 @@ export function DeckEditor({ open, deck, isInUse, onSave, onClose }) {
                             ))}
                         </ul>
                     </section>
+                    <section className="mt-5" aria-label="Action cards">
+                        <h3 className="tiny mb-2">Action cards</h3>
+                        <div className="dk-action-card">
+                            <ul className="dk-counts">
+                                <CardCount cardKey="SWAP" count={counts.SWAP ?? 0} roomLeft={roomLeft} onChange={changeCount} />
+                            </ul>
+                            <p>
+                                <strong>Swap</strong>
+                                Play on the Action pile to redraw any number of cards from your hand. Your turn continues.
+                            </p>
+                        </div>
+                    </section>
                     <section ref={specialRef} tabIndex={-1} aria-label="Special cards" className="mt-5">
                         <h3 className="tiny mb-2">Special cards</h3>
                         <CardMaker counts={counts} isFull={roomLeft === 0} onAdd={(key) => changeCount(key, (counts[key] ?? 0) + 1)} />

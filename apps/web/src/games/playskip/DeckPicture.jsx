@@ -1,7 +1,7 @@
 // The two pictures of a deck: a fan of the cards that give it its character, and a small chart of
 // how many of each card it has.
 import { Card } from '@play/ui-kit';
-import { specialCardsIn, specialLabel } from '@play/game-playskip/special-cards';
+import { optionalCardKeys } from '@play/game-playskip/special-cards';
 import { ORDINARY_KEYS, dealtCards, describeCards, showcaseCards } from './decks.js';
 import { faceOf, shortLabel } from './faces.js';
 
@@ -28,15 +28,15 @@ function chartColumns(options) {
         return { label: shortLabel({ key }), count: cards[key] ?? 0, kind: key === 'PLUS_1' ? 'special' : 'number' };
     });
 
-    const special = specialCardsIn(cards);
+    const special = optionalCardKeys(cards);
     const hasTooMany = special.length > MAX_SPECIAL_COLUMNS;
     const shown = hasTooMany ? special.slice(0, MAX_SPECIAL_COLUMNS - 1) : special;
-    for (const { key, ...card } of shown) {
-        columns.push({ label: specialLabel(card), count: cards[key], kind: 'special' });
+    for (const key of shown) {
+        columns.push({ label: shortLabel({ key }), count: cards[key], kind: 'special' });
     }
     if (hasTooMany) {
         let count = 0;
-        for (const { key } of special.slice(shown.length)) {
+        for (const key of special.slice(shown.length)) {
             count += cards[key];
         }
         columns.push({ label: '…', count, kind: 'special' });

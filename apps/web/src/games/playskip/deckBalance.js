@@ -5,7 +5,7 @@
 // An ordinary card moves a build pile on by 1. A special card's pull is how much further than that
 // it moves one on average: 1 for a +2, -2 for a -1, 5 for a ×2. When the pulls in a deck cancel
 // out, as two +2s for every -1 do, piles complete at the usual pace.
-import { OPERATIONS, TOP_NUMBER, choicesOf, playResult, replaceWilds, specialCardsIn } from '@play/game-playskip/special-cards';
+import { OPERATIONS, TOP_NUMBER, actionKeysIn, choicesOf, playResult, replaceWilds, specialCardsIn } from '@play/game-playskip/special-cards';
 
 const PLUS_TWOS_PER_MINUS_ONE = 2;
 // One -1 for this many ordinary cards, so with its two +2s the special cards are a tenth of the deck.
@@ -35,7 +35,15 @@ function countSpecial(deck) {
 export function deckSize(options) {
     const { deck, stepCards } = replaceWilds(options);
     const ordinary = countOrdinary(deck);
-    return stepCards ? ordinary + countSpecial(deck) : ordinary;
+    if (!stepCards) {
+        return ordinary;
+    }
+
+    let total = ordinary + countSpecial(deck);
+    for (const key of actionKeysIn(deck)) {
+        total += deck[key];
+    }
+    return total;
 }
 
 /** The +2 and -1 counts that balance these numbers and +1s: { PLUS_2, MINUS_1 }. */
@@ -79,12 +87,12 @@ function pullOf(card) {
 }
 
 /** How far the special cards take the average move from the usual 1, up or down. */
-function driftOf(deck) {
+function driftOf(deck, buildCards) {
     let pull = 0;
     for (const card of specialCardsIn(deck)) {
         pull += pullOf(card) * deck[card.key];
     }
-    return pull / deckSize({ deck, stepCards: true });
+    return pull / buildCards;
 }
 
 const STEP_CARD_ADVICE = {
@@ -104,8 +112,14 @@ export function specialCardWarnings({ deck, stepCards }) {
         return [];
     }
 
+    // Actions count toward the deck limit but never move a build pile.
+    const special = countSpecial(deck);
+    const buildCards = countOrdinary(deck) + special;
+    if (buildCards === 0) {
+        return [];
+    }
     const advice = hasOnlyStepCards(deck) ? STEP_CARD_ADVICE : SPECIAL_CARD_ADVICE;
-    const drift = driftOf(deck);
+    const drift = driftOf(deck, buildCards);
     const warnings = [];
     if (drift > MAX_DRIFT) {
         warnings.push(advice.tooFast);
@@ -113,7 +127,7 @@ export function specialCardWarnings({ deck, stepCards }) {
     if (drift < -MAX_DRIFT) {
         warnings.push(advice.tooSlow);
     }
-    if (countSpecial(deck) / deckSize({ deck, stepCards }) > MAX_SPECIAL_SHARE) {
+    if (special / buildCards > MAX_SPECIAL_SHARE) {
         warnings.push(advice.tooMany);
     }
     return warnings;

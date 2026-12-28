@@ -136,6 +136,59 @@ test('PlaySkip: a ± takes a pile down from its left half and up from its right 
     await expectResultsEverywhere(players);
 });
 
+test('PlaySkip Swap replaces only the selected cards and survives a refresh', async ({ openPhone, server }) => {
+    const table = await openRoom(openPhone, server);
+    const { host, players } = table;
+    await chooseGame(host, 'playskip');
+    await host.tapButton('Change game');
+    const sheet = host.page.getByRole('dialog', { name: 'Choose a game' });
+    await sheet.getByRole('button', { name: 'New deck' }).tap();
+    const editor = host.page.getByRole('dialog', { name: 'New deck' });
+    await editor.getByLabel('Deck name').fill('Fresh hand');
+    // A deck of Swaps guarantees the opening play. Physical ids distinguish the replacements.
+    for (const card of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, '+1']) {
+        await editor.getByLabel(`${card} cards`, { exact: true }).fill('0');
+    }
+    await editor.getByLabel('Swap cards', { exact: true }).fill('100');
+    await editor.getByRole('button', { name: 'Save and use' }).tap();
+    await expect(table.guests[0].page.getByText('Special cards Swap')).toBeVisible();
+    await sheet.getByRole('button', { name: 'Play PlaySkip' }).tap();
+    await readyAndStart(table);
+
+    const active = players.find((player) => player.legalMoves.length > 0);
+    const other = players.find((player) => player !== active);
+    const { page, seat } = active;
+    const handId = `hand:${seat}`;
+    const hand = () => active.match.view.zones[handId].cards.map((card) => card.id);
+    const [swap, first, kept, second, last] = hand();
+    await page.setViewportSize({ width: 360, height: 740 });
+    await expect(page.locator('.pc-build')).toHaveCount(4);
+    await expect(page.getByRole('img', { name: 'Action pile, empty' })).toBeInViewport({ ratio: 1 });
+    await selectCard(await handCard(page, handId, 0, 5));
+    await active.tapButton('Play Swap on Action pile');
+    await active.waitForMatch((match) => match.view.turn.phase === 'swap', 'the choice of cards');
+    await page.reload();
+    await expect(active.button('Keep hand')).toBeVisible();
+    await selectCard(await handCard(page, handId, 0, 4));
+    await selectCard(await handCard(page, handId, 2, 4));
+    await expect(active.button('Redraw 2')).toBeInViewport({ ratio: 1 });
+    await active.tapButton('Redraw 2');
+    await active.waitForMatch((match) => match.commandCount === 2, 'the redraw');
+    await waitForSameCommandCount(players);
+    expect(hand()).toHaveLength(4);
+    expect(hand().slice(0, 2)).toEqual([kept, last]);
+    expect(hand()).not.toContain(first);
+    expect(hand()).not.toContain(second);
+    expect(active.match.view.turn).toEqual({ playerId: seat, phase: 'play' });
+    expect(other.match.view.zones[handId]).toEqual({ count: 4 });
+    expect(other.match.view.zones.action.top.id).toBe(swap);
+    // A tall desktop layout is constrained by the width of the shared piles.
+    await page.setViewportSize({ width: 960, height: 1400 });
+    await expect(page.locator('.pc-table')).toHaveAttribute('data-wide', '');
+    await expect(page.getByRole('img', { name: 'Action pile, Swap' })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('img', { name: 'Build pile 1: empty' })).toBeInViewport({ ratio: 1 });
+});
+
 test('PlayFlip: four players play to a low target score', async ({ openPhone, server }) => {
     const table = await openRoom(openPhone, server, { guestNames: ['Gus', 'Ida', 'Jo'] });
     await chooseGame(table.host, 'playflip');

@@ -7,7 +7,7 @@
 // Plugin Table contract: { match, room, players, me, sendCommand, readOnly, onPlayedThrough },
 // where match is this seat's MatchUpdate { seat, events, view, legalMoves, outcome, ... } and
 // players are [{ seat, playerId, name, color, online, isMe }].
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
 import {
@@ -159,11 +159,25 @@ function TurnBar({ turnSeat, mySeat, players, undoRequest, deckCount, prompt, un
 
 // --- Actions --------------------------------------------------------------------
 
+function targetHint(targeting, deckCount, handCount) {
+    const action = targeting.targets.get('action');
+    if (!action) {
+        return 'Tap a glowing pile. A discard ends your turn.';
+    }
+    if (deckCount === 0) {
+        return 'You can play Swap, but the draw pile is empty.';
+    }
+    if (handCount === 1 && action.source.zoneId.startsWith('hand:')) {
+        return 'Play on Action to empty and refill your hand.';
+    }
+    return 'Tap Action to choose cards to replace.';
+}
+
 /**
  * The line under the hand: what to do now, Cancel while a card is selected, End turn when allowed.
  * undoWaiting: who still has to answer about an undo, for the viewer who asked or approved, or null.
  */
-function ActionBar({ targeting, endTurn, isMyTurn, isSending, waitingFor, undoWaiting, onSend }) {
+function ActionBar({ targeting, deckCount, handCount, endTurn, isMyTurn, isSending, waitingFor, undoWaiting, onSend }) {
     if (!isMyTurn) {
         return (
             <div className="pc-actions">
@@ -175,7 +189,7 @@ function ActionBar({ targeting, endTurn, isMyTurn, isSending, waitingFor, undoWa
     if (targeting.selectedCardId !== null) {
         return (
             <div className="pc-actions">
-                <span className="pc-actions__hint">Tap a glowing pile. A discard ends your turn.</span>
+                <span className="pc-actions__hint">{targetHint(targeting, deckCount, handCount)}</span>
                 <button type="button" className="btn-ghost btn-sm" onClick={targeting.clear}>
                     Cancel
                 </button>
@@ -204,7 +218,7 @@ function ActionBar({ targeting, endTurn, isMyTurn, isSending, waitingFor, undoWa
 }
 
 /** What the action bar says while someone else plays, or once the match is over. */
-function waitingText({ outcome, readOnly, turnSeat, players, mySeat }) {
+function waitingText({ outcome, readOnly, turnSeat, players, mySeat, phase }) {
     if (outcome) {
         return 'The match is over.';
     }
@@ -213,6 +227,9 @@ function waitingText({ outcome, readOnly, turnSeat, players, mySeat }) {
     }
     if (turnSeat === null) {
         return '';
+    }
+    if (phase === 'swap') {
+        return `${nameOf(players, turnSeat, mySeat)} is choosing cards to swap…`;
     }
     return `${nameOf(players, turnSeat, mySeat)} is playing…`;
 }
@@ -282,22 +299,68 @@ function OutcomeBanner({ summary }) {
 
 // --- Hand -----------------------------------------------------------------------
 
+// Keep the player's picks local until confirmed. Only the resulting exchange is sent.
+function SwapHand({ handProps, move, isSending, onSend }) {
+    const [selected, setSelected] = useState([]);
+    const { max, options } = move.picks[0];
+    const cards = handProps.cards.map((card) => ({
+        ...card,
+        disabled: isSending
+            || !options.includes(card.id)
+            || (selected.length >= max && !selected.includes(card.id)),
+    }));
+
+    function toggle(cardId) {
+        if (selected.includes(cardId)) {
+            setSelected(selected.filter((id) => id !== cardId));
+        } else {
+            setSelected([...selected, cardId]);
+        }
+    }
+
+    const redraw = () => onSend({ ...move.command, cardIds: selected });
+    return (
+        <>
+            <div className="pc-hand">
+                <Hand {...handProps} cards={cards} selected={selected} onSelect={toggle} />
+            </div>
+            <div className="pc-actions">
+                <span className="pc-actions__hint" role="status">
+                    Tap up to {max} to replace.
+                    <span className="sr-only"> {selected.length} selected.</span>
+                </span>
+                <button type="button" className="btn-primary btn-sm" disabled={isSending} onClick={redraw}>
+                    {selected.length === 0 ? 'Keep hand' : `Redraw ${selected.length}`}
+                </button>
+            </div>
+        </>
+    );
+}
+
 /** isWaiting: a play is on its way, and the answer may bring new cards. */
-function HandArea({ cards, definitions, mySeat, inFlight, targeting, isMyTurn, isWaiting, isCompact, cardWidth, dragHandleProps }) {
-    const handCards = cards.map((card) => ({ id: card.id, face: faceOf(card, definitions) }));
-    const size = isCompact ? 'md' : 'lg';
+function HandArea({
+    cards, definitions, mySeat, inFlight, targeting, isMyTurn, isWaiting, isCompact,
+    cardWidth, dragHandleProps, swap, isSending, onSend,
+}) {
+    const handProps = {
+        cards: cards.map((card) => ({ id: card.id, face: faceOf(card, definitions) })),
+        size: isCompact ? 'md' : 'lg',
+        cardWidth,
+        zoneId: handZoneId(mySeat),
+        hiddenIds: inFlight,
+    };
+    if (swap) {
+        return <SwapHand key={swap.command.swapCardId} handProps={handProps} move={swap} isSending={isSending} onSend={onSend} />;
+    }
+
     // As high as a card, so nothing moves when the hand empties and fills again.
-    const emptyHeight = (cardWidth ?? cardWidths[size]) * 1.4;
+    const emptyHeight = (cardWidth ?? cardWidths[handProps.size]) * 1.4;
     return (
         <div className="pc-hand">
             <Hand
-                cards={handCards}
+                {...handProps}
                 selected={targeting.selectedCardId}
                 onSelect={isMyTurn ? targeting.tapCard : undefined}
-                size={size}
-                cardWidth={cardWidth}
-                zoneId={handZoneId(mySeat)}
-                hiddenIds={inFlight}
                 dragHandleProps={dragHandleProps}
             />
             {cards.length === 0 && (
@@ -368,6 +431,8 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
     const isMyTurn = turnSeat === mySeat && legalMoves.length > 0;
     const { undoRequest } = view;
     const undoAnswers = legalMoves.filter((move) => move.command.type === 'answerUndo');
+    const swap = sourcelessMove(legalMoves, 'finishSwap');
+    const deckCount = countOf(view, 'deck');
 
     const seenCards = useSeenCards(view);
     const { send, play, onTheirWay, isSending } = useCommandSender(sendCommand, {
@@ -379,9 +444,10 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
             }
         },
     });
-    // The viewer's own cards and the build piles are drawn with the plays on their way made, and the rest
+    // The viewer's own cards and the shared piles are drawn with the plays on their way made, and the rest
     // of the table as the server last sent it.
     const shown = useMemo(() => withPlays(view, onTheirWay), [view, onTheirWay]);
+    const actionPile = shown.zones.action;
     const moves = useMemo(() => movesToOffer(legalMoves, onTheirWay, shown, mySeat), [legalMoves, onTheirWay, shown, mySeat]);
     // Nobody can tell what a button's command leaves to play, so nothing can be played until its answer.
     const isLocked = isSending && onTheirWay.length === 0;
@@ -394,7 +460,7 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
     // What the hand is filled to: how many cards are in it changes with every play.
     const handSize = view.settings?.handSize;
     const hasBigHand = handSize > USUAL_HAND_SIZE;
-    const wide = useWideLayout(opponents.length, discardPiles);
+    const wide = useWideLayout(opponents.length, discardPiles, Boolean(actionPile));
     const segment = useEventSegments(match, onPlayedThrough, onTheirWay);
     const bursts = useClearBursts(segment);
     usePlaySkipCues(segment, mySeat);
@@ -413,7 +479,7 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
         mySeat,
         isMyTurn,
         // Holding a card or waiting for the server or for an answer is not forgetting to play.
-        isBusy: isSending || drag.dragging !== null || Boolean(undoRequest),
+        isBusy: isSending || drag.dragging !== null || Boolean(undoRequest) || Boolean(swap),
         activity: `${match.commandCount}:${targeting.selectedCardId}`,
     });
     const isCompact = useMediaQuery(COMPACT_QUERY);
@@ -434,6 +500,7 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
         <div
             className="pc-table"
             data-wide={wide ? '' : undefined}
+            data-actions={actionPile ? '' : undefined}
             data-stacked={wide?.isStacked ? '' : undefined}
             data-big-hand={hasBigHand ? '' : undefined}
             data-many-piles={hasManyPiles ? '' : undefined}
@@ -463,7 +530,7 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
                         mySeat={mySeat}
                         players={players}
                         undoRequest={undoRequest}
-                        deckCount={countOf(view, 'deck')}
+                        deckCount={deckCount}
                         prompt={isCompact ? null : prompt}
                         undo={sourcelessMove(legalMoves, 'askUndo')}
                         isSending={isSending}
@@ -472,6 +539,7 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
                 )}
                 <BuildRow
                     piles={readBuildPiles(shown)}
+                    actionPile={actionPile}
                     definitions={definitions}
                     inFlight={inFlight}
                     targets={targeting.targets}
@@ -493,16 +561,23 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
                     isCompact={isCompact}
                     cardWidth={wide?.hand}
                     dragHandleProps={dragHandleProps}
-                />
-                <ActionBar
-                    targeting={targeting}
-                    endTurn={sourcelessMove(legalMoves, 'endTurn')}
-                    isMyTurn={isMyTurn}
+                    swap={swap}
                     isSending={isSending}
-                    waitingFor={waitingText({ outcome, readOnly, turnSeat, players, mySeat })}
-                    undoWaiting={undoWaiting}
                     onSend={send}
                 />
+                {!swap && (
+                    <ActionBar
+                        targeting={targeting}
+                        deckCount={deckCount}
+                        handCount={board.hand.length}
+                        endTurn={sourcelessMove(legalMoves, 'endTurn')}
+                        isMyTurn={isMyTurn}
+                        isSending={isSending}
+                        waitingFor={waitingText({ outcome, readOnly, turnSeat, players, mySeat, phase: view.turn?.phase })}
+                        undoWaiting={undoWaiting}
+                        onSend={send}
+                    />
+                )}
             </div>
             <DragGhost
                 drag={drag}

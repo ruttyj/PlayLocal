@@ -54,14 +54,17 @@ function buildWidthIn(arrangement, width, height) {
  * { build, hand, flight, opponent, isStacked }, where isStacked puts your hand under your board.
  * Whichever arrangement has the bigger cards is used. discardPiles is how many each player has.
  */
-export function wideLayout({ width, height, opponentCount, discardPiles }) {
+export function wideLayout({ width, height, opponentCount, discardPiles, hasActionPile }) {
     if (width < MIN_WIDTH || height < MIN_HEIGHT) {
         return null;
     }
 
     const besideHand = buildWidthIn(sideBySide(discardPiles), width, height);
     const stacked = buildWidthIn(STACKED, width, height);
-    const build = Math.max(besideHand, stacked);
+    // Five cards, four gaps of 0.2 cards, and the divider beside the Action pile.
+    const roomForActions = (width - SCREEN_PADDING - 8) / 5.8;
+    const widest = Math.max(besideHand, stacked);
+    const build = hasActionPile ? Math.min(widest, roomForActions) : widest;
     return {
         build: Math.floor(build),
         hand: Math.floor(build * HAND_FRACTION),

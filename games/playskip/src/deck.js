@@ -31,7 +31,7 @@ const fillHand = (state, playerId, events) => {
     return drawn;
 };
 
-// Shuffles cards from a build pile back into the deck. Special cards forget what they were played
+// Shuffles a cleared pile or swapped-out cards back into the deck. Special cards forget what they were played
 // as, since they are open again once drawn.
 const shuffleIntoDeck = (state, cardIds, events) => {
     for (const cardId of cardIds) {

@@ -19,7 +19,7 @@ import {
 
 // A bare state for asking the phase machine about one moment of a turn.
 const stateIn = (turn) => {
-    return { winnerId: null, isBlocked: false, turn: { playerId: 1, ...turn } };
+    return { winnerId: null, isBlocked: false, turn: { playerId: 1, swapCardId: null, ...turn } };
 };
 
 // Leaves nothing to draw, empties every hand and tops every stock pile and the one non-empty
@@ -220,7 +220,7 @@ describe('PlaySkip: turns', () => {
             assert.deepEqual(playSkip.phases.allowedActions(stateIn({ hasDrawn: false, isOver: false })), []);
             assert.deepEqual(
                 playSkip.phases.allowedActions(stateIn({ hasDrawn: true, isOver: false })),
-                ['playCard', 'discard', 'endTurn', 'askUndo', 'answerUndo'],
+                ['playCard', 'playSwap', 'discard', 'endTurn', 'askUndo', 'answerUndo'],
             );
             assert.deepEqual(playSkip.phases.allowedActions(stateIn({ hasDrawn: true, isOver: true })), []);
         });

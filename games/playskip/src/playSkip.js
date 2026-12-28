@@ -9,13 +9,14 @@ import {
     stockZoneId,
     discardPileZoneId,
 } from './table.js';
-import { MAX_DECK_SIZE, parseSpecialKey, replaceWilds } from './specialCards.js';
+import { ACTION_CARDS, MAX_DECK_SIZE, actionKeysIn, parseSpecialKey, replaceWilds } from './specialCards.js';
 import { legalMoves } from './legalMoves.js';
 import { dealOne } from './deck.js';
 import { phases, startTurn } from './turns.js';
 import { outcome } from './outcome.js';
 import { view } from './view.js';
 import { playCardAction } from './actions/playCard.js';
+import { playSwapAction, finishSwapAction } from './actions/swap.js';
 import { discardAction } from './actions/discard.js';
 import { endTurnAction } from './actions/endTurn.js';
 import { askUndoAction } from './actions/askUndo.js';
@@ -29,8 +30,9 @@ import { answerUndoAction } from './actions/answerUndo.js';
 // a -2, as its player chooses. On your turn your hand is filled up; play as many cards as you like
 // from your hand or the tops of your stock and discard piles onto the build piles (an emptied hand
 // is filled up again), then end the turn by discarding one hand card onto one of your discard piles.
+// An optional Swap goes on the action pile and lets you redraw cards from your remaining hand.
 // Whoever empties their stock pile first wins. The host sets how many cards a hand is filled to and
-// how many discard piles each player has. A play that showed no new cards can be taken back when all
+// how many discard piles each player has. A build that showed no new cards can be taken back when all
 // the other players approve.
 //
 // Rules are in turns.js (the turn and when a match is blocked), actions/ (each command), undo.js
@@ -47,7 +49,7 @@ const MAX_DISCARD_PILES = 6;
 //   for two to four players, 20 for five or six.
 // handSize: cards a hand is filled to at the start of a turn, and again when it empties mid-turn.
 // discardPiles: discard piles each player has.
-// stepCards: whether the deck's special cards other than the +1 are played with. The name is from
+// stepCards: whether the deck's optional arithmetic and action cards are played with. The name is from
 //   when +2 and -1 were the only ones; saved presets and matches still use it.
 // deck: how many copies of each card there are, by key: every ordinary card (0 leaves one out) and
 //   whichever special cards the host adds. The special cards' counts wait here, unused, while
@@ -74,13 +76,15 @@ const isWholeNumberIn = (value, min, max) => {
     return Number.isInteger(value) && value >= min && value <= max;
 };
 
-// deck must count every ordinary card, and nothing else but special cards. null when it does.
+// The deck must count every ordinary card and may also count special and action cards.
 const whyDeckIsWrong = (deck) => {
     if (typeof deck !== 'object' || deck === null) {
         return 'deck must be an object of card counts';
     }
     for (const key of Object.keys(deck)) {
-        const isCard = Object.hasOwn(ORDINARY_CARDS, key) || parseSpecialKey(key) !== null;
+        const isCard = Object.hasOwn(ORDINARY_CARDS, key)
+            || Object.hasOwn(ACTION_CARDS, key)
+            || parseSpecialKey(key) !== null;
         if (!isCard) {
             return `deck has no card "${key}"`;
         }
@@ -178,6 +182,9 @@ const setup = ({ players, options, rng }) => {
     const setupEvents = new EventLog();
 
     zoneLayout.addSharedZones(state.zones);
+    if (actionKeysIn(deckList).length > 0) {
+        state.zones.addZone('action');
+    }
     for (const playerId of players) {
         zoneLayout.addPlayerZones(state.zones, playerId);
         addDiscardPiles(state, playerId);
@@ -199,7 +206,9 @@ const playSkip = defineGame({
     defaultOptions: DEFAULT_OPTIONS,
     validateOptions,
     setup,
-    actions: defineActions([playCardAction, discardAction, endTurnAction, askUndoAction, answerUndoAction]),
+    actions: defineActions([
+        playCardAction, playSwapAction, finishSwapAction, discardAction, endTurnAction, askUndoAction, answerUndoAction,
+    ]),
     phases,
     view,
     legalMoves,

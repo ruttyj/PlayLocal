@@ -10,8 +10,8 @@ import { choicesOf, definitionPlayed, fitsPile, playResult } from '@play/game-pl
 import { countsFrom, handZoneId, readBuildPiles, readOwnBoard } from './tableModel.js';
 import { movesBySource } from './targeting.js';
 
-function isDiscard(move) {
-    return move.command.type === 'discard';
+function isBuild(move) {
+    return move.command.type === 'playCard';
 }
 
 // --- Drawing them -------------------------------------------------------------
@@ -32,6 +32,10 @@ function without(zone, card) {
 }
 
 function withOnTop(zone, card) {
+    // The shared Action pile shows only the most recent action.
+    if (!zone.cards) {
+        return { ...zone, count: zone.count + 1, top: card };
+    }
     return { ...zone, count: zone.count + 1, cards: [...zone.cards, card] };
 }
 
@@ -60,7 +64,7 @@ function withPlay(view, play) {
     }
 
     const [{ zoneId }] = targets;
-    if (isDiscard(play)) {
+    if (!isBuild(play)) {
         return withCardMoved(view, card, source.zoneId, zoneId);
     }
 
@@ -108,16 +112,16 @@ function playsOnto(pile, { card, zoneId }, definitions) {
     }));
 }
 
-/** Map cardId -> moves from the table as it is drawn. A card the server saw in the hand can still be discarded. */
+/** Only builds depend on the new pile values. Keep the server's actions and discards for cards still playable. */
 function movesFrom(shown, bySource, mySeat) {
     const piles = readBuildPiles(shown);
     const moves = new Map();
     for (const playable of playableCards(readOwnBoard(shown, mySeat), mySeat)) {
         const cardId = playable.card.id;
         const plays = piles.flatMap((pile) => playsOnto(pile, playable, shown.definitions));
-        const discards = (bySource.get(cardId) ?? []).filter(isDiscard);
-        if (plays.length + discards.length > 0) {
-            moves.set(cardId, [...plays, ...discards]);
+        const otherMoves = (bySource.get(cardId) ?? []).filter((move) => !isBuild(move));
+        if (plays.length + otherMoves.length > 0) {
+            moves.set(cardId, [...plays, ...otherMoves]);
         }
     }
     return moves;
@@ -132,8 +136,8 @@ export function movesToOffer(legalMoves, plays, shown, mySeat) {
     if (plays.length === 0) {
         return bySource;
     }
-    // A discard ends the turn.
-    if (plays.some(isDiscard)) {
+    // A discard ends the turn. A Swap must wait for the server's redraw choices.
+    if (plays.some((move) => !isBuild(move))) {
         return new Map();
     }
     return movesFrom(shown, bySource, mySeat);

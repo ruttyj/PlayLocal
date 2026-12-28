@@ -1,7 +1,7 @@
 import { makeMove } from '@play/core';
 import { buildPileZoneId, handZoneId, discardPileZoneId } from './table.js';
 import { choicesOf } from './specialCards.js';
-import { possiblePlays, isHandEmpty, isGameOver } from './rules.js';
+import { possiblePlays, swapChoices, isHandEmpty, isGameOver } from './rules.js';
 import { lastPlay, playersToAnswer } from './undo.js';
 
 // Every move the player may make now (the definition's legalMoves), for "select a card, then
@@ -20,16 +20,26 @@ const playCommands = (state, playerId, { cardId, pileNumber }) => {
     return choices.map(operation => ({ ...command, operation }));
 };
 
-// Each playable card onto each build pile it fits. The card's source is where it is now: the
+// Each playable card onto each pile it fits. The card's source is where it is now: the
 // hand, the stock pile or a discard pile.
 const playMoves = (state, playerId) => {
     const moves = [];
     for (const play of possiblePlays(state, playerId)) {
+        const source = { zoneId: play.zoneId, cardId: play.cardId };
+        if (play.action) {
+            moves.push(makeMove({
+                command: { type: play.action, playerId, cardId: play.cardId },
+                label: 'Swap',
+                source,
+                targets: [{ zoneId: 'action' }],
+            }));
+            continue;
+        }
         for (const command of playCommands(state, playerId, play)) {
             moves.push(makeMove({
                 command,
                 label: 'Play',
-                source: { zoneId: play.zoneId, cardId: play.cardId },
+                source,
                 targets: [{ zoneId: buildPileZoneId(play.pileNumber) }],
             }));
         }
@@ -74,6 +84,13 @@ const legalMoves = (state, playerId) => {
     }
     if (state.turn.playerId !== playerId) {
         return answerUndoMoves(state, playerId);
+    }
+    if (state.turn.swapCardId !== null) {
+        return [makeMove({
+            command: { type: 'finishSwap', playerId, swapCardId: state.turn.swapCardId, cardIds: [] },
+            label: 'Redraw',
+            picks: [swapChoices(state, playerId)],
+        })];
     }
 
     const moves = playMoves(state, playerId);

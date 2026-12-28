@@ -33,6 +33,9 @@
 .pc-right {
     flex: 1;
 }
+.pc-table[data-actions] {
+    --pc-build-w: min(84px, calc((var(--pc-column) - 48px) / 5));
+}
 
 /* A landscape phone: two columns, smaller cards, nothing scrolls. */
 @media (orientation: landscape) and (max-height: 520px) {
@@ -46,6 +49,9 @@
         grid-template-columns: 1fr 1fr;
         align-items: start;
         gap: 12px;
+    }
+    .pc-table[data-actions] {
+        --pc-build-w: min(60px, calc((var(--pc-column) - 48px) / 5));
     }
     /* More than four discard piles need more of the screen than the shell's column. */
     .screen:has(.pc-table[data-many-piles]) {
@@ -662,7 +668,8 @@
     gap: 10px;
     padding: 4px 0 2px;
 }
-.pc-build {
+.pc-build,
+.pc-action {
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -844,6 +851,50 @@ body:has(.pc-build__half[data-drop-hover]) .pk-drag-ghost {
     font-weight: 600;
     color: var(--tx-2);
     white-space: nowrap;
+}
+
+/* Give the Action pile a separate lane, even after a card covers the lightning bolt. */
+.pc-action {
+    position: relative;
+    margin-left: 8px;
+    --action-color: #c6acff;
+}
+.pc-action::before {
+    content: '';
+    position: absolute;
+    left: -13px;
+    inset-block: 6% 16%;
+    width: 1px;
+    background: var(--hair-2);
+}
+.pc-table[data-wide] .pc-action::before {
+    left: calc(-4px - var(--pc-build-w) * 0.1);
+}
+.pc-action .pc-build__empty {
+    border: 2px dashed #ab89ee;
+    color: var(--action-color);
+    background: linear-gradient(145deg, #432d70, #201938);
+}
+.pc-action svg {
+    width: 55%;
+}
+.pc-action .pc-build__hint {
+    color: var(--action-color);
+    font-weight: 700;
+}
+.pc-table[data-actions] .pk-card__band ~ .pk-card__label {
+    color: var(--set);
+    font-size: 1.1em;
+    font-weight: 700;
+}
+.pc-table[data-actions] .pk-card__band {
+    font-size: 0.87em;
+}
+.pc-table[data-actions]:not([data-wide]) .pc-build__hint {
+    font-size: 11px;
+    white-space: normal;
+    text-align: center;
+    line-height: 1.2;
 }
 
 /* The cinematic moment a pile reaches 12 (F1 "C for big moments"). */

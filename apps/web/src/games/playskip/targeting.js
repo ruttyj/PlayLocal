@@ -71,12 +71,15 @@ export function sourcelessMove(legalMoves, type) {
     return null;
 }
 
-/** The ids of cards that can go onto some build pile: the table hints them before selection. */
+/** Hint playable cards before selection, including those that go to the action pile. */
 export function buildableCardIds(bySource) {
     const ids = new Set();
     for (const [cardId, moves] of bySource) {
-        const goesToBuild = moves.some((move) => move.targets?.[0]?.zoneId?.startsWith('build:'));
-        if (goesToBuild) {
+        const playable = moves.some((move) => {
+            const zoneId = move.targets?.[0]?.zoneId;
+            return zoneId === 'action' || zoneId?.startsWith('build:');
+        });
+        if (playable) {
             ids.add(cardId);
         }
     }

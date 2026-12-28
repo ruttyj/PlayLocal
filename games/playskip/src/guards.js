@@ -73,6 +73,9 @@ const cardFitsBuildPile = (state, command) => {
     }
 
     const card = state.cards.get(cardId);
+    if (card.hasTag('action')) {
+        return error(PlaySkipErrors.CARD_CANT_DO_THAT, 'Play action cards on the Action pile');
+    }
     if (card.hasTag('special')) {
         return error(PlaySkipErrors.CARD_CANT_DO_THAT, `Build pile ${buildPile} is empty, so ${specialLabel(card.definition)} can't go on it`);
     }

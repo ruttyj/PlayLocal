@@ -4,7 +4,7 @@
 //
 // A card as the view sends it: { id, key, playedAs? }, where key is 'NUMBER_7' or 'TIMES_3' and
 // view.definitions maps each key to { number } or { tags: ['special'], operation, amount }.
-import { OPERATIONS, TOP_NUMBER, parseSpecialKey, specialLabel } from '@play/game-playskip/special-cards';
+import { ACTION_CARDS, OPERATIONS, TOP_NUMBER, parseSpecialKey, specialLabel } from '@play/game-playskip/special-cards';
 
 // Dark enough to read on the ivory paper, which is why 7 and 8 are ochres rather than yellows.
 const NUMBER_TONES = {
@@ -52,12 +52,12 @@ function specialTone({ operation, amount }) {
 }
 
 /** A special card: '×3' in hand, or the number it took the pile to on a build pile. */
-export function specialFace({ operation, amount }, playedAs = null) {
+export function specialFace({ operation, amount }, playedAs = null, pileLabel = 'Any pile') {
     const label = specialLabel({ operation, amount });
     const tone = specialTone({ operation, amount });
     if (playedAs === null) {
         // An empty pile shows a 0 on the table.
-        const goesOn = OPERATIONS[operation].fitsEmptyPile ? 'Any pile' : 'Not on 0';
+        const goesOn = OPERATIONS[operation].fitsEmptyPile ? pileLabel : 'Not on 0';
         return { tone, big: label, corner: label, label: goesOn, ariaLabel: label };
     }
     return { tone, big: String(playedAs), corner: label, ariaLabel: `${label}, played as ${playedAs}` };
@@ -81,9 +81,14 @@ export function faceOf(card, definitions) {
     if (!card) {
         return null;
     }
+    if (Object.hasOwn(ACTION_CARDS, card.key)) {
+        const { symbol, label } = ACTION_CARDS[card.key];
+        return { tone: '#5b35b5', band: 'Action', big: symbol, label, ariaLabel: label };
+    }
     const special = specialOf(card, definitions);
     if (special !== null) {
-        return specialFace(special, card.playedAs);
+        const pileLabel = definitions?.SWAP ? 'Build pile' : 'Any pile';
+        return specialFace(special, card.playedAs, pileLabel);
     }
     return numberFace(numberOf(card, definitions));
 }
@@ -95,6 +100,9 @@ export function buildPileFace(card, definitions, value) {
 
 /** The value a card shows small (opponents' mini discard tiles): '7' or '+2'. */
 export function shortLabel(card, definitions) {
+    if (Object.hasOwn(ACTION_CARDS, card.key)) {
+        return ACTION_CARDS[card.key].symbol;
+    }
     const special = specialOf(card, definitions);
     if (special !== null) {
         return specialLabel(special);
@@ -107,5 +115,5 @@ export function cardWord(card, definitions) {
     if (!card) {
         return 'card';
     }
-    return shortLabel(card, definitions);
+    return ACTION_CARDS[card.key]?.label ?? shortLabel(card, definitions);
 }

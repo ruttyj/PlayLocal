@@ -15,11 +15,11 @@ const UNSTOPPABLE_TONE = '#8b2be2';
 /** No stock cards played yet. A run: { seat, count }, the stock cards `seat` has played this turn. */
 export const NO_STOCK_RUN = { seat: null, count: 0 };
 
-/** 'stock:3' played onto a build pile -> 3; null for any other event. */
+/** 'stock:3' played onto a shared pile -> 3; null for any other event. */
 function stockPlaySeat(event) {
     const isStockPlay = event.type === 'cardMoved'
         && Boolean(event.from?.startsWith('stock:'))
-        && Boolean(event.to?.startsWith('build:'));
+        && (event.to === 'action' || event.to?.startsWith('build:'));
     if (!isStockPlay) {
         return null;
     }

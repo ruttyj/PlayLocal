@@ -404,6 +404,27 @@ describe('the deck editor', () => {
         expect(deckInUse()).toBe('Standard');
     });
 
+    it('adds Swap on its own, saves it in a deck and can turn it back off', async () => {
+        const onChangeOptions = await renderSheet();
+        await openEditor('New deck', 'New deck');
+        expect(screen.getByLabelText('Swap cards')).toHaveValue('0');
+        type('Swap cards', '4');
+        expect(total()).toBe(166);
+        type('Deck name', 'Fresh hand');
+        click('Save and use');
+        await gallery();
+        await waitFor(() => expect(deckInUse()).toBe('Fresh hand'));
+        expect(onChangeOptions).toHaveBeenCalledWith({ stepCards: true, deck: { ...ORDINARY, SWAP: 4 } });
+        expect(chart('Fresh hand')).toHaveAccessibleName('12 of each number, 18 of +1, 4 of Swap');
+
+        await openEditor('Edit Fresh hand');
+        expect(screen.getByLabelText('Swap cards')).toHaveValue('4');
+        type('Swap cards', '0');
+        expect(total()).toBe(162);
+        click('Save');
+        await waitFor(() => expect(onChangeOptions).toHaveBeenLastCalledWith({ stepCards: false, deck: ORDINARY }));
+    });
+
     it('saves and uses a deck in one step', async () => {
         const onChangeOptions = await renderSheet();
         await openEditor('Edit Wild west');

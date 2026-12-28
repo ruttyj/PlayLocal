@@ -89,6 +89,9 @@
 .dk-editor__deck .dk-chart__space { height: 40px; }
 
 .dk-counts { display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 8px; }
+.dk-action-card { display: grid; grid-template-columns: minmax(136px, 32%) 1fr; gap: 14px; align-items: center; }
+.dk-action-card p { color: var(--tx-1); font-size: 13px; }
+.dk-action-card strong { display: block; color: var(--tx-0); margin-bottom: 4px; font-size: 15px; }
 .dk-count { container-type: inline-size; display: grid; justify-items: center; padding: 12px 4px 10px; border: 1px solid var(--hair); border-radius: 16px; background: var(--ink-3); }
 /* Between two buttons of 44px, whatever is left on a small phone. */
 .dk-count .pk-card[data-size] { --w: clamp(36px, 100cqi - 92px, 52px); transition: filter 0.2s; }

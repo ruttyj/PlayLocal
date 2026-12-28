@@ -5,8 +5,9 @@
 // only while stepCards is on. So decks are counted, compared and shown by the cards they deal
 // (dealtCards), never by the stored JSON: a deck with stepCards off may still list some.
 import { LIMITS } from '@play/protocol';
-import { TOP_NUMBER, replaceWilds, specialCardsIn, specialLabel } from '@play/game-playskip/special-cards';
+import { TOP_NUMBER, optionalCardKeys, replaceWilds } from '@play/game-playskip/special-cards';
 import { deckSize } from './deckBalance.js';
+import { cardWord } from './faces.js';
 
 /** The keys of the cards every deck lists: 'NUMBER_1' to 'NUMBER_12', then 'PLUS_1'. */
 export const ORDINARY_KEYS = [];
@@ -22,9 +23,7 @@ export function dealtCards(options) {
     const { stepCards, deck } = replaceWilds(options);
     const keys = [...ORDINARY_KEYS];
     if (stepCards) {
-        for (const { key } of specialCardsIn(deck)) {
-            keys.push(key);
-        }
+        keys.push(...optionalCardKeys(deck));
     }
 
     const cards = {};
@@ -44,7 +43,7 @@ export function deckOptions(counts) {
     }
 
     let stepCards = false;
-    for (const { key } of specialCardsIn(counts)) {
+    for (const key of optionalCardKeys(counts)) {
         if (counts[key] > 0) {
             deck[key] = counts[key];
             stepCards = true;
@@ -135,15 +134,15 @@ export function describeCards(options) {
 
     const parts = [isEven ? `${numbers[0]} of each number` : `numbers 1 to ${TOP_NUMBER}: ${numbers.join(', ')}`];
     parts.push(`${cards.PLUS_1 ?? 0} of +1`);
-    for (const { key, ...card } of specialCardsIn(cards)) {
-        parts.push(`${cards[key]} of ${specialLabel(card)}`);
+    for (const key of optionalCardKeys(cards)) {
+        parts.push(`${cards[key]} of ${cardWord({ key })}`);
     }
     return parts.join(', ');
 }
 
 /** The special cards in play, for the lobby: '+2, −1, ×3', or null when there are none. */
 export function describeSpecialCards(options) {
-    const labels = specialCardsIn(dealtCards(options)).map(specialLabel);
+    const labels = optionalCardKeys(dealtCards(options)).map((key) => cardWord({ key }));
     return labels.length === 0 ? null : labels.join(', ');
 }
 

@@ -6,7 +6,7 @@
 import { motion } from 'framer-motion';
 import { TOP_NUMBER } from '@play/game-playskip/special-cards';
 import { Card, dropTargetProps, useMotionPreset, useZoneAnchor } from '@play/ui-kit';
-import { buildPileFace, numberFace } from './faces.js';
+import { buildPileFace, faceOf, numberFace } from './faces.js';
 import { buildHint, landedCards, landedValue, previewPlay } from './tableModel.js';
 import { targetsIn } from './targeting.js';
 
@@ -149,10 +149,44 @@ function BuildPile({ pile, definitions, inFlight, targets, selectedCard, burstKe
     );
 }
 
-/** props: piles, definitions, inFlight, targets (Map place -> move), selectedCard, bursts, onTapTarget */
-export function BuildRow({ piles, definitions, inFlight, targets, selectedCard, bursts, onTapTarget }) {
+/** The action pile has no number to build toward. Its top card stays until the next action. */
+function ActionPile({ pile, inFlight, move, onTapTarget }) {
+    const anchorRef = useZoneAnchor('action');
+    const top = inFlight.has(pile.top?.id) ? null : pile.top;
+    const face = faceOf(top);
+    const Slot = move ? 'button' : 'div';
+    const slotProps = move ? {
+        type: 'button',
+        'data-targetable': '',
+        'aria-label': `Play ${move.label} on Action pile`,
+        ...dropTargetProps('action'),
+        onClick: () => onTapTarget('action'),
+    } : {
+        role: 'img',
+        'aria-label': `Action pile, ${face?.ariaLabel ?? 'empty'}`,
+    };
+
     return (
-        <section className="pc-builds" aria-label="Build piles">
+        <div className="pc-action" data-zone-id="action" ref={anchorRef}>
+            <Slot className="pc-build__slot" {...slotProps}>
+                {face ? (
+                    <Card face={face} size="lg" style={BUILD_CARD_STYLE} aria-hidden="true" />
+                ) : (
+                    <span className="pc-build__empty" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M14 2 4 14h7l-1 8 10-12h-7z" />
+                        </svg>
+                    </span>
+                )}
+            </Slot>
+            <span className="pc-build__hint">Action</span>
+        </div>
+    );
+}
+
+export function BuildRow({ piles, actionPile, definitions, inFlight, targets, selectedCard, bursts, onTapTarget }) {
+    return (
+        <section className="pc-builds" aria-label={actionPile ? 'Build and action piles' : 'Build piles'}>
             {piles.map((pile) => (
                 <BuildPile
                     key={pile.zoneId}
@@ -165,6 +199,7 @@ export function BuildRow({ piles, definitions, inFlight, targets, selectedCard, 
                     onTapTarget={onTapTarget}
                 />
             ))}
+            {actionPile && <ActionPile pile={actionPile} inFlight={inFlight} move={targets.get('action')} onTapTarget={onTapTarget} />}
         </section>
     );
 }

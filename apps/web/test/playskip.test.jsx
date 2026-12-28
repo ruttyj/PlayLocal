@@ -1037,6 +1037,92 @@ function openTables(runtime, players) {
     return { at, tap, play };
 }
 
+describe('PlaySkip Swap', () => {
+    const setup = {
+        hand: ['SWAP', 'NUMBER_4', 'NUMBER_1', 'NUMBER_7'],
+        piles: [0, 0, 0, 0],
+        options: { stockSize: 2, deck: { ...playSkip.defaultOptions.deck, SWAP: 5 } },
+    };
+
+    it('distinguishes actions from arithmetic cards and explains a last-card play', () => {
+        const table = renderTableWith({ ...setup, hand: ['SWAP'] });
+        const hand = within(table.querySelector('[data-zone-id="hand:1"]'));
+        fireEvent.click(hand.getByRole('button', { name: 'Swap' }));
+        expect(table.querySelector('.pc-actions__hint')).toHaveTextContent('empty and refill');
+        const withSwap = { ...DEFINITIONS, SWAP: { tags: ['action'] } };
+        expect(faceOf({ key: 'PLUS_1' }, withSwap).label).toBe('Build pile');
+        expect(shortLabel({ key: 'SWAP' })).toBe('⇄');
+    });
+
+    it('keeps the four build piles alone without actions and accepts drops on the extra pile with Swap', async () => {
+        const ordinary = renderTableWith({ hand: ['NUMBER_1'], piles: setup.piles });
+        expect(ordinary.querySelectorAll('.pc-build')).toHaveLength(4);
+        expect(ordinary.querySelector('[data-zone-id="action"]')).toBeNull();
+
+        const send = vi.fn(async () => {});
+        const table = renderTableWith(setup, send);
+        expect(table.querySelectorAll('.pc-build')).toHaveLength(4);
+        expect(within(table).getByRole('img', { name: 'Action pile, empty' })).toBeInTheDocument();
+        const hand = within(table.querySelector('[data-zone-id="hand:1"]'));
+        const swap = hand.getByRole('button', { name: 'Swap' });
+        await dragCard(swap, () => table.querySelector('[data-zone-id="action"] button'));
+        expect(send.mock.calls).toEqual([[{ type: 'playSwap', cardId: expect.any(Number) }]]);
+    });
+
+    it('lets the owner select, deselect and replace multiple cards and carry on building', async () => {
+        const runtime = matchWith(setup);
+        const { at, tap } = openTables(runtime, PLAYERS);
+        const hand = () => within(at(1).querySelector('[data-zone-id="hand:1"]'));
+        const choose = (name) => fireEvent.click(hand().getByRole('button', { name }));
+        const before = runtime.view(1).zones['hand:1'].cards;
+        choose('Swap');
+        expect(at(1).querySelector('.pc-build button')).toBeNull();
+        await tap(1, 'Play Swap on Action pile');
+        expect(runtime.view(1).turn.phase).toBe('swap');
+        expect(at(2).querySelector('.pc-actions__hint')).toHaveTextContent('Mia is choosing cards to swap');
+        expect(within(at(1)).getByRole('button', { name: 'Keep hand' })).toBeEnabled();
+        expect(within(at(2)).queryByText('Keep hand')).toBeNull();
+        expect(at(1).querySelector('[data-draggable]')).toBeNull();
+        choose('4');
+        choose('1');
+        choose('7');
+        choose('1');
+        expect(hand().getByRole('button', { name: '1' })).toHaveAttribute('aria-pressed', 'false');
+        expect(hand().getAllByRole('button', { pressed: true })).toHaveLength(2);
+        expect(runtime.view(1).zones['hand:1'].cards).toEqual(before.slice(1));
+        await tap(1, 'Redraw 2');
+        const after = runtime.view(1).zones['hand:1'].cards;
+        expect(after).toHaveLength(3);
+        expect(after).toContainEqual(before[2]);
+        expect(after).not.toContainEqual(before[1]);
+        expect(after).not.toContainEqual(before[3]);
+        expect(runtime.view(2).zones['hand:1']).toEqual({ count: 3 });
+        expect(runtime.view(1).turn).toEqual({ playerId: 1, phase: 'play' });
+        fireEvent.click(hand().getAllByRole('button')[0]);
+        expect(at(1).querySelectorAll('.pc-build button')).toHaveLength(4);
+    });
+
+    it('caps the choice at the draw pile and lets the player keep their hand', async () => {
+        const runtime = matchWith(setup);
+        const { zones } = runtime.getStateForTests();
+        for (const id of zones.cardsIn('deck').slice(1)) {
+            zones.move(id, 'discard:2:1', NO_EVENTS);
+        }
+        const { at, tap } = openTables(runtime, PLAYERS);
+        const hand = () => within(at(1).querySelector('[data-zone-id="hand:1"]'));
+        fireEvent.click(hand().getByRole('button', { name: 'Swap' }));
+        await tap(1, 'Play Swap on Action pile');
+        const before = zones.cardsIn('hand:1');
+        fireEvent.click(hand().getByRole('button', { name: '4' }));
+        expect(hand().getByRole('button', { name: '7' })).toBeDisabled();
+        fireEvent.click(hand().getByRole('button', { name: '4' }));
+        expect(hand().getByRole('button', { name: '7' })).toBeEnabled();
+        await tap(1, 'Keep hand');
+        expect(zones.cardsIn('hand:1')).toEqual(before);
+        expect(runtime.view(1).turn.phase).toBe('play');
+    });
+});
+
 describe('PlaySkip undo', { timeout: UNDO_TIMEOUT_MS }, () => {
     const undoButton = (table) => within(table).queryByRole('button', { name: 'Undo' });
     const questionIn = (table) => within(table).queryByRole('alert')?.textContent ?? null;
@@ -1524,6 +1610,28 @@ describe('PlaySkip playing on before the answer', () => {
         expect(table.querySelector('.pc-outcome')).not.toBeNull();
         expect(typesSent()).toEqual(['playCard']);
         expect(errors).not.toHaveBeenCalled();
+    });
+
+    it('queues Swap after a build, then waits for the server before offering the redraw', async () => {
+        const runtime = matchWith({
+            hand: ['NUMBER_1', 'SWAP', 'NUMBER_2'],
+            piles: [0, 0, 0, 0],
+            options: { stockSize: 2, deck: { ...playSkip.defaultOptions.deck, SWAP: 5 } },
+        });
+        const { table, drop, accept, typesSent, isDraggable } = openSlowTable(runtime);
+        await drop('hand:1', '1', 'build:1');
+        await drop('hand:1', 'Swap', 'action');
+        expect(typesSent()).toEqual(['playCard']);
+        expect(within(table).getByRole('img', { name: 'Action pile, Swap' })).toBeVisible();
+        expect(isDraggable('hand:1', '2')).toBe(false);
+        await accept();
+        expect(typesSent()).toEqual(['playCard', 'playSwap']);
+        expect(within(table).queryByText('Keep hand')).toBeNull();
+        await accept();
+        fireEvent.click(within(table).getByRole('button', { name: 'Keep hand' }));
+        expect(typesSent()).toEqual(['playCard', 'playSwap', 'finishSwap']);
+        await accept();
+        expect(isDraggable('hand:1', '2')).toBe(true);
     });
 
     it('takes nothing more after a discard, or while a button waits for its answer', async () => {
