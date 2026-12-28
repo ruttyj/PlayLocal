@@ -93,6 +93,16 @@ describe('validateActionBody', () => {
         assertRefused(validateActionBody(ROOM_ACTION.JOIN, { code: 'nope' }));
     });
 
+    it('takes a room code and a seat number for takeSeat', () => {
+        const result = validateActionBody(ROOM_ACTION.TAKE_SEAT, { code: 'ab-cd', seat: 2, playerId: 'p1' });
+        assert.deepEqual(result, { ok: true, value: { code: 'ABCD', seat: 2 } });
+
+        assertRefused(validateActionBody(ROOM_ACTION.TAKE_SEAT, { code: 'nope!', seat: 2 }));
+        for (const seat of [undefined, '2', 1.5, 0, LIMITS.ROOM_MAX_MEMBERS + 1]) {
+            assertRefused(validateActionBody(ROOM_ACTION.TAKE_SEAT, { code: 'ABCD', seat }));
+        }
+    });
+
     it('accepts create with or without a game and options', () => {
         assert.deepEqual(validateActionBody(ROOM_ACTION.CREATE, {}), { ok: true, value: {} });
         const result = validateActionBody(ROOM_ACTION.CREATE, { gameId: 'climb', options: { stockSize: 2 } });

@@ -1,12 +1,6 @@
 import React from 'react';
 import QrCode from './QrCode.jsx';
-import { useCopyState, useRequestError } from './launcherHooks.js';
-
-const COPY_LABELS = {
-    idle: 'Copy link',
-    copied: 'Copied',
-    failed: "Couldn't copy",
-};
+import { COPY_LABELS, useCopyState, useRequestError } from './launcherHooks.js';
 
 /**
  * The public link friends join with: a QR code, the link itself, Copy and Open. Shows a banner
@@ -28,7 +22,7 @@ export default function SharePanel({ launcher, url, urlChange, onDismissUrlChang
                 </div>
             )}
             <div className="share">
-                <QrCode url={url} />
+                <QrCode url={url} label="QR code for the share link" />
                 <p className="share-url">{url}</p>
                 <div className="actions">
                     <button type="button" className="button primary" onClick={() => copy(url)}>

@@ -12,6 +12,9 @@ export class IdentityProvider extends BaseProvider {
                 sessionSecret: config.sessionSecret,
                 hostToken: config.hostToken,
                 now: app.get('now'),
+                // Looked up when it happens: the realtime server needs the Express app, whose
+                // routes need this service.
+                onSignInReplaced: (playerId) => app.get('realtimeServer').dropPlayer(playerId),
             });
         });
     }

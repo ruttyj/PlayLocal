@@ -1092,6 +1092,57 @@ test('buildHostSeatUrl escapes the token for the query string', () => {
     assert.equal(buildHostSeatUrl(7100, 'a+b/c'), 'http://localhost:7100/?hostToken=a%2Bb%2Fc');
 });
 
+// --- Way-back links ------------------------------------------------------------------------
+
+const PLAYER = { playerId: 'p1', roomCode: 'ABCD' };
+const RESUME_CODE = { code: 'p1.secret', lifetimeMs: 1000 };
+
+test('a way-back link opens the room on the tunnel; the server is asked with the host token', async () => {
+    const requests = [];
+    const harness = createHarness({
+        requestResumeCode: async (input) => {
+            requests.push(input);
+            return RESUME_CODE;
+        },
+    });
+    assert.equal(await harness.session.createResumeLink(PLAYER), null);
+
+    await startHosting(harness);
+    const link = await harness.session.createResumeLink(PLAYER);
+
+    assert.deepEqual(link, { url: `${URL_A}/r/ABCD?resume=p1.secret`, tunnelUrl: URL_A, lifetimeMs: 1000 });
+    assert.deepEqual(requests, [{ port: 7007, hostToken: 'host-token-1', playerId: 'p1' }]);
+});
+
+test('while the tunnel is down, a way-back link opens the room on this computer', async () => {
+    const harness = createHarness({ clientPort: 5173, requestResumeCode: async () => RESUME_CODE });
+    await startHosting(harness);
+    await dropTunnel(harness);
+
+    const link = await harness.session.createResumeLink(PLAYER);
+
+    assert.equal(link.url, 'http://localhost:5173/r/ABCD?resume=p1.secret');
+    assert.equal(link.tunnelUrl, null);
+});
+
+test('a way-back link is on the address the tunnel has by the time the server answers', async () => {
+    let answer;
+    const harness = createHarness({
+        requestResumeCode: () => new Promise((resolve) => {
+            answer = resolve;
+        }),
+    });
+    await startHosting(harness);
+
+    const link = harness.session.createResumeLink(PLAYER);
+    await dropTunnel(harness);
+    harness.tunnels[0].succeed(URL_B);
+    await flush();
+    answer(RESUME_CODE);
+
+    assert.equal((await link).url, `${URL_B}/r/ABCD?resume=p1.secret`);
+});
+
 test('the snapshot never carries the host token', async () => {
     const harness = createHarness();
     await startHosting(harness);

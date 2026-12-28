@@ -12,10 +12,11 @@ const QR_OPTIONS = {
 };
 
 /**
- * `url` as a QR code, drawn as SVG so it needs no canvas and stays sharp at any size.
- * @param {{ url: string }} props
+ * `url` as a QR code, drawn as SVG so it needs no canvas and stays sharp at any size. `label` says
+ * what it is for screen readers.
+ * @param {{ url: string, label: string }} props
  */
-export default function QrCode({ url }) {
+export default function QrCode({ url, label }) {
     const [image, setImage] = useState(null);
 
     useEffect(() => {
@@ -43,5 +44,5 @@ export default function QrCode({ url }) {
         return <p role="alert" className="error-text">Couldn&apos;t draw the QR code. Share the link instead.</p>;
     }
 
-    return <img className="qr" src={image.src} alt="QR code for the share link" width={QR_SIZE_PX} height={QR_SIZE_PX} />;
+    return <img className="qr" src={image.src} alt={label} width={QR_SIZE_PX} height={QR_SIZE_PX} />;
 }

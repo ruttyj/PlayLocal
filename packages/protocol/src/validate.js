@@ -217,6 +217,19 @@ const checkJoinBody = (body) => {
     return accept({ code: code.value });
 };
 
+const checkTakeSeatBody = (body) => {
+    const code = validateRoomCode(body.code);
+    if (!code.ok) {
+        return code;
+    }
+
+    const isSeat = Number.isInteger(body.seat) && body.seat >= 1 && body.seat <= LIMITS.ROOM_MAX_MEMBERS;
+    if (!isSeat) {
+        return refuse(`A seat is a whole number from 1 to ${LIMITS.ROOM_MAX_MEMBERS}`);
+    }
+    return accept({ code: code.value, seat: body.seat });
+};
+
 // gameId and options are both optional: the server picks its first game and its defaults.
 const checkCreateBody = (body) => {
     const value = {};
@@ -263,6 +276,7 @@ const checkVoiceMuteBody = (body) => {
 const BODY_CHECKS = new Map([
     [ROOM_ACTION.CREATE, checkCreateBody],
     [ROOM_ACTION.JOIN, checkJoinBody],
+    [ROOM_ACTION.TAKE_SEAT, checkTakeSeatBody],
     [ROOM_ACTION.LEAVE, emptyBody],
     [ROOM_ACTION.KICK, checkKickBody],
     [ROOM_ACTION.SET_GAME, checkSetGameBody],

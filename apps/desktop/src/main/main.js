@@ -20,7 +20,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createAppUpdater, inAppInstallSupport } from './appUpdater.js';
 import { resolveCloudflaredPath, resolveServerPaths } from './binaries.js';
 import { createDevFork, readDevMode, reportUrlAfterRestart } from './devMode.js';
-import { reportPublicUrl } from './hostApi.js';
+import { reportPublicUrl, requestResumeCode } from './hostApi.js';
 import { createHostingSession, installQuitCleanup } from './hostingSession.js';
 import { createSenderCheck, registerIpcHandlers } from './ipc.js';
 import { createKeepAwake } from './keepAwake.js';
@@ -115,6 +115,7 @@ function createHosting() {
             lastReport = input;
             return reportPublicUrl({ fetch: globalThis.fetch, ...input });
         },
+        requestResumeCode: (input) => requestResumeCode({ fetch: globalThis.fetch, ...input }),
         waitForPublicUrl,
         keepAwake,
     });

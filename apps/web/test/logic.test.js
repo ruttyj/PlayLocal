@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { playSkip } from '@play/game-playskip';
 import { formatOptionValue, humanise, inviteUrl, lobbyAction, optionFields, readyResetReason, roomTitle, stepValue } from '../src/lobby/lobbyLogic.js';
+import { describeSeatChanges } from '../src/match/matchPlayers.js';
 import { rankPlayers, winnerHeadline } from '../src/match/ranking.js';
 import { gamePluginFor, pickableGames, playerRange } from '../src/games/registry.js';
 import { moveLabel, turnPlayerOf } from '../src/games/placeholder/PlaceholderTable.jsx';
@@ -202,6 +203,28 @@ describe('ranking', () => {
         expect(winnerHeadline(rankPlayers({ winners: [1] }, seats, members), 'jo')).toBe('MIA wins');
         expect(winnerHeadline(rankPlayers({ winners: [1, 2] }, seats, members), 'raf')).toBe('MIA and JO win');
         expect(winnerHeadline(rankPlayers({ winners: [] }, seats, members), 'raf')).toBe('No winner');
+    });
+});
+
+describe('describeSeatChanges', () => {
+    const seatedRoom = (matchId, ...players) => ({
+        ...room(players.map((player, index) => member(player.id, index + 1, { displayName: player.name }))),
+        match: { id: matchId, seats: players.map((player, index) => ({ seat: index + 1, playerId: player.id })) },
+    });
+    const MIA = { id: 'mia', name: 'Mia' };
+    const JO = { id: 'jo', name: 'Jo' };
+    const before = seatedRoom('m1', MIA, JO);
+
+    it('tells a player who came back from someone who took their seat', () => {
+        expect(describeSeatChanges(before, seatedRoom('m1', MIA, { id: 'new', name: 'Jo' }))).toEqual(['Jo is back in the game.']);
+        expect(describeSeatChanges(before, seatedRoom('m1', { id: 'new', name: 'Bob' }, JO))).toEqual(['Bob took over Mia\'s seat.']);
+    });
+
+    it('stays quiet when no seat changed hands, another match started or there was no room yet', () => {
+        expect(describeSeatChanges(before, seatedRoom('m1', { ...MIA, name: 'Mia M' }, JO))).toEqual([]);
+        expect(describeSeatChanges(before, seatedRoom('m2', JO, MIA))).toEqual([]);
+        expect(describeSeatChanges(undefined, before)).toEqual([]);
+        expect(describeSeatChanges(room([]), room([]))).toEqual([]);
     });
 });
 

@@ -6,6 +6,13 @@ import { isSessionRunning } from './hostingStatus.js';
 
 export const COPIED_MS = 2000;
 
+/** What a "Copy link" button says in each state of useCopyState. */
+export const COPY_LABELS = {
+    idle: 'Copy link',
+    copied: 'Copied',
+    failed: "Couldn't copy",
+};
+
 // --- Shared --------------------------------------------------------------------------------
 
 /**

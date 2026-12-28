@@ -14,6 +14,11 @@ const ROOM = {
     status: 'lobby',
     players: 3,
     online: 2,
+    members: [
+        { playerId: 'p1', displayName: 'Mia', online: true },
+        { playerId: 'p2', displayName: 'Jo', online: true },
+        { playerId: 'p3', displayName: 'Raf', online: false },
+    ],
     matchStatus: null,
 };
 
@@ -120,6 +125,14 @@ test('readRoomSummaries copes with a missing list, entries without an id and odd
     assert.equal(odd.players, 0);
     assert.equal(odd.online, 0);
     assert.equal(odd.matchStatus, null);
+});
+
+test('readRoomSummaries copes with missing and odd members', () => {
+    const [without] = readRoomSummaries([{ ...ROOM, members: undefined }]);
+    assert.deepEqual(without.members, []);
+
+    const [odd] = readRoomSummaries([{ ...ROOM, members: [null, { displayName: 'No id' }, { playerId: 'p1', online: 'yes' }] }]);
+    assert.deepEqual(odd.members, [{ playerId: 'p1', displayName: 'undefined', online: false }]);
 });
 
 // --- Polling -------------------------------------------------------------------------------

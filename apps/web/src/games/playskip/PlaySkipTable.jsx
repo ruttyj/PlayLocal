@@ -1,13 +1,15 @@
 // PlaySkip's table (D1 option A "Builds in the middle", G1 option B "select, then tap where it
 // goes"). Everything a player can do comes from the server's legalMoves: a card is selectable
-// when a move starts with it, and the places those moves go glow. Card flights come from the
-// cardMoved events (F1), with the cinematic timing when a pile reaches 12 and clears.
+// when a move starts with it, and the places those moves go glow. While a play is on its way to the
+// server, the table shows it made and offers what fits after it (onTheirWay.js). Card flights come from
+// the cardMoved events (F1), with the cinematic timing when a pile reaches 12 and clears.
 //
 // Plugin Table contract: { match, room, players, me, sendCommand, readOnly, onPlayedThrough },
 // where match is this seat's MatchUpdate { seat, events, view, legalMoves, outcome, ... } and
 // players are [{ seat, playerId, name, color, online, isMe }].
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { motion } from 'framer-motion';
+import { toast } from 'sonner';
 import {
     Avatar,
     Card,
@@ -15,12 +17,12 @@ import {
     FullScreenMoment,
     Hand,
     ZoneTransitionProvider,
+    cardWidths,
     playCuesFor,
     useCardDrag,
     useMediaQuery,
     useMotionPreset,
     useZoneAnchor,
-    useZoneTransitions,
 } from '@play/ui-kit';
 import { cardWord, faceOf } from './faces.js';
 import { CALLOUT } from './callouts.js';
@@ -30,6 +32,7 @@ import {
     useClearBursts,
     useCommandSender,
     useEventSegments,
+    useFlights,
     useHasMoved,
     useLowStock,
     usePlaySkipCues,
@@ -42,6 +45,7 @@ import {
     useWideLayout,
 } from './hooks.js';
 import { lowStockMoment, milestoneMoment, turnMoment, undoMoment } from './moments.js';
+import { movesToOffer, withPlays } from './onTheirWay.js';
 import {
     countOf,
     handZoneId,
@@ -278,21 +282,29 @@ function OutcomeBanner({ summary }) {
 
 // --- Hand -----------------------------------------------------------------------
 
-function HandArea({ cards, definitions, mySeat, inFlight, targeting, isMyTurn, isCompact, cardWidth, dragHandleProps }) {
+/** isWaiting: a play is on its way, and the answer may bring new cards. */
+function HandArea({ cards, definitions, mySeat, inFlight, targeting, isMyTurn, isWaiting, isCompact, cardWidth, dragHandleProps }) {
     const handCards = cards.map((card) => ({ id: card.id, face: faceOf(card, definitions) }));
+    const size = isCompact ? 'md' : 'lg';
+    // As high as a card, so nothing moves when the hand empties and fills again.
+    const emptyHeight = (cardWidth ?? cardWidths[size]) * 1.4;
     return (
         <div className="pc-hand">
             <Hand
                 cards={handCards}
                 selected={targeting.selectedCardId}
                 onSelect={isMyTurn ? targeting.tapCard : undefined}
-                size={isCompact ? 'md' : 'lg'}
+                size={size}
                 cardWidth={cardWidth}
                 zoneId={handZoneId(mySeat)}
                 hiddenIds={inFlight}
                 dragHandleProps={dragHandleProps}
             />
-            {cards.length === 0 && <div className="pc-hand__empty">Your hand is empty</div>}
+            {cards.length === 0 && (
+                <div className="pc-hand__empty" style={{ height: emptyHeight }}>
+                    {!isWaiting && 'Your hand is empty'}
+                </div>
+            )}
         </div>
     );
 }
@@ -357,22 +369,36 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
     const { undoRequest } = view;
     const undoAnswers = legalMoves.filter((move) => move.command.type === 'answerUndo');
 
-    const { send, isSending } = useCommandSender(sendCommand);
-    const targeting = useTargeting(legalMoves, send, isSending);
-    const { drag, dragHandleProps } = useCardDragging(targeting, isMyTurn && !isSending);
     const seenCards = useSeenCards(view);
+    const { send, play, onTheirWay, isSending } = useCommandSender(sendCommand, {
+        legalMoves,
+        onGoneBack: ({ source }) => {
+            // The match can end with the card before it.
+            if (!outcome) {
+                toast.error(`The ${cardWord(seenCards.get(source.cardId), definitions)} can't go there now`);
+            }
+        },
+    });
+    // The viewer's own cards and the build piles are drawn with the plays on their way made, and the rest
+    // of the table as the server last sent it.
+    const shown = useMemo(() => withPlays(view, onTheirWay), [view, onTheirWay]);
+    const moves = useMemo(() => movesToOffer(legalMoves, onTheirWay, shown, mySeat), [legalMoves, onTheirWay, shown, mySeat]);
+    // Nobody can tell what a button's command leaves to play, so nothing can be played until its answer.
+    const isLocked = isSending && onTheirWay.length === 0;
+    const targeting = useTargeting(moves, play, isLocked);
+    const { drag, dragHandleProps } = useCardDragging(targeting, isMyTurn && !isLocked);
     const opponents = readOpponents(view, players, mySeat);
-    const board = readOwnBoard(view, mySeat);
+    const board = readOwnBoard(shown, mySeat);
     const discardPiles = board.discards.length;
     const hasManyPiles = discardPiles > USUAL_DISCARD_PILES;
     // What the hand is filled to: how many cards are in it changes with every play.
     const handSize = view.settings?.handSize;
     const hasBigHand = handSize > USUAL_HAND_SIZE;
     const wide = useWideLayout(opponents.length, discardPiles);
-    const segment = useEventSegments(match, onPlayedThrough);
+    const segment = useEventSegments(match, onPlayedThrough, onTheirWay);
     const bursts = useClearBursts(segment);
     usePlaySkipCues(segment, mySeat);
-    const { inFlight } = useZoneTransitions(segment, {
+    const inFlight = useFlights(segment, targeting.tapFlight, {
         perPlayerKinds: PER_PLAYER_KINDS,
         isBigMoment,
         renderCard: (flight, size) => flightCard(flight, size, wide?.flight, seenCards, definitions),
@@ -445,7 +471,7 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
                     />
                 )}
                 <BuildRow
-                    piles={readBuildPiles(view)}
+                    piles={readBuildPiles(shown)}
                     definitions={definitions}
                     inFlight={inFlight}
                     targets={targeting.targets}
@@ -463,6 +489,7 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
                     inFlight={inFlight}
                     targeting={targeting}
                     isMyTurn={isMyTurn}
+                    isWaiting={onTheirWay.length > 0}
                     isCompact={isCompact}
                     cardWidth={wide?.hand}
                     dragHandleProps={dragHandleProps}

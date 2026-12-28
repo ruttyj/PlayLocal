@@ -2,15 +2,15 @@
 // the card cache flights draw from, sending commands, selection, and the turn-start signal.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { playCuesFor, usePlaybackQueue } from '@play/ui-kit';
+import { SHELL_CUES, playCuesFor, playFeedbackSound, usePlaybackQueue, useZoneTransitions } from '@play/ui-kit';
 import { errorMessage } from '@/api/http.js';
 import { PLAYSKIP_CUES } from './cues.js';
-import { clearedPiles, splitAtClears } from './events.js';
+import { clearedPiles, isDraw, splitAtClears } from './events.js';
 import { withCallout, withoutKind } from './callouts.js';
 import { NO_STOCK_RUN, isMilestone, isStreak, stockRunAfter } from './moments.js';
 import { lowStockAlerts } from './stockPile.js';
 import { countOf, stockZoneId } from './tableModel.js';
-import { buildableCardIds, movesBySource, nextSelection, targetsFor } from './targeting.js';
+import { buildableCardIds, nextSelection, sameMove, targetsFor } from './targeting.js';
 import { wideLayout } from './wideLayout.js';
 
 // How long the card that completes a pile takes to land before the pile flies off (F1 physical
@@ -29,24 +29,40 @@ const NEXT_NUDGE_MS = 40_000;
 const TURN_TITLE = 'Your turn!';
 
 const NO_EVENTS = [];
+const NO_PLAYS = [];
 
 // --- Events -------------------------------------------------------------------
 
-function planSegments(match) {
-    const segments = splitAtClears(match.events);
-    return segments.map((events, index) => ({
-        events,
-        endsTheGame: Boolean(match.outcome) && index === segments.length - 1,
-    }));
+/** Whether the event is the viewer's own play, whose card the table moved before the server's answer. */
+function isEventOf(play, event) {
+    return event.cardId === play.source.cardId && event.to === play.targets[0].zoneId;
 }
 
-function segmentHold(step) {
-    if (step.endsTheGame) {
+function planSegments(match, onTheirWay) {
+    const segments = splitAtClears(match.events);
+    const steps = segments.map((events, index) => {
+        const ownPlay = onTheirWay.find((play) => events.some((event) => isEventOf(play, event)));
+        return {
+            events: ownPlay ? events.filter((event) => !isEventOf(ownPlay, event)) : events,
+            landsAt: ownPlay?.landsAt ?? 0,
+            endsTheGame: Boolean(match.outcome) && index === segments.length - 1,
+        };
+    });
+    // Nothing is left of a dropped card's step, and a pile it completes clears at once.
+    return steps.filter((step) => step.events.length > 0 || segmentHold(step) > 0);
+}
+
+function segmentHold({ events, landsAt, endsTheGame }) {
+    if (endsTheGame) {
         return FINAL_MOVE_MS;
     }
     // Nothing has to land after, say, an answer to a request: five of them mustn't hold up the undo.
-    const movesCards = step.events.some((event) => event.type === 'cardMoved');
-    return movesCards ? CLEAR_AFTER_MS : 0;
+    const movesCards = events.some((event) => event.type === 'cardMoved');
+    if (movesCards) {
+        return CLEAR_AFTER_MS;
+    }
+    // The viewer's own card may still be flying to the pile that clears next.
+    return Math.max(0, landsAt - Date.now());
 }
 
 /**
@@ -54,11 +70,39 @@ function segmentHold(step) {
  * segments (events.js splitAtClears): the card that completes a pile lands first, then the pile
  * clears. Only a batch for a command newer than any seen is played: the batch the table mounted
  * with (a refresh or "See final table") and an update delivered again must not re-run their move.
- * onPlayedThrough: the shell's (see the Table contract).
+ * onPlayedThrough: the shell's (see the Table contract). onTheirWay: the viewer's own plays
+ * (useCommandSender), which the table shows already, so their cards don't fly again.
  */
-export function useEventSegments(match, onPlayedThrough) {
-    const playback = usePlaybackQueue(match, { planSteps: planSegments, holdFor: segmentHold, onPlayedThrough });
+export function useEventSegments(match, onPlayedThrough, onTheirWay = NO_PLAYS) {
+    const playback = usePlaybackQueue(match, {
+        planSteps: (update) => planSegments(update, onTheirWay),
+        holdFor: segmentHold,
+        onPlayedThrough,
+    });
     return playback.current?.events ?? NO_EVENTS;
+}
+
+/**
+ * Flies the cards of a segment, and the one the viewer tapped to its place (useTargeting's tapFlight).
+ * Cards drawn into a hand fly beside the others: after the twelve of a cleared pile they would arrive a
+ * second later, and the viewer can't play them before that. Returns a Set of the card ids flying now.
+ */
+export function useFlights(segmentEvents, tapFlight, options) {
+    const draws = useMemo(() => segmentEvents.filter(isDraw), [segmentEvents]);
+    const others = useMemo(() => segmentEvents.filter((event) => !isDraw(event)), [segmentEvents]);
+    useZoneTransitions(others, options);
+    useZoneTransitions(draws, options);
+    const { inFlight } = useZoneTransitions(tapFlight, options);
+
+    const [launched, setLaunched] = useState(tapFlight);
+    useEffect(() => {
+        setLaunched(tapFlight);
+    }, [tapFlight]);
+    if (launched === tapFlight) {
+        return inFlight;
+    }
+    // The tapped card takes off right after this redraw, and mustn't show where it lands before that.
+    return new Set([...inFlight, tapFlight[0].cardId]);
 }
 
 /** Map pileNumber -> burst key for the piles clearing in the current segment, while they show. */
@@ -153,12 +197,28 @@ export function useSeenCards(view) {
 // --- Sending ------------------------------------------------------------------
 
 /**
- * send(command) -> Promise<boolean>, for a legal move's command. A refusal shows the server's
- * reason as a toast (the shell's sendCommand already plays the "refused" cue). isSending is
- * true while a command is on its way.
+ * Sends the viewer's commands, one at a time. A refusal shows the server's reason as a toast (the
+ * shell's sendCommand already plays the "refused" cue). Returns:
+ *   send(command)  a button's command -> Promise<boolean>, whether the server took it
+ *   play(move)     a card played. While others are on their way it waits for them, and is then sent only
+ *                  if the server's legalMoves still have it
+ *   onTheirWay     the moves played and not answered yet, oldest first. Each was made on top of the ones
+ *                  before, so when one fails they are all dropped
+ *   isSending      whether an answer is still to come
+ * onGoneBack(move): called for a card that waited and can't be played any more.
  */
-export function useCommandSender(sendCommand) {
+export function useCommandSender(sendCommand, { legalMoves, onGoneBack }) {
     const [isSending, setIsSending] = useState(false);
+    const [onTheirWay, setOnTheirWay] = useState(NO_PLAYS);
+    // The same plays, and the latest options, for sendPlays: it carries on between redraws.
+    const playsRef = useRef(NO_PLAYS);
+    const optionsRef = useRef(null);
+    optionsRef.current = { legalMoves, onGoneBack };
+
+    // Nothing that still waits is sent from a table that is gone.
+    useEffect(() => () => {
+        playsRef.current = NO_PLAYS;
+    }, []);
 
     const send = useCallback(
         async (command) => {
@@ -176,30 +236,63 @@ export function useCommandSender(sendCommand) {
         [sendCommand],
     );
 
-    return { send, isSending };
+    function setPlays(plays) {
+        playsRef.current = plays;
+        setOnTheirWay(plays);
+    }
+
+    async function sendPlay(play) {
+        // The server sends the new match before its answer, so these are the moves after the play before.
+        const move = sameMove(optionsRef.current.legalMoves, play);
+        if (move === null) {
+            optionsRef.current.onGoneBack(play);
+            return false;
+        }
+        return send(move.command);
+    }
+
+    async function sendPlays() {
+        while (playsRef.current.length > 0) {
+            const isAccepted = await sendPlay(playsRef.current[0]);
+            setPlays(isAccepted ? playsRef.current.slice(1) : NO_PLAYS);
+        }
+    }
+
+    function play(move) {
+        playFeedbackSound(SHELL_CUES.cardMoved.sound);
+        const isFirst = playsRef.current.length === 0;
+        setPlays([...playsRef.current, move]);
+        if (isFirst) {
+            sendPlays();
+        }
+    }
+
+    return { send, play, onTheirWay, isSending };
 }
 
 // --- Selection ----------------------------------------------------------------
 
 /**
- * G1 selection over legalMoves. Returns:
+ * G1 selection over the moves on offer (Map cardId -> moves, targeting.js). Returns:
  *   selectedCardId   null when nothing is selected
  *   isSource(id)     whether tapping the card selects it
  *   buildable        Set of card ids that can go onto a build pile
  *   targets          Map place -> move for the selected card (targetsFor)
  *   tapCard(id), tapPlace(place), clear()
  *   pickUp(id), dropOn(place | null)   the same, by dragging a card onto a pile
- * A selection that the new legalMoves no longer offer is dropped.
+ *   tapFlight        the event to fly for the last card tapped to its place: a dropped one is there already
+ * play(move) is called with the move chosen. While isLocked nothing can be. A selection that is no
+ * longer on offer is dropped.
  */
-export function useTargeting(legalMoves, send, isBusy) {
+export function useTargeting(bySource, play, isLocked) {
     const [selected, setSelected] = useState(null);
-    const bySource = useMemo(() => movesBySource(legalMoves), [legalMoves]);
+    const [tapFlight, setTapFlight] = useState(NO_EVENTS);
     const selectedCardId = bySource.has(selected) ? selected : null;
     const targets = useMemo(() => targetsFor(bySource, selectedCardId), [bySource, selectedCardId]);
     const buildable = useMemo(() => buildableCardIds(bySource), [bySource]);
 
     function tapCard(cardId) {
-        if (isBusy) {
+        if (isLocked) {
             return;
         }
         setSelected(nextSelection(selectedCardId, cardId, bySource));
@@ -207,16 +300,18 @@ export function useTargeting(legalMoves, send, isBusy) {
 
     function tapPlace(place) {
         const move = targets.get(place);
-        if (!move || isBusy) {
+        if (!move || isLocked) {
             return;
         }
+        const { cardId, zoneId } = move.source;
         setSelected(null);
-        send(move.command);
+        setTapFlight([{ type: 'cardMoved', cardId, from: zoneId, to: move.targets[0].zoneId }]);
+        play({ ...move, landsAt: Date.now() + CLEAR_AFTER_MS });
     }
 
     /** A drag began on the card: select it (not toggle) so its places glow. */
     function pickUp(cardId) {
-        if (isBusy || !bySource.has(cardId)) {
+        if (isLocked || !bySource.has(cardId)) {
             return;
         }
         setSelected(cardId);
@@ -224,11 +319,11 @@ export function useTargeting(legalMoves, send, isBusy) {
 
     /** The dragged card was released over this place (null: not over a glowing pile). */
     function dropOn(place) {
-        if (place !== null && targets.has(place)) {
-            tapPlace(place);
-            return;
-        }
+        const move = targets.get(place);
         setSelected(null);
+        if (move && !isLocked) {
+            play(move);
+        }
     }
 
     return {
@@ -236,6 +331,7 @@ export function useTargeting(legalMoves, send, isBusy) {
         isSource: (cardId) => bySource.has(cardId),
         buildable,
         targets,
+        tapFlight,
         tapCard,
         tapPlace,
         pickUp,

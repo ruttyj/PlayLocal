@@ -83,6 +83,7 @@ export class HttpProvider extends BaseProvider {
                 rooms: app.get('roomService'),
                 games: app.get('gameRegistry'),
                 publicUrl: app.get('publicUrl'),
+                identities: app.get('identityService'),
             });
         });
         app.register('identityController', () => {

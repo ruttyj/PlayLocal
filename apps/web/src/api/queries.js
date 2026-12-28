@@ -27,8 +27,8 @@ async function fetchIdentity() {
     }
 }
 
-export function useIdentity() {
-    return useQuery({ queryKey: queryKeys.identity, queryFn: fetchIdentity, staleTime: Infinity });
+export function useIdentity({ refetchInterval = false } = {}) {
+    return useQuery({ queryKey: queryKeys.identity, queryFn: fetchIdentity, staleTime: Infinity, refetchInterval });
 }
 
 /**
@@ -156,4 +156,11 @@ export function useCreateRoom() {
 /** Joins (or, for a member, re-enters) the room with this code; resolves to its RoomView. */
 export async function joinRoomByCode(code) {
     return (await api.post('/api/rooms/join', { code })).room;
+}
+
+/** Puts the caller in the seat of a player who is away: { code, seat }; resolves to the RoomView. */
+export function useTakeSeat() {
+    return useMutation({
+        mutationFn: async (body) => (await api.post('/api/rooms/take-seat', body)).room,
+    });
 }

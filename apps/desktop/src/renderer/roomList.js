@@ -1,6 +1,19 @@
-// How the Rooms panel words a room (RoomSummary from src/main/roomWatcher.js). Pure.
+// How the Rooms panel words a room (RoomSummary from src/main/roomWatcher.js) and a player's
+// way-back link. Pure.
 
 /** @typedef {import('../main/roomWatcher.js').RoomSummary} RoomSummary */
+/** @typedef {import('../main/roomWatcher.js').RoomPlayer} RoomPlayer */
+
+/**
+ * A one-time link that opens a room as one of its players (HostingSession.createResumeLink).
+ * @typedef {object} ResumeLink
+ * @property {string} url
+ * @property {string | null} tunnelUrl  the share link it was made on; null when there was none
+ * @property {number} lifetimeMs
+ * @property {number} expiresAt         in ms
+ */
+
+const MINUTE_MS = 60 * 1000;
 
 const STATUS_LABELS = {
     lobby: 'In the lobby',
@@ -55,4 +68,32 @@ export function describeTotals(rooms) {
         players += room.players;
     }
     return `${plural(rooms.length, 'room')}, ${plural(players, 'player')}`;
+}
+
+/**
+ * Whether there is a link and it still leads here: the address is part of it, and a restarted
+ * tunnel comes up on a new one.
+ * @param {ResumeLink | null} link
+ * @param {string | null} tunnelUrl  the live share link, null while there is none
+ */
+export function isLinkCurrent(link, tunnelUrl) {
+    return link !== null && link.tunnelUrl === tunnelUrl;
+}
+
+/**
+ * What the host should know before passing a player's link on.
+ * @param {ResumeLink} link
+ * @param {string} name  the player's
+ */
+export function describeResumeLink(link, name) {
+    const minutes = plural(link.lifetimeMs / MINUTE_MS, 'minute');
+    const until = new Date(link.expiresAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    const sentences = [
+        `Works once, for ${minutes}, until ${until}.`,
+        `Whoever opens it plays as ${name}, and ${name} is signed out everywhere else.`,
+    ];
+    if (link.tunnelUrl === null) {
+        sentences.push('There is no share link right now, so it only opens on this computer.');
+    }
+    return sentences.join(' ');
 }

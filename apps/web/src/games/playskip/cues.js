@@ -1,11 +1,14 @@
 // PlaySkip's rows for the F2 cue table. The shell plays its own rows (turn start, card moved,
 // refused, won/lost) for every update, with PLAYSKIP_EVENT_CUES over them (registry.js `cues`); the
 // table plays PLAYSKIP_CUES.
-import { SHELL_CUES } from '@play/ui-kit';
+import { SHELL_CUES, ownerOf } from '@play/ui-kit';
 import { isUndoMove } from './events.js';
 import { isMilestone } from './moments.js';
 
+const PLAYER_ZONES = new Set(['hand', 'stock', 'discard']);
+
 const isOnTurn = (viewerId, view) => view.turn.playerId === viewerId;
+const isPlayOf = (viewerId, event) => ownerOf(event.from, PLAYER_ZONES) === viewerId;
 
 export const PLAYSKIP_EVENT_CUES = {
     // The shell sends this whenever the viewer gets moves to make, and an answer to give is one.
@@ -14,8 +17,12 @@ export const PLAYSKIP_EVENT_CUES = {
         haptic: (event, viewerId, view) => (isOnTurn(viewerId, view) ? SHELL_CUES.turnStarted.haptic : null),
         sound: (event, viewerId, view) => (isOnTurn(viewerId, view) ? SHELL_CUES.turnStarted.sound : null),
     },
-    // A card taken back is not a card played.
-    cardMoved: { ...SHELL_CUES.cardMoved, sound: (event) => (isUndoMove(event) ? null : SHELL_CUES.cardMoved.sound) },
+    // A card taken back is not a card played, and the viewer's own sounded as they put it down
+    // (hooks.js useCommandSender).
+    cardMoved: {
+        ...SHELL_CUES.cardMoved,
+        sound: (event, viewerId) => (isUndoMove(event) || isPlayOf(viewerId, event) ? null : SHELL_CUES.cardMoved.sound),
+    },
     // Somebody asks to take their last play back: everyone else has an answer to give.
     undoAsked: {
         who: 'all',

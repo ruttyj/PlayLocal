@@ -41,7 +41,7 @@ npm run e2e      # Playwright: real server, phone-sized browsers, whole matches
 | Server | `apps/server/tests` | each service, action and repository against `Database.openInMemory()`; realtime with `fakeSockets.js`; HTTP through `httpHarness.js`; migrations; the sweep |
 | Server integration | `apps/server/tests/integration` | `climbMatch`, `playDealMatch`, `playSkipMatch`, `playFlipMatch`: bots (`support/*Bot.js`) play full matches through the server; the Climb test also restarts the server mid-match and resumes it (and `MatchService.test.js` uses `forgetLiveMatches` to prove a match rebuilds from the database) |
 | ui-kit | `packages/ui-kit/test` | components, motion planning, playback queue, cues |
-| Web | `apps/web` | pure logic (`reduceMessage`, lobby logic, ranking, table models, targeting) |
+| Web | `apps/web` | pure logic (`reduceMessage`, lobby logic, ranking, table models, targeting), and screens in jsdom with a stand-in `fetch` and socket (`resume.test.jsx`, `awaySeats.test.jsx`) |
 | Desktop | `apps/desktop/test` | hosting session, server and tunnel processes, retry policy, IPC checks, renderer helpers; Electron APIs are injected and faked |
 | End to end | `e2e/tests` | `PlayServer` boots a real server, and `Player` drives a phone-sized browser. Moves are chosen from the `legalMoves` the client received and tapped on the table |
 

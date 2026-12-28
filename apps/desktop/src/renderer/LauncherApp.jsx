@@ -33,7 +33,7 @@ function HomeScreen({ launcher, session }) {
                 />
             )}
             {serverUp && <HostSeatPanel launcher={launcher} />}
-            {serverUp && <RoomsPanel rooms={rooms} />}
+            {serverUp && <RoomsPanel launcher={launcher} rooms={rooms} tunnelUrl={snapshot.url} />}
         </>
     );
 }

@@ -86,6 +86,9 @@ import {
  * @property {(input: { port: number, hostToken: string, publicUrl: string | null }) => Promise<void>}
  *   [reportPublicUrl]  tells the server the tunnel's URL when it comes up and null when it drops
  *   or hosting stops (hostApi.js), so invite links use it; without it the server is never told
+ * @property {(input: { port: number, hostToken: string, playerId: string }) =>
+ *   Promise<{ code: string, lifetimeMs: number }>} requestResumeCode  asks the server for a
+ *   player's one-time code (hostApi.js); called only by createResumeLink
  * @property {(input: { url: string, signal: AbortSignal }) => Promise<boolean>} [waitForPublicUrl]
  *   waits until a new tunnel URL answers from the internet (tunnelProbe.js): true once it does,
  *   false when it gave up waiting; rejects with the signal's reason when aborted. Without it a
@@ -177,6 +180,17 @@ function randomHostToken() {
  */
 export function buildHostSeatUrl(port, hostToken) {
     return `http://localhost:${port}/?hostToken=${encodeURIComponent(hostToken)}`;
+}
+
+/**
+ * The link that opens a room as the player a one-time code is for. The web client trades the code
+ * for that player's sign-in (apps/web/src/identity/resumeCode.js).
+ * @param {string} address  the origin players reach the server on
+ * @param {string} roomCode
+ * @param {string} code
+ */
+export function buildResumeUrl(address, roomCode, code) {
+    return `${address}/r/${encodeURIComponent(roomCode)}?resume=${encodeURIComponent(code)}`;
 }
 
 /** @param {unknown} error */
@@ -312,6 +326,29 @@ export class HostingSession extends EventEmitter {
             return null;
         }
         return buildHostSeatUrl(this.#options.clientPort ?? this.#port, run.hostToken);
+    }
+
+    /**
+     * A link that opens the room as this player, once, for one who lost their sign-in (a new
+     * address, another phone). It is on the tunnel's address, or this computer's while there is
+     * none; `tunnelUrl` says which. Null while the server isn't up; rejects when it refuses.
+     * @param {{ playerId: string, roomCode: string }} player
+     * @returns {Promise<{ url: string, tunnelUrl: string | null, lifetimeMs: number } | null>}
+     */
+    async createResumeLink({ playerId, roomCode }) {
+        const run = this.#run;
+        const port = this.#port;
+        const canAsk = run !== null && port !== null && isServerUpStatus(this.#status);
+        if (!canAsk) {
+            return null;
+        }
+
+        const { hostToken } = run;
+        const { code, lifetimeMs } = await this.#options.requestResumeCode({ port, hostToken, playerId });
+        // Read after the answer: the tunnel can move to a new address in the meantime.
+        const tunnelUrl = this.#url;
+        const address = tunnelUrl ?? `http://localhost:${this.#options.clientPort ?? port}`;
+        return { url: buildResumeUrl(address, roomCode, code), tunnelUrl, lifetimeMs };
     }
 
     /**

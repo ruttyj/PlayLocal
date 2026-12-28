@@ -28,6 +28,8 @@ const SETTING_KEYS = new Set(['preferredPort', 'roomCodeLength', 'voiceRelay']);
  *   removeHandler(channel: string): void }} ipcMain
  * @property {{ start(): Promise<any>, stop(): Promise<void>, retry(): Promise<any>, getState(): any,
  *   getHostSeatUrl(): string | null,
+ *   createResumeLink(player: { playerId: string, roomCode: string }):
+ *     Promise<{ url: string, tunnelUrl: string | null, lifetimeMs: number } | null>,
  *   on(event: string, listener: (...args: any[]) => void): unknown,
  *   removeListener(event: string, listener: (...args: any[]) => void): unknown }} session
  * @property {{ load(): any, save(changes: object): any }} settingsStore  settingsStore.js
@@ -89,6 +91,18 @@ function checkSettingsChanges(changes) {
         checked.voiceRelay = checkVoiceRelay(changes.voiceRelay);
     }
     return checked;
+}
+
+/**
+ * Accepts only the ids of a room and a player in it; whether they exist is for the caller to check.
+ * @param {unknown} player
+ * @returns {{ roomId: string, playerId: string }}
+ */
+function checkRoomPlayer(player) {
+    if (!isPlainObject(player) || typeof player.roomId !== 'string' || typeof player.playerId !== 'string') {
+        throw new TypeError('A player is an object with a roomId and a playerId');
+    }
+    return { roomId: player.roomId, playerId: player.playerId };
 }
 
 /**
@@ -184,7 +198,7 @@ export function createSenderCheck({ getWebContents, rendererFileUrl, rendererDev
 
 /**
  * The latest room list, kept here so a page that reloads gets it straight away.
- * @typedef {{ latest: unknown }} RoomsCache
+ * @typedef {{ latest: import('./roomWatcher.js').RoomSummary[] | null }} RoomsCache
  */
 
 /**
@@ -212,6 +226,30 @@ function createHandlers(deps, rooms) {
         return { ok: true };
     }
 
+    /**
+     * A one-time link that brings a player back to their room. Only for a player the Rooms panel
+     * shows, so the page can't ask for anyone else on the server.
+     * @param {unknown} player
+     */
+    async function createResumeLink(player) {
+        const { roomId, playerId } = checkRoomPlayer(player);
+        const room = rooms.latest?.find((candidate) => candidate.id === roomId);
+        if (!room?.members.some((member) => member.playerId === playerId)) {
+            return { ok: false, error: 'That player is no longer in the room.' };
+        }
+
+        let link;
+        try {
+            link = await session.createResumeLink({ playerId, roomCode: room.code });
+        } catch (error) {
+            return { ok: false, error: `Couldn't make the link: ${/** @type {Error} */ (error).message}` };
+        }
+        if (link === null) {
+            return { ok: false, error: 'Start hosting first: the server makes the link.' };
+        }
+        return { ok: true, ...link };
+    }
+
     async function chooseDataDir() {
         const folder = await deps.chooseFolder();
         if (folder === null) {
@@ -235,6 +273,7 @@ function createHandlers(deps, rooms) {
         [INVOKE_CHANNELS.retry]: () => session.retry(),
         [INVOKE_CHANNELS.getState]: () => session.getState(),
         [INVOKE_CHANNELS.getRooms]: () => rooms.latest,
+        [INVOKE_CHANNELS.createResumeLink]: createResumeLink,
         [INVOKE_CHANNELS.openHostSeat]: openHostSeat,
         [INVOKE_CHANNELS.openExternal]: async (url) => {
             await deps.openExternal(checkExternalUrl(url, session.getState().url));
@@ -279,7 +318,7 @@ function forwardEvents(deps, rooms) {
 
     const onState = (/** @type {unknown} */ snapshot) => send(EVENT_CHANNELS.state, snapshot);
     const onUrlChanged = (/** @type {unknown} */ change) => send(EVENT_CHANNELS.urlChanged, change);
-    const onRooms = (/** @type {unknown} */ list) => {
+    const onRooms = (/** @type {RoomsCache['latest']} */ list) => {
         rooms.latest = list;
         send(EVENT_CHANNELS.rooms, list);
     };

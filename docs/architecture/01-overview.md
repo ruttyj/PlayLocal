@@ -30,7 +30,7 @@ flowchart TB
     HostUser --> HostBrowser
     Launcher -- "fork, env config" --> ServerProc
     Launcher -- "spawn" --> CF
-    Launcher -- "GET /api/host/rooms<br/>PUT /api/host/public-url<br/>(Bearer host token)" --> ServerProc
+    Launcher -- "GET /api/host/rooms<br/>PUT /api/host/public-url<br/>POST /api/host/resume-code<br/>(Bearer host token)" --> ServerProc
     ServerProc --> DB
     CF -- "http://127.0.0.1:port" --> ServerProc
     CFEdge <--> CF

@@ -9,6 +9,7 @@ const INVOKE_CHANNELS = Object.freeze({
     retry: 'launcher:retry',
     getState: 'launcher:get-state',
     getRooms: 'launcher:get-rooms',
+    createResumeLink: 'launcher:create-resume-link',
     openHostSeat: 'launcher:open-host-seat',
     openExternal: 'launcher:open-external',
     getSettings: 'launcher:get-settings',

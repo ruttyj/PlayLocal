@@ -98,7 +98,7 @@ export class RoomUnitOfWork {
         return member;
     }
 
-    addMember({ playerId, seat, role }) {
+    addMember({ playerId, seat, role, voiceMuted = false }) {
         this.#repositories.members.insert({
             roomId: this.room.id,
             playerId,
@@ -106,7 +106,7 @@ export class RoomUnitOfWork {
             role,
             ready: false,
             joinedAt: this.timestamp(),
-            voiceMuted: false,
+            voiceMuted,
         });
         this.#changed = true;
     }

@@ -38,13 +38,18 @@ export class RoomChannels {
 
     /**
      * Starts the socket hearing the room, which its player must be a member of (else a 403
-     * ActionError). Sends `subscribed`, `resync` if the client's position is stale, then the room
-     * and, while a match is on or its results show and the player has a seat in it, the match.
-     * `position` is { epoch, lastSeq } (both null when the client has none).
+     * ActionError, which says so when another device took over their seat). Sends `subscribed`,
+     * `resync` if the client's position is stale, then the room and, while a match is on or its
+     * results show and the player has a seat in it, the match. `position` is { epoch, lastSeq }
+     * (both null when the client has none).
      */
     subscribe(socket, roomId, position) {
-        const seat = this.#rooms.seatOf(roomId, socket.caller.playerId);
-        if (seat === null) {
+        const { playerId } = socket.caller;
+        const isMember = this.#rooms.seatOf(roomId, playerId) !== null;
+        if (!isMember && this.#matches.hasLostSeat(roomId, playerId)) {
+            throw new ActionError(403, ERROR_CODE.SEAT_MOVED, 'Your seat is being played from another device now');
+        }
+        if (!isMember) {
             throw new ActionError(403, ERROR_CODE.NOT_MEMBER, 'You are not in this room');
         }
 
@@ -61,7 +66,7 @@ export class RoomChannels {
         }
         this.#sendSnapshot(socket, roomId, seq);
 
-        if (isNew && this.#presence.add(roomId, socket.caller.playerId)) {
+        if (isNew && this.#presence.add(roomId, playerId)) {
             this.publishRoom(roomId);
         }
     }
@@ -164,6 +169,7 @@ export class RoomChannels {
     forgetRoom(roomId) {
         this.#seqs.delete(roomId);
         this.#voice.endRoom(roomId);
+        this.#presence.forgetRoom(roomId);
     }
 
     /** Whether a sequence number is still kept for the room (tests check closed rooms are let go). */

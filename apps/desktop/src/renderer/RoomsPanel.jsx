@@ -1,12 +1,14 @@
 import React from 'react';
+import RoomPlayer from './RoomPlayer.jsx';
 import { describeRoom, describeTotals } from './roomList.js';
 
 /**
- * The server's open rooms with their player counts. `rooms` is null until the first list
- * arrives.
- * @param {{ rooms: import('./roomList.js').RoomSummary[] | null }} props
+ * The server's open rooms with their players. `rooms` is null until the first list arrives;
+ * `tunnelUrl` is the live share link, null while there is none.
+ * @param {{ launcher: any, rooms: import('./roomList.js').RoomSummary[] | null,
+ *   tunnelUrl: string | null }} props
  */
-export default function RoomsPanel({ rooms }) {
+export default function RoomsPanel({ launcher, rooms, tunnelUrl }) {
     let body = <p className="muted">Loading rooms…</p>;
     if (rooms !== null && rooms.length === 0) {
         body = <p className="muted">No open rooms yet. Open your seat to create one.</p>;
@@ -16,13 +18,29 @@ export default function RoomsPanel({ rooms }) {
             <ul className="rooms">
                 {rooms.map((room) => {
                     const lines = describeRoom(room);
+                    // In dev mode an edit reloads this page but not the main process, and one from
+                    // before the player list sends no members.
+                    const members = room.members ?? [];
                     return (
-                        <li key={room.id} className="room">
-                            <div>
-                                <p className="room-title">{lines.title}</p>
-                                <p className="muted">{lines.status} · {lines.players}</p>
+                        <li key={room.id} className="rooms">
+                            <div className="room">
+                                <div>
+                                    <p className="room-title">{lines.title}</p>
+                                    <p className="muted">{lines.status} · {lines.players}</p>
+                                </div>
+                                <code className="room-code">{lines.code}</code>
                             </div>
-                            <code className="room-code">{lines.code}</code>
+                            <ul className="rooms" aria-label={`Players in room ${lines.code}`}>
+                                {members.map((player) => (
+                                    <RoomPlayer
+                                        key={player.playerId}
+                                        launcher={launcher}
+                                        roomId={room.id}
+                                        player={player}
+                                        tunnelUrl={tunnelUrl}
+                                    />
+                                ))}
+                            </ul>
                         </li>
                     );
                 })}

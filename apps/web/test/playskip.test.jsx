@@ -1,19 +1,22 @@
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { act, fireEvent, render, renderHook, waitFor, within } from '@testing-library/react';
 import { MotionGlobalConfig } from 'framer-motion';
+import { toast } from 'sonner';
 import { GameRuntime } from '@play/core';
 import { playSkip } from '@play/game-playskip';
-import { SHELL_CUES, ZoneTransitionProvider, cueFor, paper } from '@play/ui-kit';
+import { Pile, SHELL_CUES, ZoneTransitionProvider, cueFor, paper, playFeedbackSound } from '@play/ui-kit';
 import { gamePluginFor } from '../src/games/registry.js';
 import { buildPileFace, cardWord, faceOf, numberFace, shortLabel, specialFace } from '../src/games/playskip/faces.js';
-import { buildHint, cascadeOf, landedCards, landedValue, outcomeSummary, previewPlay, readBuildPiles, readOpponents, seatsAfter, undoWaitingLine } from '../src/games/playskip/tableModel.js';
-import { buildableCardIds, movesBySource, nextSelection, sourcelessMove, targetsFor, targetsIn } from '../src/games/playskip/targeting.js';
+import { buildHint, cascadeOf, countsFrom, landedCards, landedValue, outcomeSummary, previewPlay, readBuildPiles, readOpponents, readOwnBoard, seatsAfter, undoWaitingLine } from '../src/games/playskip/tableModel.js';
+import { buildableCardIds, movesBySource, nextSelection, sameMove, sourcelessMove, targetsFor, targetsIn } from '../src/games/playskip/targeting.js';
+import { movesToOffer, withPlays } from '../src/games/playskip/onTheirWay.js';
 import { clearedPiles, isBigMoment, splitAtClears } from '../src/games/playskip/events.js';
 import { PlaySkipTable } from '../src/games/playskip/PlaySkipTable.jsx';
 import {
     useCallouts,
     useClearBursts,
     useEventSegments,
+    useFlights,
     useHasMoved,
     useLowStock,
     useStreak,
@@ -28,6 +31,8 @@ import { OpponentStrip } from '../src/games/playskip/Opponents.jsx';
 import { StreakBadge } from '../src/games/playskip/StreakBadge.jsx';
 import { wideLayout } from '../src/games/playskip/wideLayout.js';
 import { dragCard } from './dragCard.js';
+
+vi.mock('@play/ui-kit', async (importOriginal) => ({ ...(await importOriginal()), playFeedbackSound: vi.fn() }));
 
 const DEFINITIONS = {
     NUMBER_5: { number: 5 },
@@ -125,6 +130,7 @@ describe('PlaySkip table model', () => {
         expect(buildHint(0)).toBe('empty · next 1');
         expect(buildHint(4)).toBe('next 5');
         expect(buildHint(11)).toBe('next 12 · clears');
+        expect(buildHint(12)).toBe('12 · clears');
     });
 
     it('says what the selected card would do to a pile, round past 12', () => {
@@ -302,6 +308,25 @@ describe('PlaySkip events', () => {
             act(() => vi.advanceTimersByTime(1));
         }
         expect(result.current).toEqual(undone);
+    });
+
+    it("leaves out the viewer's own card, and clears the pile it completes once it is there", () => {
+        vi.useFakeTimers();
+        onTestFinished(() => vi.useRealTimers());
+        const clearing = [moved(12, 'build:1', 'deck'), { type: 'buildPileCleared', pileNumber: 1 }];
+        const segmentAfter = (ownPlay) => {
+            const { result, rerender } = renderHook(({ match }) => useEventSegments(match, undefined, [ownPlay]), { initialProps: { match: update([], 3) } });
+            rerender({ match: update([moved(12, 'hand:1', 'build:1'), ...clearing], 4) });
+            return result;
+        };
+        const dropped = play(12, 'hand:1', 1);
+        expect(segmentAfter(dropped).current).toEqual(clearing);
+
+        const tapped = segmentAfter({ ...dropped, landsAt: Date.now() + 300 });
+        act(() => vi.advanceTimersByTime(299));
+        expect(tapped.current).toEqual([]);
+        act(() => vi.advanceTimersByTime(1));
+        expect(tapped.current).toEqual(clearing);
     });
 
     it('holds the move that ends the game before telling the shell it has played', () => {
@@ -670,6 +695,13 @@ async function letFlightsLand() {
 
 const NO_EVENTS = { emit() {} };
 
+/** Puts a card with this key from the deck on top of the zone, past the rules. */
+function moveFromDeck(runtime, key, zoneId) {
+    const { cards, zones } = runtime.getStateForTests();
+    const cardId = zones.cardsIn('deck').find((candidate) => cards.get(candidate).key === key);
+    zones.move(cardId, zoneId, NO_EVENTS);
+}
+
 /**
  * A match on seat 1's turn, holding `hand` (card keys) with the build piles built up to
  * `piles`, such as { hand: ['PLUS_2'], piles: [10, 11, 0, 3] }. `stockTop` (a card key) goes on
@@ -678,22 +710,17 @@ const NO_EVENTS = { emit() {} };
 function matchWith({ hand, piles, stockTop, options, players = [1, 2] }) {
     const deck = { ...playSkip.defaultOptions.deck, TIMES_2: 2, DIVIDE_2: 2, PLUS_OR_MINUS_2: 2, PLUS_OR_MINUS_6: 2, PLUS_OR_MINUS_12: 2 };
     const runtime = GameRuntime.create(playSkip, { players, options: { stepCards: true, deck, ...options }, seed: 'preview' });
-    const { cards, zones } = runtime.getStateForTests();
-    const moveFromDeck = (key, zoneId) => {
-        const cardId = zones.cardsIn('deck').find((candidate) => cards.get(candidate).key === key);
-        zones.move(cardId, zoneId, NO_EVENTS);
-    };
-
+    const { zones } = runtime.getStateForTests();
     for (const cardId of zones.cardsIn('hand:1')) {
         zones.move(cardId, 'deck', NO_EVENTS);
     }
-    hand.forEach((key) => moveFromDeck(key, 'hand:1'));
+    hand.forEach((key) => moveFromDeck(runtime, key, 'hand:1'));
     if (stockTop) {
-        moveFromDeck(stockTop, 'stock:1');
+        moveFromDeck(runtime, stockTop, 'stock:1');
     }
     piles.forEach((value, index) => {
         for (let number = 1; number <= value; number += 1) {
-            moveFromDeck(`NUMBER_${number}`, `build:${index + 1}`);
+            moveFromDeck(runtime, `NUMBER_${number}`, `build:${index + 1}`);
         }
     });
     return runtime;
@@ -707,6 +734,10 @@ function renderTableWith(setup, sendCommand = async () => {}) {
     );
     return container;
 }
+
+/** The lines under the build piles, such as ['next 5', 'empty · next 1', ...]. */
+const pileHints = (table) => [...table.querySelectorAll('.pc-build__hint')].map((line) => line.textContent);
+const handIn = (table) => [...table.querySelectorAll('[data-zone-id="hand:1"] .pk-card__big')].map((face) => face.textContent);
 
 const previewText = (preview) => [...preview.childNodes].map((node) => node.textContent).join(' ');
 
@@ -1010,8 +1041,6 @@ describe('PlaySkip undo', { timeout: UNDO_TIMEOUT_MS }, () => {
     const undoButton = (table) => within(table).queryByRole('button', { name: 'Undo' });
     const questionIn = (table) => within(table).queryByRole('alert')?.textContent ?? null;
     const hintIn = (table) => table.querySelector('.pc-actions__hint').textContent;
-    const pileHints = (table) => [...table.querySelectorAll('.pc-build__hint')].map((line) => line.textContent);
-    const handIn = (table) => [...table.querySelectorAll('[data-zone-id="hand:1"] .pk-card__big')].map((face) => face.textContent);
     const calloutIn = (table) => {
         const parts = table.querySelectorAll('.pk-moment__title, .pk-moment__detail');
         return [...parts].map((part) => part.textContent);
@@ -1216,6 +1245,340 @@ describe('PlaySkip undo', { timeout: UNDO_TIMEOUT_MS }, () => {
     });
 });
 
+// --- Playing on before the server has answered ----------------------------------------------
+
+describe('PlaySkip plays on their way', () => {
+    const NOTHING = [];
+
+    /** The places each of these cards can go: [[cardId, [place, ...]], ...]. */
+    const placesFor = (cards, bySource) => cards.map(({ id }) => [id, [...targetsFor(bySource, id).keys()].sort()]);
+    const valuesOf = (view) => readBuildPiles(view).map(countsFrom);
+
+    /** The viewer's cards that could be played next. Of a refill or a new stock card only the server knows what it is. */
+    function knownCards(shown, seat) {
+        const { hand, stock, discards } = readOwnBoard(shown, seat);
+        return [...hand, stock.top, ...discards.map(({ cards }) => cards.at(-1))].filter(Boolean);
+    }
+
+    /** One of the moves on offer: onto a build pile if there is one, else a discard. */
+    function pickMove(offered, number) {
+        const moves = [...offered.values()].flat();
+        const builds = moves.filter((move) => move.command.type === 'playCard');
+        const choices = builds.length > 0 ? builds : moves;
+        return choices[number % choices.length];
+    }
+
+    /**
+     * Up to three plays in a row for the seat on turn, picked from what is offered without asking the server in
+     * between. Checks what is drawn and offered against the match after each. Returns how many plays it made.
+     */
+    function playAhead(runtime, round) {
+        const seat = runtime.view(1).turn.playerId;
+        const view = runtime.view(seat);
+        const legalMoves = wireMoves(runtime, seat);
+        const plays = [];
+        while (plays.length < 3 && !runtime.outcome()) {
+            const shown = withPlays(view, plays);
+            const offered = movesToOffer(legalMoves, plays, shown, seat);
+            const real = wireMoves(runtime, seat);
+            const known = knownCards(shown, seat);
+            expect(valuesOf(shown)).toEqual(valuesOf(runtime.view(seat)));
+            expect(placesFor(known, offered)).toEqual(placesFor(known, movesBySource(real)));
+
+            const move = pickMove(offered, round + plays.length);
+            if (!move) {
+                break;
+            }
+            const { command } = sameMove(real, move);
+            expect(runtime.dispatch({ ...command, playerId: seat }).ok).toBe(true);
+            plays.push(move);
+            if (command.type === 'discard') {
+                expect(movesToOffer(legalMoves, plays, withPlays(view, plays), seat).size).toBe(0);
+                break;
+            }
+        }
+        return plays.length;
+    }
+
+    it('draws and offers what the server will, all through a match', () => {
+        const deck = { ...playSkip.defaultOptions.deck, MINUS_1: 12, TIMES_2: 12, DIVIDE_2: 12, PLUS_OR_MINUS_2: 12 };
+        const runtime = GameRuntime.create(playSkip, { players: [1, 2], options: { stockSize: 12, stepCards: true, deck }, seed: 'ahead' });
+        const lengths = new Set();
+        for (let round = 0; !runtime.outcome() && round < 2000; round += 1) {
+            lengths.add(playAhead(runtime, round));
+        }
+        expect(runtime.outcome()).not.toBeNull();
+        expect(lengths).toContain(3);
+    });
+
+    it('flies the cards of a refill beside the twelve of the pile that clears', () => {
+        const events = [];
+        for (let cardId = 1; cardId <= 12; cardId += 1) {
+            events.push(moved(cardId, 'build:1', 'deck'));
+        }
+        events.push({ type: 'buildPileCleared', pileNumber: 1 }, moved(21, 'deck', 'hand:1'), moved(22, 'deck', 'hand:1'));
+        const delays = new Map();
+        const renderCard = (flight) => {
+            delays.set(flight.cardId, flight.delay);
+            return null;
+        };
+        function Flights() {
+            useFlights(events, NOTHING, { isBigMoment, renderCard });
+            return ['build:1', 'deck', 'hand:1'].map((zoneId) => <Pile key={zoneId} zoneId={zoneId} />);
+        }
+        render(<Flights />, { wrapper: ZoneTransitionProvider });
+        expect([delays.get(1), delays.get(12), delays.get(21), delays.get(22)]).toEqual([0, 990, 0, 60]);
+    });
+
+    it('never shows a tapped card in its place before it flies there', () => {
+        const wasFlying = [];
+        function Flights({ tapFlight }) {
+            wasFlying.push(useFlights(NOTHING, tapFlight, {}).has(tapFlight[0]?.cardId));
+            return ['hand:1', 'build:1'].map((zoneId) => <Pile key={zoneId} zoneId={zoneId} />);
+        }
+        const { rerender } = render(<Flights tapFlight={NOTHING} />, { wrapper: ZoneTransitionProvider });
+        const drawsBefore = wasFlying.length;
+        rerender(<Flights tapFlight={[moved(5, 'hand:1', 'build:1')]} />);
+        expect(document.querySelectorAll('.pk-flight')).toHaveLength(1);
+        expect(new Set(wasFlying.slice(drawsBefore))).toEqual(new Set([true]));
+
+        // One with nowhere to fly from just shows.
+        rerender(<Flights tapFlight={[moved(6, 'hand:9', 'build:1')]} />);
+        expect(wasFlying.at(-1)).toBe(false);
+    });
+});
+
+/**
+ * Seat 1's table on a slow connection: a command stays on its way until the test calls accept() or
+ * refuse(). drop and tap play a card, named by the zone it is in and what its face says.
+ */
+function openSlowTable(runtime) {
+    let commandCount = 1;
+    let answer = null;
+    const sendCommand = vi.fn(() => new Promise((resolve, reject) => {
+        answer = { resolve, reject };
+    }));
+    const tableFor = (events) => (
+        <PlaySkipTable match={matchUpdateFor(runtime, 1, events, commandCount)} players={PLAYERS} me="mia" sendCommand={sendCommand} readOnly={false} />
+    );
+    const { container, rerender, unmount } = render(tableFor([]));
+
+    const cardIn = (zoneId, face) => within(container.querySelector(`[data-zone-id="${zoneId}"]`)).queryByRole('button', { name: face });
+    const placeAt = (place) => container.querySelector(`button[data-drop-key="${place}"]`);
+
+    async function drop(zoneId, face, place) {
+        await dragCard(cardIn(zoneId, face), () => placeAt(place));
+        // A drop swallows the click that follows it, until the next task.
+        await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+
+    async function tap(zoneId, face, place) {
+        fireEvent.click(cardIn(zoneId, face));
+        await act(async () => fireEvent.click(placeAt(place)));
+    }
+
+    /** The server takes the command. Like the real one, it sends the new match and then the answer. */
+    async function accept() {
+        const { ok, events } = runtime.dispatch({ ...sendCommand.mock.lastCall[0], playerId: 1 });
+        expect(ok).toBe(true);
+        commandCount += 1;
+        rerender(tableFor(events));
+        await settle();
+    }
+
+    async function settle() {
+        await act(async () => answer.resolve());
+    }
+
+    async function refuse(message) {
+        await act(async () => answer.reject(new Error(message)));
+    }
+
+    const isDraggable = (zoneId, face) => Boolean(cardIn(zoneId, face)?.closest('[data-draggable]'));
+    /** The commands sent so far, by what was played: ['playCard', 'discard']. */
+    const typesSent = () => sendCommand.mock.calls.map(([command]) => command.type);
+
+    return { table: container, sendCommand, cardIn, isDraggable, typesSent, drop, tap, accept, settle, refuse, unmount };
+}
+
+describe('PlaySkip playing on before the answer', () => {
+    const refusals = () => {
+        const spy = vi.spyOn(toast, 'error');
+        onTestFinished(() => spy.mockRestore());
+        return spy;
+    };
+
+    it('draws a dropped card on its pile and lets the next one be dragged, both at once', async () => {
+        const runtime = matchWith({ hand: ['NUMBER_4', 'NUMBER_9'], piles: [3, 0, 0, 0], stockTop: 'NUMBER_5' });
+        moveFromDeck(runtime, 'NUMBER_5', 'discard:1:2');
+        const { table, isDraggable, typesSent, drop } = openSlowTable(runtime);
+        expect(isDraggable('stock:1', '5')).toBe(false);
+        await drop('hand:1', '4', 'build:1');
+
+        expect(typesSent()).toEqual(['playCard']);
+        expect(pileHints(table)[0]).toBe('next 5');
+        expect(handIn(table)).toEqual(['9']);
+        expect(isDraggable('hand:1', '9')).toBe(true);
+        expect(isDraggable('stock:1', '5')).toBe(true);
+        expect(isDraggable('discard:1:2', '5')).toBe(true);
+    });
+
+    it('sends the plays that wait one by one, in the order they were made', async () => {
+        const runtime = matchWith({ hand: ['NUMBER_4', 'PLUS_OR_MINUS_2', 'NUMBER_9'], piles: [3, 0, 0, 0], stockTop: 'NUMBER_5' });
+        const { table, sendCommand, cardIn, typesSent, drop, tap, accept } = openSlowTable(runtime);
+        await drop('hand:1', '4', 'build:1');
+        await drop('stock:1', '5', 'build:1');
+        // The next stock card is face down until the server says what it is.
+        expect(cardIn('stock:1', /./)).toBeNull();
+        await tap('hand:1', '±2', 'build:1:PLUS');
+        await drop('hand:1', '9', 'discard:1:3');
+        expect(typesSent()).toEqual(['playCard']);
+        expect(handIn(table)).toEqual([]);
+
+        await accept();
+        expect(typesSent()).toEqual(['playCard', 'playCard']);
+        expect(pileHints(table)[0]).toBe('next 6');
+        await accept();
+        expect(sendCommand.mock.lastCall[0]).toMatchObject({ buildPile: 1, operation: 'PLUS' });
+        await accept();
+        expect(sendCommand.mock.lastCall[0]).toMatchObject({ type: 'discard', discardPile: 3 });
+        await accept();
+        expect(typesSent()).toHaveLength(4);
+        expect(runtime.view(1).buildPiles[0].value).toBe(7);
+        expect(runtime.view(1).turn.playerId).toBe(2);
+    });
+
+    it.each(["You can't do that now", 'The connection dropped'])('puts every card back when the first play fails: %s', async (message) => {
+        const errors = refusals();
+        const runtime = matchWith({ hand: ['NUMBER_9', 'NUMBER_4', 'NUMBER_5'], piles: [3, 0, 0, 0] });
+        const { table, isDraggable, typesSent, drop, refuse } = openSlowTable(runtime);
+        await drop('hand:1', '4', 'build:1');
+        await drop('hand:1', '5', 'build:1');
+        await refuse(message);
+
+        expect(errors.mock.calls).toEqual([[message]]);
+        expect(typesSent()).toEqual(['playCard']);
+        expect(handIn(table)).toEqual(['9', '4', '5']);
+        expect(pileHints(table)[0]).toBe('next 4');
+        expect(isDraggable('hand:1', '4')).toBe(true);
+    });
+
+    it('puts a waiting card back, and says so, when it no longer fits', async () => {
+        const errors = refusals();
+        const runtime = matchWith({ hand: ['NUMBER_4', 'NUMBER_9'], piles: [3, 8, 0, 0] });
+        const { table, typesSent, drop, accept } = openSlowTable(runtime);
+        await drop('hand:1', '4', 'build:1');
+        await drop('hand:1', '9', 'build:2');
+        moveFromDeck(runtime, 'NUMBER_9', 'build:2');
+        await accept();
+
+        expect(errors.mock.calls).toEqual([["The 9 can't go there now"]]);
+        expect(typesSent()).toEqual(['playCard']);
+        expect(handIn(table)).toEqual(['9']);
+        expect(pileHints(table).slice(0, 2)).toEqual(['next 5', 'next 10']);
+    });
+
+    it('plays on from the stock while a refill is coming', async () => {
+        const runtime = matchWith({ hand: ['NUMBER_4'], piles: [3, 0, 0, 0], stockTop: 'NUMBER_5' });
+        const { table, typesSent, drop, accept } = openSlowTable(runtime);
+        await drop('hand:1', '4', 'build:1');
+        expect(handIn(table)).toEqual([]);
+        expect(within(table).queryByText('Your hand is empty')).toBeNull();
+        await drop('stock:1', '5', 'build:1');
+
+        await accept();
+        expect(handIn(table)).toHaveLength(5);
+        expect(pileHints(table)[0]).toBe('next 6');
+        await accept();
+        expect(typesSent()).toEqual(['playCard', 'playCard']);
+        expect(pileHints(table)[0]).toBe('next 6');
+    });
+
+    it('starts the next pile on one that is full', async () => {
+        const runtime = matchWith({ hand: ['NUMBER_12', 'NUMBER_1', 'NUMBER_9'], piles: [11, 0, 0, 0] });
+        const { table, drop, accept } = openSlowTable(runtime);
+        await drop('hand:1', '12', 'build:1');
+        expect(pileHints(table)[0]).toBe('12 · clears');
+        await drop('hand:1', '1', 'build:1');
+        expect(pileHints(table)[0]).toBe('next 2');
+
+        await accept();
+        expect(pileHints(table)[0]).toBe('next 2');
+        await accept();
+        expect(pileHints(table)[0]).toBe('next 2');
+        expect(runtime.view(1).buildPiles[0].value).toBe(1);
+    });
+
+    it('sends nothing after the play that wins, and complains of nothing', async () => {
+        const errors = refusals();
+        const runtime = matchWith({ hand: ['NUMBER_9'], piles: [4, 8, 0, 0], stockTop: 'NUMBER_5' });
+        const { zones } = runtime.getStateForTests();
+        for (const cardId of zones.cardsIn('stock:1').slice(0, -1)) {
+            zones.move(cardId, 'deck', NO_EVENTS);
+        }
+        const { table, typesSent, drop, accept } = openSlowTable(runtime);
+        await drop('stock:1', '5', 'build:1');
+        await drop('hand:1', '9', 'build:2');
+        await accept();
+
+        expect(table.querySelector('.pc-outcome')).not.toBeNull();
+        expect(typesSent()).toEqual(['playCard']);
+        expect(errors).not.toHaveBeenCalled();
+    });
+
+    it('takes nothing more after a discard, or while a button waits for its answer', async () => {
+        const hand = ['NUMBER_4', 'NUMBER_9', 'NUMBER_8'];
+        const discarding = openSlowTable(matchWith({ hand, piles: [3, 0, 0, 0] }));
+        await discarding.drop('hand:1', '9', 'discard:1:1');
+        expect(handIn(discarding.table)).toEqual(['4', '8']);
+        expect(discarding.isDraggable('hand:1', '4')).toBe(false);
+        discarding.unmount();
+
+        const { table, isDraggable, drop, accept } = openSlowTable(matchWith({ hand, piles: [3, 0, 0, 0] }));
+        await drop('hand:1', '4', 'build:1');
+        await accept();
+        fireEvent.click(within(table).getByRole('button', { name: 'Undo' }));
+        expect(isDraggable('hand:1', '9')).toBe(false);
+        await accept();
+        expect(isDraggable('hand:1', '9')).toBe(true);
+    });
+
+    it('sends nothing more from a table that is gone', async () => {
+        const runtime = matchWith({ hand: ['NUMBER_4', 'NUMBER_5'], piles: [3, 0, 0, 0] });
+        const { typesSent, drop, settle, unmount } = openSlowTable(runtime);
+        await drop('hand:1', '4', 'build:1');
+        await drop('hand:1', '5', 'build:1');
+        unmount();
+        await settle();
+        expect(typesSent()).toEqual(['playCard']);
+    });
+
+    it('sounds a card as it is put down', async () => {
+        const { drop, tap } = openSlowTable(matchWith({ hand: ['NUMBER_4', 'NUMBER_5', 'NUMBER_9'], piles: [3, 0, 0, 0] }));
+        playFeedbackSound.mockClear();
+        await drop('hand:1', '4', 'build:1');
+        await tap('hand:1', '5', 'build:1');
+        expect(playFeedbackSound.mock.calls).toEqual([[SHELL_CUES.cardMoved.sound], [SHELL_CUES.cardMoved.sound]]);
+    });
+
+    it('flies a tapped card once, and a dropped one, which is there already, not at all', async () => {
+        const flights = () => document.querySelectorAll('.pk-flight').length;
+        const hand = ['NUMBER_4', 'NUMBER_9'];
+        const dropped = openSlowTable(matchWith({ hand, piles: [3, 0, 0, 0] }));
+        await dropped.drop('hand:1', '4', 'build:1');
+        expect(flights()).toBe(0);
+        await dropped.accept();
+        expect(flights()).toBe(0);
+        dropped.unmount();
+
+        const tapped = openSlowTable(matchWith({ hand, piles: [3, 0, 0, 0] }));
+        await tapped.tap('hand:1', '4', 'build:1');
+        expect(flights()).toBe(1);
+        await tapped.accept();
+        expect(flights()).toBe(1);
+    });
+});
+
 describe('PlaySkip event cues', () => {
     const CUES = { ...SHELL_CUES, ...gamePluginFor('playskip').cues };
     const feltBy = (viewerId, event, view) => {
@@ -1234,6 +1597,14 @@ describe('PlaySkip event cues', () => {
         const undone = send({ type: 'answerUndo', playerId: 2, cardId: command.cardId, approve: true });
         return { played, asked, undone, view: runtime.view(2) };
     }
+
+    it("sounds a play for everyone but its player, who heard it as they put the card down", () => {
+        const heardBy = (seat, from, to) => feltBy(seat, moved(5, from, to)).sound;
+        for (const from of ['hand:1', 'stock:1', 'discard:1:3']) {
+            expect([heardBy(1, from, 'build:2'), heardBy(2, from, 'build:2')]).toEqual([null, SHELL_CUES.cardMoved.sound]);
+        }
+        expect(heardBy(1, 'deck', 'hand:1')).toBe(SHELL_CUES.cardMoved.sound);
+    });
 
     it('alerts everyone but the player asking', () => {
         const { asked, view } = playAndUndo();

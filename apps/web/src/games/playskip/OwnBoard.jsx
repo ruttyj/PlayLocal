@@ -17,8 +17,11 @@ function OwnStock({ stock, mySeat, run, definitions, targeting, dragHandleProps 
     const top = stock.top;
 
     let card;
-    if (stock.count === 0 || !top) {
+    if (stock.count === 0) {
         card = <span className="pc-discard__empty" style={{ '--w': 'var(--pc-stock-w)' }} />;
+    } else if (!top) {
+        // The top card is on its way to a pile, and the server hasn't said what the next one is.
+        card = <Card face={null} size="md" style={{ '--w': 'var(--pc-stock-w)' }} />;
     } else {
         const isSource = targeting.isSource(top.id);
         card = (

@@ -78,7 +78,15 @@ export function readBuildPiles(view) {
     return piles;
 }
 
-/** What a build pile says under it: 'next 5', 'next 12 · clears', or 'empty · next 1'. */
+/**
+ * The number the next card on a build pile counts from. A full pile shows its 12 until the server has
+ * cleared it (onTheirWay.js), and the next card starts a new one.
+ */
+export function countsFrom(pile) {
+    return pile.value % TOP_NUMBER;
+}
+
+/** What a build pile says under it: 'next 5', 'next 12 · clears', '12 · clears' when full, or 'empty · next 1'. */
 export function buildHint(value) {
     if (value === 0) {
         return 'empty · next 1';
@@ -86,18 +94,21 @@ export function buildHint(value) {
     if (value === 11) {
         return 'next 12 · clears';
     }
+    if (value === TOP_NUMBER) {
+        return '12 · clears';
+    }
     return `next ${value + 1}`;
 }
 
-/** A play as a sentence: 'next 5', '+2 makes it 1 · clears', '−1 empties it'. label is null for a number. */
-function describePlay(pile, label, { value, isComplete }) {
+/** A play on a pile at `from` as a sentence: 'next 5', '+2 makes it 1 · clears', '−1 empties it'. label is null for a number. */
+function describePlay(from, label, { value, isComplete }) {
     if (label === null) {
-        return buildHint(pile.value);
+        return buildHint(from);
     }
 
     const clears = isComplete ? ' · clears' : '';
     if (value === 0) {
-        return pile.value === 0 ? `${label} leaves it empty` : `${label} empties it`;
+        return from === 0 ? `${label} leaves it empty` : `${label} empties it`;
     }
     if (value === TOP_NUMBER) {
         return `${label} makes 12${clears}`;
@@ -113,10 +124,11 @@ function describePlay(pile, label, { value, isComplete }) {
  * sentence.
  */
 export function previewPlay(pile, card, definitions, operation) {
+    const from = countsFrom(pile);
     const definition = definitionPlayed(definitions[card.key], operation);
-    const result = playResult(pile.value, definition);
+    const result = playResult(from, definition);
     const label = definition.operation ? specialLabel(definition) : null;
-    return { ...result, label, text: describePlay(pile, label, result) };
+    return { ...result, label, text: describePlay(from, label, result) };
 }
 
 /**

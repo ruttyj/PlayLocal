@@ -118,6 +118,7 @@
  * @property {'lobby'|'playing'|'finished'} status
  * @property {number} players         members in the room
  * @property {number} online          members with a live socket on the room
+ * @property {{playerId: string, displayName: string, online: boolean}[]} members   in seat order
  * @property {null|'active'|'finished'|'abandoned'} matchStatus   the latest match's; null before one
  */
 
@@ -127,6 +128,8 @@
  * @property {string} code            one of ERROR_CODE
  * @property {string} message         a sentence for people
  * @property {{code: string, message: string}} [gameError]   the game's refusal, for COMMAND_REFUSED
+ * @property {{seat: number, displayName: string}[]} [awaySeats]   the seats the caller could take,
+ *                                    when a join is refused because a match is on or just ended
  */
 
 export {};

@@ -13,7 +13,7 @@ import { BaseProvider } from './BaseProvider.js';
 
 export class RoomsProvider extends BaseProvider {
     register(app) {
-        app.register('presenceService', () => new PresenceService());
+        app.register('presenceService', () => new PresenceService({ now: app.get('now') }));
         app.register('voiceService', () => new VoiceService());
         app.register('roomService', () => {
             return new RoomService({

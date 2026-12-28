@@ -32,6 +32,12 @@ export const LIMITS = Object.freeze({
     ROOM_CODE_DEFAULT_LENGTH: 4,
     // How long the one-time code that signs another device in as the same guest can be used.
     RESUME_CODE_LIFETIME_MS: 5 * 60 * 1000,
+    // The same for a code the host makes for a player: longer, because that link travels by chat
+    // instead of from one screen to the phone beside it.
+    HOST_RESUME_CODE_LIFETIME_MS: 30 * 60 * 1000,
+    // How long a player must be offline before another device can take their seat in a match.
+    // Longer than a page refresh or a reconnect.
+    SEAT_FREE_AFTER_MS: 30 * 1000,
     // The most players one room holds (the game's maxPlayers is checked when starting).
     ROOM_MAX_MEMBERS: 8,
     // The largest WebSocket message the server reads, in bytes.
@@ -89,10 +95,13 @@ export const MEMBER_ROLE = Object.freeze({
 });
 
 // The room actions, run through POST /api/rooms/:roomId/actions/:name or the realtime `action`
-// message. `create` and `join` have their own HTTP routes because the caller has no room yet.
+// message. `create`, `join` and `takeSeat` have their own HTTP routes because the caller has no
+// room yet.
 export const ROOM_ACTION = Object.freeze({
     CREATE: 'create',
     JOIN: 'join',
+    // body { code, seat }: puts the caller in the seat of a player who is away from a match.
+    TAKE_SEAT: 'takeSeat',
     LEAVE: 'leave',
     KICK: 'kick',
     SET_GAME: 'setGame',
@@ -178,6 +187,10 @@ export const ERROR_CODE = Object.freeze({
     ROOM_FULL: 'room_full',
     TOO_MANY_ROOMS: 'too_many_rooms',
     WRONG_STATUS: 'wrong_status',
+    // The seat's player is connected, or went away too recently to be sure they're gone.
+    SEAT_IN_USE: 'seat_in_use',
+    // The caller had a seat in this room's match, and another device has taken it over.
+    SEAT_MOVED: 'seat_moved',
     PLAYER_NOT_FOUND: 'player_not_found',
     UNKNOWN_ACTION: 'unknown_action',
     UNKNOWN_GAME: 'unknown_game',

@@ -6,6 +6,7 @@ import { Controller } from './Controller.js';
 //   GET  /                          the caller's open rooms (every open room for the server host)
 //   POST /                          create a room: { gameId?, options? }
 //   POST /join                      join by code: { code }
+//   POST /take-seat                 carry on in the seat of a player who is away: { code, seat }
 //   GET  /:roomId                   the room (RoomView), for members and the server host
 //   GET  /:roomId/match             the room's latest match as the caller's seat sees it
 //   POST /:roomId/actions/:name     run a room action (ROOM_ACTION) with the JSON body
@@ -31,12 +32,10 @@ export class RoomsController extends Controller {
             this.#run(req, res, ROOM_ACTION.CREATE, null, req.body);
         });
         router.post('/join', (req, res) => {
-            const code = validateRoomCode(req.body?.code);
-            if (!code.ok) {
-                throw fromCheckFailure(code.error);
-            }
-            const roomId = this.#rooms.findOpenRoomIdByCode(code.value);
-            this.#run(req, res, ROOM_ACTION.JOIN, roomId, { code: code.value });
+            this.#runByCode(req, res, ROOM_ACTION.JOIN);
+        });
+        router.post('/take-seat', (req, res) => {
+            this.#runByCode(req, res, ROOM_ACTION.TAKE_SEAT);
         });
         router.get('/:roomId', (req, res) => {
             res.json({ room: this.#readableRoom(req.caller, req.params.roomId) });
@@ -51,6 +50,16 @@ export class RoomsController extends Controller {
             }
             this.#run(req, res, req.params.name, req.params.roomId, req.body);
         });
+    }
+
+    /** Runs an action on the open room whose code is in the body, for a caller who only knows that. */
+    #runByCode(req, res, name) {
+        const code = validateRoomCode(req.body?.code);
+        if (!code.ok) {
+            throw fromCheckFailure(code.error);
+        }
+        const roomId = this.#rooms.findOpenRoomIdByCode(code.value);
+        this.#run(req, res, name, roomId, req.body);
     }
 
     #run(req, res, name, roomId, body) {

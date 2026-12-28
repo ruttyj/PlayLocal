@@ -9,7 +9,17 @@ const { INVOKE_CHANNELS, EVENT_CHANNELS } = ipcChannels;
 const TRUSTED_EVENT = { trusted: true };
 const TUNNEL_URL = 'https://brave-otter.trycloudflare.com';
 const HOST_SEAT_URL = 'http://localhost:7100/?hostToken=secret-host-token';
-const ROOMS = [{ id: 'r1', code: 'ABCDEFGH', gameId: 'playdeal', status: 'lobby', players: 3, online: 2, matchStatus: null }];
+const ROOMS = [{
+    id: 'r1',
+    code: 'ABCDEFGH',
+    gameId: 'playdeal',
+    status: 'lobby',
+    players: 1,
+    online: 0,
+    members: [{ playerId: 'p1', displayName: 'Mia', online: false }],
+    matchStatus: null,
+}];
+const RESUME_LINK = { url: `${TUNNEL_URL}/r/ABCDEFGH?resume=p1.secret`, tunnelUrl: TUNNEL_URL, lifetimeMs: 1000 };
 
 // --- Fakes ---
 
@@ -49,9 +59,19 @@ class FakeSession extends EventEmitter {
     calls = [];
     state = snapshot();
     hostSeatUrl = null;
+    resumeLink = RESUME_LINK;
+    resumeLinksFor = [];
 
     getState() {
         return this.state;
+    }
+
+    async createResumeLink(player) {
+        this.resumeLinksFor.push(player);
+        if (this.resumeLink instanceof Error) {
+            throw this.resumeLink;
+        }
+        return this.resumeLink;
     }
 
     getHostSeatUrl() {
@@ -301,6 +321,51 @@ test('openHostSeat refuses before the server is up, and ignores any argument', a
 
     assert.equal(result.ok, false);
     assert.deepEqual(opened, []);
+});
+
+// --- Way-back links ---
+
+test('createResumeLink makes a link for a player in the rooms list, with the room\'s own code', async () => {
+    const { session, invoke } = setup();
+    session.emit('rooms', ROOMS);
+
+    const result = await invoke('createResumeLink', { roomId: 'r1', playerId: 'p1', roomCode: 'FORGED' });
+
+    assert.deepEqual(result, { ok: true, ...RESUME_LINK });
+    assert.deepEqual(session.resumeLinksFor, [{ playerId: 'p1', roomCode: 'ABCDEFGH' }]);
+});
+
+test('createResumeLink refuses anyone the rooms list doesn\'t show in that room', async () => {
+    const { session, invoke } = setup();
+    assert.equal((await invoke('createResumeLink', { roomId: 'r1', playerId: 'p1' })).ok, false);
+
+    session.emit('rooms', ROOMS);
+    assert.equal((await invoke('createResumeLink', { roomId: 'r1', playerId: 'p2' })).ok, false);
+    assert.equal((await invoke('createResumeLink', { roomId: 'r2', playerId: 'p1' })).ok, false);
+    assert.deepEqual(session.resumeLinksFor, []);
+});
+
+test('createResumeLink answers with why the link couldn\'t be made', async () => {
+    const { session, invoke } = setup();
+    session.emit('rooms', ROOMS);
+
+    session.resumeLink = new Error('POST /api/host/resume-code answered 404');
+    const refused = await invoke('createResumeLink', { roomId: 'r1', playerId: 'p1' });
+    assert.equal(refused.ok, false);
+    assert.match(refused.error, /answered 404/);
+
+    session.resumeLink = null;
+    assert.equal((await invoke('createResumeLink', { roomId: 'r1', playerId: 'p1' })).ok, false);
+});
+
+test('createResumeLink rejects a malformed player', async () => {
+    const { session, invoke } = setup();
+    session.emit('rooms', ROOMS);
+
+    for (const player of [undefined, null, 'p1', [], {}, { roomId: 'r1' }, { roomId: 'r1', playerId: 7 }]) {
+        await assert.rejects(invoke('createResumeLink', player), TypeError);
+    }
+    assert.deepEqual(session.resumeLinksFor, []);
 });
 
 // --- Opening links ---

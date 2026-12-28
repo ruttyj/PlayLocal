@@ -45,7 +45,8 @@ flowchart LR
 | `POST /api/identity/resume` | none (rate limited) | `{ code }` | 204; sets `play_id` to the guest the code is for. 404 `not_found` when it has expired, was used or never existed |
 | `GET /api/rooms` | cookie | | `{ rooms }`: the caller's open rooms |
 | `POST /api/rooms` | cookie | `{ gameId?, options? }` | `{ room }` (runs `create`) |
-| `POST /api/rooms/join` | cookie | `{ code }` | `{ room }` (finds the open room by code, runs `join`) |
+| `POST /api/rooms/join` | cookie | `{ code }` | `{ room }` (finds the open room by code, runs `join`). 409 `wrong_status` or `seat_moved` with `awaySeats` while a match is on or its results show |
+| `POST /api/rooms/take-seat` | cookie | `{ code, seat }` | `{ room }` (finds the open room by code, runs `takeSeat`): the caller carries on in the seat of a player who is away |
 | `GET /api/rooms/:roomId` | cookie, member or server host | | `{ room: RoomView }` (404 otherwise) |
 | `GET /api/rooms/:roomId/match` | cookie, seated | | `{ match: MatchUpdate }` |
 | `POST /api/rooms/:roomId/actions/:name` | cookie | action body | `{ room, ...extra }` |
@@ -55,10 +56,11 @@ flowchart LR
 | `DELETE /api/presets/:gameId/:presetId` | cookie | | `{ presets }` (404 for anyone else's) |
 | `GET /api/host/rooms` | `Bearer <host token>` | | `{ rooms: HostRoomSummary[] }` |
 | `PUT /api/host/public-url` | `Bearer <host token>` | `{ publicUrl: string \| null }` | `{ publicUrl }` (origin only) |
+| `POST /api/host/resume-code` | `Bearer <host token>` | `{ playerId }` | `{ code, lifetimeMs }`: a resume code for a guest who lost their sign-in. 404 `player_not_found` for an unknown guest |
 | `GET /api/voice/ice-servers` | cookie | | `{ iceServers: IceServerView[] }` for voice chat: STUN, plus TURN with short-lived credentials when configured. `Cache-Control: no-store` |
 | `GET /*` | none | | the built web client, with SPA fallback |
 
-Errors always use the `ErrorBody` shape: `{ code, message, gameError? }`.
+Errors always use the `ErrorBody` shape: `{ code, message, gameError?, awaySeats? }`.
 
 ## WebSocket messages
 
@@ -211,6 +213,7 @@ classDiagram
         +string code
         +string message
         +gameError  code and message
+        +awaySeats  seat and displayName pairs
     }
     RoomView *-- MemberView
     RoomView *-- MatchSummary
@@ -233,6 +236,8 @@ Two different ids name a player: `playerId` is the guest's UUID, used for rooms 
 | Option numbers | whole, absolute value at most 1,000,000 |
 | Open rooms per guest host | 3 (the server host has no cap) |
 | Resume code (`RESUME_CODE_LIFETIME_MS`) | 5 minutes, one use, one per guest |
+| Resume code from the server host (`HOST_RESUME_CODE_LIFETIME_MS`) | 30 minutes, one use, one per guest |
+| Away before another device can take the seat (`SEAT_FREE_AFTER_MS`) | 30 seconds |
 | Voice SDP (`MAX_VOICE_SDP_LENGTH`) | 12 KiB |
 
 `validateGameCommand` also refuses a command that carries `playerId`: the server sets it from the sender's seat, so a client can't act for another seat.
@@ -256,7 +261,9 @@ Two different ids name a player: `playerId` is the guest's UUID, used for rooms 
 | `too_many_presets` | 409 | the player already has 20 presets for the game |
 | `preset_name_taken` | 409 | the player already has a preset of that name for the game |
 | `wrong_status` | 409 | action not allowed in the room's status |
-| `player_not_found` | 404 | kick target isn't in the room |
+| `player_not_found` | 404 | kick target isn't in the room, nobody has the seat to take, or no such guest for a resume code |
+| `seat_in_use` | 409 | the player whose seat it is hasn't been away long enough |
+| `seat_moved` | 403 / 409 | another device took over the caller's seat: 403 to a subscribe, 409 to a join |
 | `unknown_action` | 404 | no such room action |
 | `unknown_game` | 409 | server doesn't host that game |
 | `voice_off` | 409 | `voiceJoin` while voice chat is off for the room |

@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { ERROR_CODE, HOST_COOKIE, IDENTITY_COOKIE, LIMITS } from '@play/protocol';
-import { HttpClient, startTestServer } from '../support/httpHarness.js';
+import { HttpClient, RealtimeClient, startTestServer } from '../support/httpHarness.js';
 import { TEST_HOST_TOKEN } from '../support/serviceFixture.js';
 
 // Continuing on another device: a guest makes a one-time code on one device, and the device that
-// brings it back is signed in as the same guest.
+// brings it back is signed in as the same guest. The host can make one too, for a guest who has no
+// signed-in device left.
 
 let clock;
 let server;
@@ -29,6 +30,16 @@ async function makeCode(device) {
 }
 
 const redeem = (device, code) => device.post('/api/identity/resume', { code });
+
+/** Asks for a code the way the launcher does. Returns { status, body }. */
+async function makeHostCode(playerId, hostToken = TEST_HOST_TOKEN) {
+    const response = await fetch(`${server.baseUrl}/api/host/resume-code`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${hostToken}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ playerId }),
+    });
+    return { status: response.status, body: await response.json() };
+}
 
 describe('continuing on another device', () => {
     it('signs the other device in as the same guest, and leaves the first signed in', async () => {
@@ -104,7 +115,7 @@ describe('continuing on another device', () => {
 
         const expected = {
             code: ERROR_CODE.NOT_FOUND,
-            message: 'That code has expired or was already used. Make a new one on your other device.',
+            message: 'That code has expired or was already used. Make a new one on your other device, or ask the host for a link.',
         };
         for (const code of [used, expired, `${playerId}.guess`, '', undefined, null, 7, { toString: 1 }]) {
             const response = await redeem(newDevice(), code);
@@ -145,5 +156,75 @@ describe('continuing on another device', () => {
         }
         assert.equal(statuses.at(-2), 404);
         assert.equal(statuses.at(-1), 429);
+    });
+});
+
+describe('a code the host makes for a guest', () => {
+    // The time limit is for a socket that stays open: waiting for it to close would never end.
+    it('signs a new device in as the guest, and ends their old sign-in there and then', { timeout: 5000 }, async () => {
+        const oldPhone = newDevice();
+        const newPhone = newDevice();
+        const sam = await oldPhone.identify('Sam');
+        const oldSocket = await RealtimeClient.connect(server.baseUrl, oldPhone);
+        const oldSocketClosed = new Promise((resolve) => oldSocket.onClose(resolve));
+
+        const { status, body } = await makeHostCode(sam.playerId);
+        assert.equal(status, 200);
+        assert.equal(body.lifetimeMs, LIMITS.HOST_RESUME_CODE_LIFETIME_MS);
+        assert.equal((await redeem(newPhone, body.code)).status, 204);
+
+        assert.deepEqual((await newPhone.get('/api/identity')).body, sam);
+        assert.equal((await oldPhone.get('/api/identity')).status, 401);
+        await oldSocketClosed;
+    });
+
+    it('leaves everyone else\'s sign-in and sockets alone', async () => {
+        const sam = await newDevice().identify('Sam');
+        const other = newDevice();
+        await other.identify('Mia');
+        const socket = await RealtimeClient.connect(server.baseUrl, other);
+
+        await redeem(newDevice(), (await makeHostCode(sam.playerId)).body.code);
+
+        assert.equal((await other.get('/api/identity')).status, 200);
+        socket.send({ type: 'ping' });
+        await socket.next((message) => message.type === 'pong');
+        socket.close();
+    });
+
+    it('changes nothing until someone opens it', async () => {
+        const phone = newDevice();
+        const sam = await phone.identify('Sam');
+        const socket = await RealtimeClient.connect(server.baseUrl, phone);
+
+        await makeHostCode(sam.playerId);
+
+        assert.deepEqual((await phone.get('/api/identity')).body, sam);
+        socket.send({ type: 'ping' });
+        await socket.next((message) => message.type === 'pong');
+        socket.close();
+    });
+
+    it('works once, until it runs out or a newer one replaces it', async () => {
+        const { playerId } = await newDevice().identify('Sam');
+        const { code: first } = (await makeHostCode(playerId)).body;
+        const { code: second } = (await makeHostCode(playerId)).body;
+        assert.equal((await redeem(newDevice(), first)).status, 404);
+
+        advance(LIMITS.HOST_RESUME_CODE_LIFETIME_MS - 1);
+        assert.equal((await redeem(newDevice(), second)).status, 204);
+        assert.equal((await redeem(newDevice(), second)).status, 404);
+
+        const { code: late } = (await makeHostCode(playerId)).body;
+        advance(LIMITS.HOST_RESUME_CODE_LIFETIME_MS);
+        assert.equal((await redeem(newDevice(), late)).status, 404);
+    });
+
+    it('needs the host token and a guest that exists', async () => {
+        const { playerId } = await newDevice().identify('Sam');
+        assert.equal((await makeHostCode(playerId, 'wrong')).status, 403);
+        assert.equal((await makeHostCode('nobody')).body.code, ERROR_CODE.PLAYER_NOT_FOUND);
+        assert.equal((await makeHostCode(undefined)).body.code, ERROR_CODE.BAD_REQUEST);
+        assert.equal((await makeHostCode({ id: playerId })).body.code, ERROR_CODE.BAD_REQUEST);
     });
 });

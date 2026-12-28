@@ -990,7 +990,6 @@ button.pc-discard {
 .pc-hand__empty {
     display: grid;
     place-items: center;
-    height: 90px;
     color: var(--tx-2);
     font-size: 13px;
 }

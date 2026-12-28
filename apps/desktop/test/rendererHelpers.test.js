@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { errorMessage } from '../src/renderer/errorMessage.js';
 import { describeHosting, isServerUp, isSessionRunning, isStartingUp } from '../src/renderer/hostingStatus.js';
-import { describeRoom, describeTotals, formatRoomCode } from '../src/renderer/roomList.js';
+import { describeResumeLink, describeRoom, describeTotals, formatRoomCode, isLinkCurrent } from '../src/renderer/roomList.js';
 
 const ALL_STATUSES = ['idle', 'starting-server', 'starting-tunnel', 'hosting', 'tunnel-restarting', 'stopping', 'failed'];
 
@@ -73,6 +73,35 @@ test('describeRoom words the game, status and player counts', () => {
 test('describeTotals counts rooms and players', () => {
     assert.equal(describeTotals([]), '0 rooms, 0 players');
     assert.equal(describeTotals([ROOM, { ...ROOM, players: 3 }]), '2 rooms, 4 players');
+});
+
+// --- Way-back links ---
+
+const LINK = {
+    url: 'https://calm-river-1234.trycloudflare.com/r/ABCD?resume=p1.secret',
+    tunnelUrl: 'https://calm-river-1234.trycloudflare.com',
+    lifetimeMs: 30 * 60 * 1000,
+    expiresAt: new Date(2026, 0, 1, 21, 45).getTime(),
+};
+
+test('a way-back link counts only on the address it was made on', () => {
+    assert.equal(isLinkCurrent(null, null), false);
+    assert.equal(isLinkCurrent(LINK, LINK.tunnelUrl), true);
+    assert.equal(isLinkCurrent(LINK, null), false);
+    assert.equal(isLinkCurrent(LINK, 'https://bold-lake-5678.trycloudflare.com'), false);
+
+    const localLink = { ...LINK, tunnelUrl: null };
+    assert.equal(isLinkCurrent(localLink, null), true);
+    assert.equal(isLinkCurrent(localLink, LINK.tunnelUrl), false);
+});
+
+test('describeResumeLink says how long the link works and who it makes you', () => {
+    const text = describeResumeLink(LINK, 'Mia');
+
+    // "9:45 PM" or "21:45", as the computer writes times.
+    assert.match(text, /^Works once, for 30 minutes, until \S*:45.*\. Whoever opens it plays as Mia/);
+    assert.doesNotMatch(text, /this computer/);
+    assert.match(describeResumeLink({ ...LINK, tunnelUrl: null }, 'Mia'), /only opens on this computer/);
 });
 
 // --- Errors ---

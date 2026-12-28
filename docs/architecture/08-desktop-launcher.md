@@ -40,6 +40,7 @@ classDiagram
         +retry()
         +getState() snapshot
         +getHostSeatUrl()
+        +createResumeLink(player)
         events: state, log, url-changed, rooms
     }
     class ServerProcess {
@@ -189,6 +190,7 @@ The renderer is treated as **untrusted**. It runs sandboxed with context isolati
 | `launcher:start`, `launcher:stop`, `launcher:retry` | `launcher:state` |
 | `launcher:get-state`, `launcher:get-rooms` | `launcher:url-changed` |
 | `launcher:open-host-seat`, `launcher:open-external` (https only) | `launcher:rooms` |
+| `launcher:create-resume-link` (only for a player in the room list) | |
 | `launcher:get-settings`, `launcher:save-settings` | `launcher:power-status` |
 | `launcher:choose-data-dir`, `launcher:reset-data-dir`, `launcher:open-data-dir` | `launcher:update-status` |
 | `launcher:get-update-status`, `launcher:download-update`, `launcher:install-update` | |
@@ -206,12 +208,15 @@ flowchart TB
     LA --> HP["HostingPanel"]
     HP --> Share["SharePanel<br/>(link + QrCode)"]
     HP --> Seat["HostSeatPanel<br/>(open my seat)"]
-    HP --> RoomsP["RoomsPanel<br/>(open rooms)"]
+    HP --> RoomsP["RoomsPanel<br/>(open rooms and their players)"]
+    RoomsP --> RP["RoomPlayer<br/>(way-back link + QrCode)"]
     LA --> Set["SettingsPanel<br/>(port, data folder, voice relay, updates)"]
     Hooks["launcherHooks.js<br/>(subscribe to window.launcher pushes)"] --> LA
 ```
 
 Pure helpers (`hostingStatus.js`, `roomList.js`, `errorMessage.js`) turn session snapshots into what the panels show, and are unit-tested.
+
+**Way-back links.** Each player in the rooms panel has a "Way-back link" button, for when their browser no longer knows them. The main process asks the server for a one-time code and answers with `<share link>/r/<code>?resume=<one-time code>`, which works for 30 minutes ([chapter 4](04-server.md#identity-and-security)). The page shows it as a QR code, as text and to copy, and hides it once the share link has changed, since it points at the old address. While the tunnel is down the link is on `localhost`, and the panel says so.
 
 ## Build and packaging
 

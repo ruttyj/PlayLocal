@@ -7,9 +7,9 @@ Some state lives outside the database:
 | In memory | Why it isn't stored |
 |---|---|
 | Live `GameRuntime`s (`MatchService`'s `live` map) | a cache: rebuilt from the database by replay whenever it is missing |
-| Presence (`PresenceService`) | "online" is a fact about open sockets, which a restart closes anyway |
+| Presence (`PresenceService`) | "online", and since when someone has been away, are facts about open sockets, which a restart closes anyway |
 | Voice sessions (`VoiceService`) | a voice session is a peer connection between open sockets, which a restart closes anyway |
-| Resume codes (`IdentityService`) | each stands for a guest's cookie, whose token the database never sees; a restart only costs making a new one |
+| Resume codes (`IdentityService`) | each signs a device in as a guest, mostly with that guest's own cookie, whose token the database never sees; a restart only costs making a new one |
 | Room sequence numbers (`RoomChannels`) | tied to the boot's epoch; a new epoch makes every client resync |
 
 ## Entity-relationship diagram
@@ -60,7 +60,7 @@ erDiagram
         TEXT game_version
         TEXT seed
         TEXT options_json
-        TEXT seats_json "[{ seat, playerId }]"
+        TEXT seats_json "[{ seat, playerId, formerPlayerIds? }]"
         TEXT status "active | finished | abandoned"
         TEXT started_at
         TEXT ended_at
@@ -98,7 +98,7 @@ Indexes: `rooms_open_code` (a *partial* unique index on `code WHERE status <> 'c
 Notes on the design:
 
 - **Players are guests.** No email or password; a player is a display name plus a token hash.
-- **`seats_json` on the match** records who sat where at the start, so a match replays and reports results correctly even after the room's members change.
+- **`seats_json` on the match** records who sits where, so a match replays and reports results correctly even after the room's members change. When another guest takes over a seat, it names them and keeps who had it before in `formerPlayerIds`.
 - **`rooms.version`** lets clients order room snapshots.
 - **Closed rooms and finished matches are kept** as history.
 

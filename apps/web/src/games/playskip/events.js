@@ -15,6 +15,11 @@ export function isClearMove(event) {
         && event.to === 'deck';
 }
 
+/** A card drawn into a hand. */
+export function isDraw(event) {
+    return event.type === 'cardMoved' && event.from === 'deck' && event.to.startsWith('hand:');
+}
+
 /**
  * The events split so a pile clearing waits for the card that completed it: [before, clear...].
  * A batch with no clearing comes back as one segment. Each clearing starts a new segment, which

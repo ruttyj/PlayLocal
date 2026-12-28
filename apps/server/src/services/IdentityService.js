@@ -13,7 +13,8 @@ import { newId, newToken } from '../lib/random.js';
 // when the server restarts with a new token.
 //
 // A guest continues on another device with a resume code: a one-time stand-in for their identity
-// cookie. The codes live in memory only, since they hold the token the database never sees.
+// cookie. The codes live in memory only, since they hold the token the database never sees. The
+// server host can make one for a guest who has no cookie left; that one gives them a new token.
 //
 // A caller is { playerId, displayName, isServerHost }.
 
@@ -25,15 +26,20 @@ export class IdentityService {
     #sessionSecret;
     #hostToken;
     #now;
-    // Map code -> { playerId, cookieValue, expiresAt }
+    #onSignInReplaced;
+    // Map code -> { playerId, cookieValue, expiresAt }; cookieValue is null for a host-made code
     #resumeCodes = new Map();
 
-    /** `players` is the PlayerRepository; `now()` returns a Date. */
-    constructor({ players, sessionSecret, hostToken, now = () => new Date() }) {
+    /**
+     * `players` is the PlayerRepository; `now()` returns a Date. `onSignInReplaced(playerId)` is
+     * called when a guest gets a new token: whatever they have open came in on the old one.
+     */
+    constructor({ players, sessionSecret, hostToken, now = () => new Date(), onSignInReplaced = () => {} }) {
         this.#players = players;
         this.#sessionSecret = sessionSecret;
         this.#hostToken = hostToken;
         this.#now = now;
+        this.#onSignInReplaced = onSignInReplaced;
     }
 
     // --- Guests ---------------------------------------------------------
@@ -101,28 +107,61 @@ export class IdentityService {
      * is "<playerId>.<random>": a device can tell whose code it is without spending it.
      */
     issueResumeCode(playerId, cookieHeader) {
-        this.#dropResumeCodes(playerId);
-
-        const code = `${playerId}.${newToken()}`;
-        this.#resumeCodes.set(code, {
-            playerId,
-            cookieValue: parseCookieHeader(cookieHeader).get(IDENTITY_COOKIE),
-            expiresAt: this.#now().getTime() + LIMITS.RESUME_CODE_LIFETIME_MS,
-        });
-        return code;
+        const cookieValue = parseCookieHeader(cookieHeader).get(IDENTITY_COOKIE);
+        return this.#keepResumeCode(playerId, cookieValue, LIMITS.RESUME_CODE_LIFETIME_MS);
     }
 
-    /** Spends a resume code. Returns the identity cookie's value it stands for. */
+    /**
+     * A resume code the server host makes for a guest who lost their sign-in, replacing that guest's
+     * last code. Their sign-in changes when the code is spent, not before, so an unused one does
+     * nothing.
+     */
+    issueHostResumeCode(playerId) {
+        if (!this.#players.get({ id: playerId })) {
+            throw new ActionError(404, ERROR_CODE.PLAYER_NOT_FOUND, 'There is no such player');
+        }
+        return this.#keepResumeCode(playerId, null, LIMITS.HOST_RESUME_CODE_LIFETIME_MS);
+    }
+
+    /** Spends a resume code. Returns the identity cookie's value for the guest it stands for. */
     redeemResumeCode(code) {
         const resume = this.#resumeCodes.get(code);
         this.#resumeCodes.delete(code);
         if (!resume || resume.expiresAt <= this.#now().getTime()) {
-            throw new ActionError(404, ERROR_CODE.NOT_FOUND, 'That code has expired or was already used. Make a new one on your other device.');
+            throw new ActionError(
+                404,
+                ERROR_CODE.NOT_FOUND,
+                'That code has expired or was already used. Make a new one on your other device, or ask the host for a link.',
+            );
+        }
+
+        if (resume.cookieValue === null) {
+            return this.#replaceSignIn(resume.playerId);
         }
         return resume.cookieValue;
     }
 
     // --- Helpers --------------------------------------------------------
+
+    /** Keeps a new resume code for the guest instead of the one they had. Returns the code. */
+    #keepResumeCode(playerId, cookieValue, lifetimeMs) {
+        this.#dropResumeCodes(playerId);
+
+        const code = `${playerId}.${newToken()}`;
+        this.#resumeCodes.set(code, { playerId, cookieValue, expiresAt: this.#now().getTime() + lifetimeMs });
+        return code;
+    }
+
+    /**
+     * Gives the guest a new token, since the database can't tell the one they had. Every cookie with
+     * the old one stops working. Returns the new cookie's value.
+     */
+    #replaceSignIn(playerId) {
+        const token = newToken();
+        this.#players.update({ id: playerId }, { tokenHash: sha256(token) });
+        this.#onSignInReplaced(playerId);
+        return this.identityCookieValue(playerId, token);
+    }
 
     /** Forgets this guest's resume code and every expired one, so the map stays small. */
     #dropResumeCodes(playerId) {

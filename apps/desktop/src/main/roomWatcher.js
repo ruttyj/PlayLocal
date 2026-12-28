@@ -11,6 +11,13 @@ import { HOST_REQUEST_TIMEOUT_MS, hostApiUrl, hostAuthHeaders } from './hostApi.
 export const DEFAULT_POLL_INTERVAL_MS = 3000;
 
 /**
+ * @typedef {object} RoomPlayer
+ * @property {string} playerId
+ * @property {string} displayName
+ * @property {boolean} online      connected right now
+ */
+
+/**
  * What the Rooms panel shows for one room (the server's HostRoomSummary).
  * @typedef {object} RoomSummary
  * @property {string} id
@@ -20,6 +27,7 @@ export const DEFAULT_POLL_INTERVAL_MS = 3000;
  * @property {string} status       the room's status, e.g. 'lobby'
  * @property {number} players      members in the room
  * @property {number} online       members connected right now
+ * @property {RoomPlayer[]} members  in seat order
  * @property {string | null} matchStatus  the latest match's status, null before the first
  */
 
@@ -43,6 +51,29 @@ function toCount(value) {
         return /** @type {number} */ (value);
     }
     return 0;
+}
+
+/**
+ * @param {unknown} members
+ * @returns {RoomPlayer[]}
+ */
+function readMembers(members) {
+    if (!Array.isArray(members)) {
+        return [];
+    }
+
+    const players = [];
+    for (const member of members) {
+        if (typeof member?.playerId !== 'string') {
+            continue;
+        }
+        players.push({
+            playerId: member.playerId,
+            displayName: String(member.displayName),
+            online: member.online === true,
+        });
+    }
+    return players;
 }
 
 /**
@@ -71,6 +102,7 @@ export function readRoomSummaries(rooms) {
             status: String(room.status),
             players: toCount(room.players),
             online: toCount(room.online),
+            members: readMembers(room.members),
             matchStatus: typeof room.matchStatus === 'string' ? room.matchStatus : null,
         });
     }

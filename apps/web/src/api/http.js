@@ -1,14 +1,18 @@
 // JSON over fetch to the Play server's /api routes. Same origin, so the httpOnly identity cookie
 // rides along on its own; the client never reads it.
 
-/** A refused request: `status` (HTTP), `code` (protocol ERROR_CODE) and a sentence for people. */
+/**
+ * A refused request: `status` (HTTP), `code` (protocol ERROR_CODE) and a sentence for people. When
+ * a match is on, a refused join also has `awaySeats`, the seats whose players are away.
+ */
 export class ApiError extends Error {
-    constructor({ status, code, message, gameError }) {
+    constructor({ status, code, message, gameError, awaySeats }) {
         super(message || 'Something went wrong');
         this.name = 'ApiError';
         this.status = status;
         this.code = code ?? 'internal';
         this.gameError = gameError ?? null;
+        this.awaySeats = awaySeats ?? [];
     }
 }
 

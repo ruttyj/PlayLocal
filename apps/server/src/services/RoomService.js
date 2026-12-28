@@ -62,22 +62,88 @@ export class RoomService {
     /**
      * Seats the caller in the lowest free seat. body: { code }, which must be the room's: the code
      * is the secret that lets someone in. Joining a room you're already in changes nothing, in any
-     * status (a reconnecting player); otherwise only in the lobby.
+     * status (a reconnecting player); otherwise only in the lobby. During a match the refusal lists
+     * the seats whose players are away, since one of them may be the caller's (takeSeat).
      */
     join(work, { code }) {
-        if (work.room.code !== code || work.room.status === ROOM_STATUS.CLOSED) {
-            throw new ActionError(404, ERROR_CODE.ROOM_NOT_FOUND, 'Room not found');
-        }
+        this.#requireCode(work, code);
         if (work.findCallerMember()) {
             return;
         }
 
-        work.requireStatus([ROOM_STATUS.LOBBY]);
+        if (work.room.status !== ROOM_STATUS.LOBBY) {
+            throw this.#lateJoinError(work);
+        }
         const members = work.listMembers();
         if (members.length >= LIMITS.ROOM_MAX_MEMBERS) {
             throw new ActionError(409, ERROR_CODE.ROOM_FULL, 'The room is full');
         }
         work.addMember({ playerId: work.caller.playerId, seat: lowestFreeSeat(members), role: MEMBER_ROLE.PLAYER });
+    }
+
+    /**
+     * Puts the caller in the seat of a player who is away from a match: the way back for someone
+     * whose browser lost its sign-in, such as when the server's address changed. body: { code, seat }.
+     * The room's code is all it asks for, so only the seat moves (its cards, the host's role, a host
+     * mute), never the old guest's sign-in, which would open their other rooms and saved options too.
+     */
+    takeSeat(work, { code, seat }) {
+        this.#requireCode(work, code);
+        if (work.findCallerMember()) {
+            return;
+        }
+
+        const member = work.listMembers().find((candidate) => candidate.seat === seat);
+        if (!member) {
+            throw new ActionError(404, ERROR_CODE.PLAYER_NOT_FOUND, 'Nobody has that seat');
+        }
+        if (!this.#isAway(work, member)) {
+            throw new ActionError(409, ERROR_CODE.SEAT_IN_USE, `${member.displayName}'s seat is in use`);
+        }
+
+        const { playerId } = work.caller;
+        // Out first: a room has each seat once.
+        work.removeMember(member.playerId);
+        work.addMember({ playerId, seat, role: member.role, voiceMuted: member.voiceMuted });
+        if (work.room.hostPlayerId === member.playerId) {
+            work.updateRoom({ hostPlayerId: playerId });
+        }
+        this.#matches.moveSeat(work, seat, playerId);
+    }
+
+    #requireCode(work, code) {
+        if (work.room.code !== code || work.room.status === ROOM_STATUS.CLOSED) {
+            throw new ActionError(404, ERROR_CODE.ROOM_NOT_FOUND, 'Room not found');
+        }
+    }
+
+    /** The 409 for a stranger while a match is on or its results show. */
+    #lateJoinError(work) {
+        const awaySeats = [];
+        for (const member of work.listMembers()) {
+            if (this.#isAway(work, member)) {
+                awaySeats.push({ seat: member.seat, displayName: member.displayName });
+            }
+        }
+
+        const { id, status } = work.room;
+        if (this.#matches.hasLostSeat(id, work.caller.playerId)) {
+            const message = 'Your seat is being played from another device now';
+            return new ActionError(409, ERROR_CODE.SEAT_MOVED, message, { status, awaySeats });
+        }
+        return new ActionError(409, ERROR_CODE.WRONG_STATUS, `Not allowed while the room is ${status}`, { status, awaySeats });
+    }
+
+    /** Whether nobody has been on the member's seat for SEAT_FREE_AFTER_MS. */
+    #isAway(work, member) {
+        const awaySince = this.#presence.awaySince(work.room.id, member.playerId);
+        if (awaySince === null) {
+            return false;
+        }
+
+        // Someone who has only just taken the seat may not have connected yet.
+        const since = Math.max(awaySince, Date.parse(member.joinedAt));
+        return Date.parse(work.timestamp()) - since >= LIMITS.SEAT_FREE_AFTER_MS;
     }
 
     #requireGuestMayHost(caller) {

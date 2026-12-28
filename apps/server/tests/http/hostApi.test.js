@@ -97,12 +97,12 @@ describe('/api/host', () => {
         assert.equal((await hostRequest('PUT', '/public-url', { body: {} })).status, 400);
     });
 
-    it('GET /rooms lists every open room with its game name and player counts, without a player', async () => {
+    it('GET /rooms lists every open room with its game name and players, without being a player', async () => {
         const host = newClient();
-        await host.identify('Host', TEST_HOST_TOKEN);
+        const { playerId: hostId } = await host.identify('Host', TEST_HOST_TOKEN);
         const { room } = (await host.post('/api/rooms', { gameId: 'climb' })).body;
         const guest = newClient();
-        await guest.identify('Guest');
+        const { playerId: guestId } = await guest.identify('Guest');
         await guest.post('/api/rooms/join', { code: room.code });
 
         const response = await hostRequest('GET', '/rooms');
@@ -117,6 +117,10 @@ describe('/api/host', () => {
             status: 'lobby',
             players: 2,
             online: 0,
+            members: [
+                { playerId: hostId, displayName: 'Host', online: false },
+                { playerId: guestId, displayName: 'Guest', online: false },
+            ],
             matchStatus: null,
         });
     });

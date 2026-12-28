@@ -24,6 +24,11 @@ export function createRoomActions(rooms) {
         allowedStatuses: OPEN_STATUSES,
         handle: (work, body) => rooms.join(work, body),
     });
+    actions.add(ROOM_ACTION.TAKE_SEAT, {
+        access: 'anyone',
+        allowedStatuses: [PLAYING, FINISHED],
+        handle: (work, body) => rooms.takeSeat(work, body),
+    });
     actions.add(ROOM_ACTION.LEAVE, {
         access: 'member',
         allowedStatuses: OPEN_STATUSES,

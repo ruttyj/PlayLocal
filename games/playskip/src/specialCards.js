@@ -106,6 +106,16 @@ const definitionPlayed = (definition, operation) => {
 // A build pile climbs 1 -> TOP_NUMBER, then is cleared.
 const TOP_NUMBER = 12;
 
+// Whether a card, from its definition, may go on a build pile at `value` (0 to 11, where 0 is empty): a
+// number only when it is the next one, and a special card on any pile, though its operation may rule out
+// an empty one.
+const fitsPile = (value, { number, operation }) => {
+    if (operation === undefined) {
+        return number === value + 1;
+    }
+    return value > 0 || OPERATIONS[operation].fitsEmptyPile;
+};
+
 // What a card makes of a build pile at `value` (0 to 11, where 0 is empty): { value, isComplete }.
 //   definition  the one it is played by (see definitionPlayed). A special card has { operation,
 //               amount }; a number moves the pile on by 1, as a +1 does.
@@ -155,6 +165,7 @@ export {
     specialCardsIn,
     choicesOf,
     definitionPlayed,
+    fitsPile,
     playResult,
     replaceWilds,
 };

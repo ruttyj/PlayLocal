@@ -4,7 +4,7 @@ A mobile-first React app built with Vite. The server serves the built client fro
 
 **The client holds no game rules.** It depends on `@play/protocol` and `@play/ui-kit`. Everything about a match (the view, the legal moves, the card definitions) comes from the server in each `MatchUpdate`.
 
-One file is shared with a game: `@play/game-playskip/special-cards`, what each of PlaySkip's special cards does to a number. The deck editor offers its operations before there is a match, and the table shows what a play would make of each pile. Functions can't be sent in a view, and a copy here would have to be kept in step. The file imports nothing, so no other rules come with it, and the server still decides every move.
+One file is shared with a game: `@play/game-playskip/special-cards`, what each of PlaySkip's special cards does to a number and which cards fit a build pile. The deck editor offers its operations before there is a match, and the table shows what a play would make of each pile and what can follow it before the server has answered. Functions can't be sent in a view, and a copy here would have to be kept in step. The file imports nothing, so no other rules come with it, and the server still decides every move.
 
 ## Source layout
 
@@ -21,7 +21,7 @@ apps/web/src/
   match/                MatchScreen, ResumeSheet, Results, ranking, useFinalMoment, matchPlayers
   games/                registry.js, useGamePlugin.jsx, one folder per game table
   voice/                voice chat: voiceStore, VoiceMesh (WebRTC), SpeakingMeter, useVoice, VoiceButton, VoiceSheet, VoiceAudio
-  components/           NameSheet, ReconnectBanner, TopBar, Skeletons, ErrorBoundary, ...
+  components/           NameSheet, AwaySeats, ReconnectBanner, TopBar, Skeletons, ErrorBoundary, ...
 ```
 
 ## Component structure
@@ -41,6 +41,7 @@ flowchart TB
     JR -->|"status playing,<br/>or final moment"| MS["MatchScreen"]
     JR -->|"status finished"| Results
     JR -->|"removed / closed"| Notice
+    JR -->|"match in progress"| AS["Notice with AwaySeats<br/>(take your seat back)"]
     Lobby --> GS["GameSheet<br/>(pick a game)"]
     Lobby --> OF["OptionsForm"]
     Lobby --> IS["InviteSheet<br/>(link + QR)"]
@@ -156,6 +157,17 @@ The launcher opens `http://localhost:<port>/?hostToken=...`. `captureHostTokenFr
 - **401**: the token is good, but there is no guest yet. The name sheet sends the token together with the name.
 - **403**: the token is stale (the server restarted). It is dropped and the player carries on as a guest.
 
+### Coming back into a match
+
+A browser that lost its sign-in, such as when the tunnel came back on a new address, is a stranger to the room. There are two ways back:
+
+- **From the page.** While a match is on, the refused join lists the seats whose players are away, and "Match in progress" offers them under "Were you playing?" (`AwaySeats`). Picking one and confirming calls `POST /api/rooms/take-seat`, and the match opens on that seat. The list is asked for again every 5 seconds, along with the join.
+- **With a link from the host.** The launcher makes a one-time link for a player ([chapter 8](08-desktop-launcher.md#renderer)). It opens as the links below do, and brings back their name, saved options and other rooms as well.
+
+The others at the table see a toast, "Jo is back in the game." or "Bob took over Mia's seat." (`describeSeatChanges`). The device that lost the seat sees "Your seat moved" and opens the room again only on a tap: by itself, a phone left on the table would take a new seat in the next lobby.
+
+A link from the host also signs its player out everywhere else. A refused socket can't say why, so while the connection is down `RoomRoute` asks every 5 seconds who this device is, and shows the name sheet once the server no longer knows it.
+
 ### Continuing on another device
 
 The phone button in the match's top bar opens `ResumeSheet`: a QR code of the room's invite link with a one-time code in it, `/r/K7Q4?resume=<playerId>.<random>`. While the sheet stays open it asks for a new code every 2.5 minutes, so the one on screen never expires.
@@ -232,6 +244,8 @@ flowchart LR
 - **`model/picks.js` mirrors one server rule** (the payment total) so the sheet can explain a problem before sending. The server still decides.
 
 PlaySkip and PlayFlip follow the same pattern with their own model, hooks and components. A PlaySkip ± has two moves onto each build pile, so while one is selected or dragged every pile is split into two halves, each a button and a drop place of its own (`build:2:MINUS` and `build:2:PLUS`, see `targeting.js`). In PlaySkip a player who is asked to approve an undo has legal moves in somebody else's turn, so its table and its cues (`cues` in the registry) tell whose turn it is from `view.turn.playerId`, not from having moves.
+
+PlaySkip's table doesn't wait for the server between plays. A card is drawn on its pile as soon as it is put there, and the next one can be played from what is drawn (`onTheirWay.js`). `useCommandSender` still sends one command at a time: a play that waits goes out once the one before is accepted and the server's new `legalMoves` have it. If a play fails, it and all those waiting go back.
 
 ## Voice chat
 

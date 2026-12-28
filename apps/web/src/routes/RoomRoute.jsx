@@ -1,22 +1,24 @@
 // /r/:code, the link friends open (B1). The lobby's shape loads at once behind the name sheet;
 // once the caller has a name they join by code (a member re-entering changes nothing), the
 // socket subscribes, and the room's status picks the screen: lobby, match or results.
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { ERROR_CODE, ROOM_STATUS } from '@play/protocol';
 import { joinRoomByCode, useGames, useIdentity } from '@/api/queries.js';
 import { errorMessage } from '@/api/http.js';
+import { AwaySeats } from '@/components/AwaySeats.jsx';
 import { ConfirmSheet } from '@/components/ConfirmSheet.jsx';
 import { NameSheet } from '@/components/NameSheet.jsx';
 import { LobbySkeleton } from '@/components/Skeletons.jsx';
 import { useResumeExchange } from '@/identity/resumeCode.js';
 import { Lobby } from '@/lobby/Lobby.jsx';
 import { MatchScreen } from '@/match/MatchScreen.jsx';
+import { describeSeatChanges } from '@/match/matchPlayers.js';
 import { Results } from '@/match/Results.jsx';
 import { useFinalMoment } from '@/match/useFinalMoment.js';
-import { roomStore, useRoomEntry } from '@/realtime/roomStore.js';
+import { roomStore, useRoomEntry, useRoomStore } from '@/realtime/roomStore.js';
 import { useVoiceRoom } from '@/voice/useVoiceRoom.js';
 import { VoiceAudio } from '@/voice/VoiceAudio.jsx';
 
@@ -24,13 +26,19 @@ import { VoiceAudio } from '@/voice/VoiceAudio.jsx';
 // as soon as it ends (B1).
 const RETRY_JOIN_MS = 5000;
 
+// How often to ask who this device is while the live connection is down. A socket can't say why
+// the server refuses it, and one reason is a sign-in that a link from the host moved elsewhere.
+const RECHECK_IDENTITY_MS = 5000;
+
 // --- Messages instead of a room ---------------------------------------------------
 
-function Notice({ title, children, actionLabel = 'Go to start', onAction }) {
+/** `children` is the message; `extra` goes under it, above the button. */
+function Notice({ title, children, extra = null, actionLabel = 'Go to start', onAction }) {
     return (
         <main className="screen items-center justify-center text-center">
             <h1 className="display text-[34px] leading-tight">{title}</h1>
             <p className="max-w-[320px] text-sm text-tx-1">{children}</p>
+            {extra}
             <button type="button" className="btn-ghost mt-4 w-full max-w-[320px]" onClick={onAction}>
                 {actionLabel}
             </button>
@@ -38,11 +46,21 @@ function Notice({ title, children, actionLabel = 'Go to start', onAction }) {
     );
 }
 
-function JoinProblem({ error, onHome }) {
+/** Why the room didn't open. During a match, onSeated(room) and onSeatRefused() are AwaySeats'. */
+function JoinProblem({ error, code, onHome, onSeated, onSeatRefused }) {
+    const awaySeats = <AwaySeats code={code} seats={error.awaySeats} onSeated={onSeated} onRefused={onSeatRefused} />;
     if (error.code === ERROR_CODE.WRONG_STATUS) {
         return (
-            <Notice title="Match in progress" onAction={onHome}>
+            <Notice title="Match in progress" extra={awaySeats} onAction={onHome}>
                 This room is mid-game. Keep this page open: you&apos;ll join the lobby when the match ends.
+            </Notice>
+        );
+    }
+    if (error.code === ERROR_CODE.SEAT_MOVED) {
+        return (
+            <Notice title="Your seat moved" extra={awaySeats} onAction={onHome}>
+                Your seat is being played from another device now. Keep this page open: you&apos;ll join the lobby when the match
+                ends.
             </Notice>
         );
     }
@@ -67,8 +85,23 @@ function JoinProblem({ error, onHome }) {
     );
 }
 
+const RETRIED_CODES = [ERROR_CODE.WRONG_STATUS, ERROR_CODE.SEAT_MOVED, ERROR_CODE.ROOM_FULL, 'network'];
+
 function isWorthRetrying(error) {
-    return error?.code === ERROR_CODE.WRONG_STATUS || error?.code === ERROR_CODE.ROOM_FULL || error?.code === 'network';
+    return RETRIED_CODES.includes(error?.code);
+}
+
+/**
+ * Why the room didn't open, or null once it has. The query drops its error on every new try, so it
+ * is kept here: otherwise the page, and a question open on it, would close every RETRY_JOIN_MS.
+ */
+function useLastRefusal(join) {
+    const [refusal, setRefusal] = useState(null);
+    const latest = join.data ? null : (join.error ?? refusal);
+    if (latest !== refusal) {
+        setRefusal(latest);
+    }
+    return latest;
 }
 
 // --- The joined room ----------------------------------------------------------------
@@ -86,6 +119,18 @@ function useAbandonedMatchNotice(room) {
             toast('The match ended early. Back to the lobby.');
         }
     }, [room?.status, room?.match?.status]);
+}
+
+/** Toasts when another guest takes over a seat of the match: the name at the table may change. */
+function useSeatChangeNotice(room) {
+    const previousRoomRef = useRef(room);
+    useEffect(() => {
+        const sentences = describeSeatChanges(previousRoomRef.current, room);
+        previousRoomRef.current = room;
+        for (const sentence of sentences) {
+            toast(sentence);
+        }
+    }, [room]);
 }
 
 function useRoomSubscription(joinedRoom) {
@@ -114,10 +159,12 @@ function JoinedRoom({ code, identity }) {
         refetchOnWindowFocus: false,
         refetchInterval: (query) => (isWorthRetrying(query.state.error) ? RETRY_JOIN_MS : false),
     });
+    const refusal = useLastRefusal(join);
     useRoomSubscription(join.data);
     const entry = useRoomEntry(join.data?.id);
     const room = entry.room ?? join.data;
     useAbandonedMatchNotice(room);
+    useSeatChangeNotice(room);
     const finalMoment = useFinalMoment(room?.status, entry.match);
     // Joins voice chat on entering when the room has it on; out of the room means out of it too.
     useVoiceRoom(room ?? null, identity.playerId, !entry.removed && !entry.error);
@@ -129,12 +176,33 @@ function JoinedRoom({ code, identity }) {
         queryClient.removeQueries({ queryKey: joinKey });
         navigate('/');
     }
+    // Starts over like someone who has just opened the link: this device has no seat here now.
+    function openAgain() {
+        roomStore.getState().forget(room.id);
+        queryClient.resetQueries({ queryKey: joinKey });
+    }
 
-    if (join.error && !join.data) {
-        return <JoinProblem error={join.error} onHome={goHome} />;
+    if (refusal) {
+        return (
+            <JoinProblem
+                error={refusal}
+                code={code}
+                onHome={goHome}
+                onSeated={(seatedRoom) => queryClient.setQueryData(joinKey, seatedRoom)}
+                onSeatRefused={join.refetch}
+            />
+        );
     }
     if (!room) {
         return <LobbySkeleton />;
+    }
+    // Only on a tap: by itself, a phone left on the table would take a new seat in the lobby.
+    if (entry.error?.code === ERROR_CODE.SEAT_MOVED) {
+        return (
+            <Notice title="Your seat moved" onAction={openAgain} actionLabel="Open the room again">
+                Your seat is being played from another device now.
+            </Notice>
+        );
     }
     // A refused subscribe (not a member any more) means the same as being removed.
     if (entry.removed || entry.error) {
@@ -179,9 +247,9 @@ function JoinedRoom({ code, identity }) {
     );
 }
 
-// --- Continuing from another device ---------------------------------------------------
+// --- Continuing as the player a link is for -------------------------------------------
 
-/** What shows while a link from another device makes this one its player, or can't. */
+/** What shows while a link from another device, or from the host, makes this one its player, or can't. */
 function ResumeScreen({ resume, guest }) {
     const navigate = useNavigate();
     // Replaced, so going back doesn't open the room as whoever this device is now.
@@ -201,7 +269,7 @@ function ResumeScreen({ resume, guest }) {
                 open={resume.isAsking}
                 onOpenChange={goHome}
                 title={`Replace ${guest?.displayName} on this device?`}
-                description="You'll carry on as the player from your other device. The one on this device can't be brought back."
+                description="You'll carry on as the player this link is for. The one on this device can't be brought back."
                 confirmLabel="Replace"
                 isDanger
                 onConfirm={resume.replaceGuest}
@@ -214,14 +282,16 @@ function ResumeScreen({ resume, guest }) {
 
 export function RoomRoute() {
     const { code } = useParams();
-    const identity = useIdentity();
+    const isReconnecting = useRoomStore((state) => state.connection === 'reconnecting');
+    const identity = useIdentity({ refetchInterval: isReconnecting ? RECHECK_IDENTITY_MS : false });
     const resume = useResumeExchange(identity.data);
     const normalisedCode = (code ?? '').toUpperCase();
 
     if (identity.isPending) {
         return <LobbySkeleton />;
     }
-    if (identity.error) {
+    // Someone already known stays in their room while the server can't be reached.
+    if (identity.error && identity.data === undefined) {
         return (
             <Notice title="Can't reach the server" onAction={() => identity.refetch()} actionLabel="Try again">
                 {errorMessage(identity.error)}

@@ -25,19 +25,43 @@ export function hostAuthHeaders(hostToken) {
 }
 
 /**
+ * Sends JSON to a host route and returns the answer. Throws when the server refuses or doesn't
+ * answer.
+ * @param {{ fetch: Function, port: number, hostToken: string }} server
+ * @param {string} method
+ * @param {string} path
+ * @param {object} body
+ */
+async function sendJson({ fetch, port, hostToken }, method, path, body) {
+    const response = await fetch(hostApiUrl(port, path), {
+        method,
+        headers: { ...hostAuthHeaders(hostToken), 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(HOST_REQUEST_TIMEOUT_MS),
+    });
+    if (!response.ok) {
+        throw new Error(`${method} /api/host${path} answered ${response.status}`);
+    }
+    return response;
+}
+
+/**
  * Tells the server the URL players reach it on (the tunnel's), or null when the tunnel is down,
  * so the web client's invite links use it even on the host's localhost seat. Throws when the
  * server refuses or doesn't answer.
  * @param {{ fetch: Function, port: number, hostToken: string, publicUrl: string | null }} input
  */
-export async function reportPublicUrl({ fetch, port, hostToken, publicUrl }) {
-    const response = await fetch(hostApiUrl(port, '/public-url'), {
-        method: 'PUT',
-        headers: { ...hostAuthHeaders(hostToken), 'content-type': 'application/json' },
-        body: JSON.stringify({ publicUrl }),
-        signal: AbortSignal.timeout(HOST_REQUEST_TIMEOUT_MS),
-    });
-    if (!response.ok) {
-        throw new Error(`PUT /api/host/public-url answered ${response.status}`);
-    }
+export async function reportPublicUrl({ publicUrl, ...server }) {
+    await sendJson(server, 'PUT', '/public-url', { publicUrl });
+}
+
+/**
+ * Asks the server for a one-time code that signs whoever opens it in as this player. Throws when
+ * the server refuses or doesn't answer.
+ * @param {{ fetch: Function, port: number, hostToken: string, playerId: string }} input
+ * @returns {Promise<{ code: string, lifetimeMs: number }>}
+ */
+export async function requestResumeCode({ playerId, ...server }) {
+    const response = await sendJson(server, 'POST', '/resume-code', { playerId });
+    return response.json();
 }

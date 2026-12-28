@@ -207,6 +207,7 @@ classDiagram
 |---|---|---|---|
 | `create` | anyone | (no room yet) | `create` |
 | `join` | anyone (the code is the secret) | lobby, playing, finished (a returning member may "join" in any status; a newcomer only in the lobby) | `join` |
+| `takeSeat` | anyone (the code is the secret) | playing, finished | `takeSeat` |
 | `leave` | member | lobby, playing, finished | `leave` |
 | `kick` | host | lobby, playing, finished | `kick` |
 | `setGame` | host | lobby | `setGame` |
@@ -291,13 +292,14 @@ stateDiagram-v2
 Rules in `RoomService`:
 
 - **create**: a guest may host at most `MAX_ROOMS_HOSTED_PER_GUEST` (3) open rooms, unless `ALLOW_GUEST_ROOMS=false`, in which case only the server host may create rooms. The room gets an unused code of `ROOM_CODE_LENGTH` characters (default 4, set in the desktop launcher's Settings; no 0/O/1/I/L), the chosen or default game, and validated options.
-- **join**: the code must match and the room must not be closed. A member re-joining changes nothing, in any status. A newcomer gets the lowest free seat, only in the lobby, and only while the room has fewer than 8 members.
+- **join**: the code must match and the room must not be closed. A member re-joining changes nothing, in any status. A newcomer gets the lowest free seat, only in the lobby, and only while the room has fewer than 8 members. Outside the lobby the refusal lists the seats whose players are away (`awaySeats`), since one of them may be the caller's.
+- **takeSeat**: the way back into a match for a player whose browser lost its sign-in, such as when the tunnel's address changed. The code must match, and the seat's player must have been away for `SEAT_FREE_AFTER_MS` (30 seconds), counted from when they took the seat if that is later. The caller gets the seat with its role, host mute and match cards. The code is all this asks for, so the old guest's sign-in stays theirs: it would open their other rooms and saved options too. In the lobby a new guest just joins.
 - **leave / kick**: any match on is abandoned (it can't go on without that player), the room goes back to the lobby, an empty room closes, and a leaving host hands over to the lowest seat.
 - **setGame / setOptions**: reset everyone's ready flag.
 - **start**: the game must take this many players, and everyone but the host must be ready.
 - **close**: abandons any match, forgets the latest runtime, removes every member, and sets `closed`. A closed room stays in the database as history.
 
-`PresenceService` keeps, in memory only, who has at least one socket subscribed to each room. After a restart everyone is offline until they reconnect, which is the truth.
+`PresenceService` keeps, in memory only, who has at least one socket subscribed to each room, and when each player's last one went. After a restart everyone is offline until they reconnect, which is the truth, and counts as away since the server started.
 
 `RoomSweeper` runs every 10 minutes and closes rooms that haven't changed for `STALE_ROOM_HOURS` (default 24) and have nobody online. Each close runs as a system room action, so subscribers are told just as for any other change.
 
@@ -311,6 +313,8 @@ classDiagram
         +dispatch(work, member, command) seq
         +abandonActive(work, reason)
         +forgetLatest(work)
+        +moveSeat(work, seat, playerId)
+        +hasLostSeat(roomId, playerId) bool
         +viewFor(matchId, seat, events) MatchUpdate|null
         +summaryOf(match) MatchSummary
         +seatsOf(matchId) Map
@@ -333,6 +337,7 @@ classDiagram
   - refused: throws 422 `command_refused` with the game's error in `gameError`.
   - accepted: increments `commandCount`, inserts a `match_commands` row, writes a snapshot every `SNAPSHOT_EVERY` commands, and if `outcome()` is now non-null, finishes the match (status, outcome, per-player stats, room `finished`). Then it queues the match update with the unredacted events.
   - a game rule that **throws** may already have changed the live state, so the runtime is forgotten and the next use replays from committed commands.
+- **moveSeat** gives a seat of the room's latest match to another guest. Commands name seats, so the game doesn't notice and a replay stays the same. The match remembers who had the seat before, which is how `hasLostSeat` can tell their old device that the seat moved.
 - **viewFor(matchId, seat, events)** builds the protocol `MatchUpdate` for one seat: `definition.redactEvents(events, seat)`, `view(seat)`, `legalActions(seat)`, `legalMoves(seat)` (with `playerId` stripped from each command), `outcome` and `commandCount`.
 - **rebuildActive**, at boot, replays every active match. One that won't replay (its game is gone or its version changed) is abandoned and its room sent back to the lobby, so the room stays usable.
 
@@ -442,7 +447,7 @@ sequenceDiagram
     participant CH as RoomChannels
 
     C->>CH: subscribe { roomId, epoch, lastSeq }
-    CH->>CH: member of the room? else error 403 not_member
+    CH->>CH: member of the room? else error 403 not_member,<br/>or seat_moved when another device took over their seat
     CH-->>C: subscribed { roomId, epoch, seq }
     alt epoch differs, or lastSeq != current seq
         CH-->>C: resync { roomId }
@@ -494,6 +499,7 @@ sequenceDiagram
 - **Guests** have no password. The identity cookie holds `<playerId>.<token>`, signed with `SESSION_SECRET` (generated and saved in `DATA_DIR` when unset). The database stores only the token's hash, so a forged or edited cookie fails, while a refresh or reconnect finds the same player.
 - **The server host** proves itself with the **host token** made at boot. The launcher passes it as `HOST_TOKEN` and uses it as `Authorization: Bearer` for `/api/host/*`. The host's browser opens `/?hostToken=...`, and the client exchanges it (`POST /api/identity/host`) for a second cookie, `play_host`, bound to the player *and* the current token. That cookie stops working when the server restarts with a new token.
 - **Another device of the same guest** signs in with a **resume code**, `<playerId>.<random>`, which the match screen shows as a QR code. `POST /api/identity/resume-code` makes one for the caller, and `IdentityService` keeps it in memory with the caller's own `play_id` value. `POST /api/identity/resume` spends it and sets that cookie on the new device, so both are signed in. A code works once, for 5 minutes, and a guest's new code replaces their last one. `play_host` is not passed on.
+- **A guest who lost their sign-in** gets back in with a resume code from the server host (`POST /api/host/resume-code`, a button in the launcher), which works for 30 minutes. The database can't tell their old token, so spending the code gives them a new one: their old cookie stops working and their open sockets are closed. A code nobody uses changes nothing.
 - **Boundary validation**: every HTTP body, room action body, realtime message and game command is checked by `@play/protocol` before reaching a service (size, depth, plain JSON, type names, limits). Game commands are then checked again by the game's own guards.
 - **Origin check** on the WebSocket upgrade stops another site's page from opening a socket with the player's cookies.
 - **Rate limits**: `POST` requests to `/api/identity` and below (30 per minute per address, counted together), realtime messages per socket, and open sockets per player and per address.

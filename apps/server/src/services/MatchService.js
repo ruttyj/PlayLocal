@@ -9,7 +9,8 @@ import { newId, newSeed as randomSeed } from '../lib/random.js';
 //
 // A match is event-sourced: the matches row holds how it was set up (game, version, seed, options,
 // seats) and match_commands every accepted command. The live GameRuntime is kept in memory and
-// rebuilt by replaying them. Inside a match a player's id is their seat number.
+// rebuilt by replaying them. Inside a match a player's id is their seat number, so a seat can
+// change hands without the game noticing.
 //
 // Snapshots: core's state holds class instances and the seeded RNG, with no way to serialise and
 // restore it, so a snapshot cannot be the live state. Every `snapshotEvery` commands the runtime's
@@ -29,6 +30,16 @@ function legalMovesFor(live, seat) {
 function withoutPlayerId(move) {
     const { playerId, ...command } = move.command;
     return { ...move, command };
+}
+
+/** A match's seat entry once `playerId` has taken it over; it remembers who had it before. */
+function handOver(entry, playerId) {
+    const everyoneBefore = [...(entry.formerPlayerIds ?? []), entry.playerId];
+    return {
+        seat: entry.seat,
+        playerId,
+        formerPlayerIds: everyoneBefore.filter((formerId) => formerId !== playerId),
+    };
 }
 
 export class MatchService {
@@ -93,6 +104,22 @@ export class MatchService {
         work.updateRoom({ status: ROOM_STATUS.PLAYING });
         work.queueMatchUpdate(match.id, []);
         return match;
+    }
+
+    // --- Seats ----------------------------------------------------------
+
+    /** Gives a seat of the room's latest match to another guest, who gets its cards and its result. */
+    moveSeat(work, seat, playerId) {
+        const match = this.latestForRoom(work.room.id);
+        // The order stays as it was: a replay reads the turn order from it.
+        const seats = match.seats.map((entry) => (entry.seat === seat ? handOver(entry, playerId) : entry));
+        this.#repositories.matches.update({ id: match.id }, { seats });
+    }
+
+    /** Whether another guest has taken over a seat this player had in the room's latest match. */
+    hasLostSeat(roomId, playerId) {
+        const seats = this.latestForRoom(roomId)?.seats ?? [];
+        return seats.some((entry) => entry.formerPlayerIds?.includes(playerId));
     }
 
     // --- Commands -------------------------------------------------------
@@ -245,7 +272,7 @@ export class MatchService {
             id: match.id,
             gameId: match.gameId,
             status: match.status,
-            seats: match.seats,
+            seats: match.seats.map(({ seat, playerId }) => ({ seat, playerId })),
             outcome: match.outcome,
         };
     }

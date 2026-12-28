@@ -5,7 +5,7 @@ import {
     stockZoneId,
     discardPileZoneId,
 } from './table.js';
-import { OPERATIONS } from './specialCards.js';
+import { fitsPile } from './specialCards.js';
 
 // Facts about the table that guards, actions, views and legalActions all read.
 
@@ -37,16 +37,10 @@ const isDiscardPileNumber = (state, value) => {
     return Number.isInteger(value) && value >= 1 && value <= state.settings.discardPiles;
 };
 
-// Whether the card may go on the build pile: a number only when it is the one the pile needs, and a
-// special card on any pile, though its operation may rule out an empty one. A full pile is cleared
-// straight away, so it never needs more than 12.
+// Whether the card may go on the build pile (see fitsPile). A full pile is cleared straight away, so it
+// never needs more than 12.
 const cardFits = (state, cardId, pileNumber) => {
-    const card = state.cards.get(cardId);
-    if (card.hasTag('special')) {
-        const isPileEmpty = buildPileValue(state, pileNumber) === 0;
-        return !isPileEmpty || OPERATIONS[card.definition.operation].fitsEmptyPile;
-    }
-    return card.definition.number === neededNumber(state, pileNumber);
+    return fitsPile(buildPileValue(state, pileNumber), state.cards.get(cardId).definition);
 };
 
 // --- Playable cards ---------------------------------------------------

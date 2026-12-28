@@ -155,6 +155,15 @@ export class RealtimeServer {
         this.#webSocketServer.close();
     }
 
+    /** Closes a player's open sockets: their sign-in was replaced, and these came in on the old one. */
+    dropPlayer(playerId) {
+        for (const socket of this.#webSocketServer.clients) {
+            if (socket.caller.playerId === playerId) {
+                socket.terminate();
+            }
+        }
+    }
+
     // --- Upgrades -------------------------------------------------------
 
     /**

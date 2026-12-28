@@ -1,6 +1,6 @@
-// "Select a card, then tap where it goes" (G1 option B), driven only by the server's legalMoves:
-// a card is selectable when some move has it as its source, and once selected, the zones those
-// moves target glow. Nothing here knows PlaySkip's rules.
+// "Select a card, then tap where it goes" (G1 option B), driven only by the moves on offer (the
+// server's legalMoves, or onTheirWay.js's): a card is selectable when some move has it as its source,
+// and once selected, the zones those moves target glow. Nothing here knows PlaySkip's rules.
 //
 // A move: { command, label?, source?: { zoneId, cardId }, targets: [{ zoneId }], ... }
 // PlaySkip sends playCard (source -> build:n), discard (hand card -> discard:<seat>:n) and, with no
@@ -42,6 +42,12 @@ export function targetsFor(bySource, selectedCardId) {
         }
     }
     return targets;
+}
+
+/** The legal move that puts the same card in the same place as `move`, or null. */
+export function sameMove(legalMoves, move) {
+    const targets = targetsFor(movesBySource(legalMoves), move.source.cardId);
+    return targets.get(placeOf(move)) ?? null;
 }
 
 /** The places in one zone: [{ place, move }], two for the halves of a build pile, else one or none. */
