@@ -10,7 +10,7 @@ Each game is its own workspace package under `games/`, named `@play/game-<name>`
 | Package | Folder | Export | Players | Version |
 |---|---|---|---|---|
 | `@play/game-playdeal` | `games/playdeal` | `playDeal` (and `PlayDealGame`, a test harness) | 2–5 | 2 |
-| `@play/game-playskip` | `games/playskip` | `playSkip` | 2–6 | 2 |
+| `@play/game-playskip` | `games/playskip` | `playSkip` | 2–6 | 3 |
 | `@play/game-playflip` | `games/playflip` | `playFlip` | 2–8 | 2 |
 | `@play/game-example` | `games/_example` | `climb` | 2–4 | 2 |
 
@@ -320,6 +320,8 @@ A special card goes on any build pile, but × and ÷ not on an empty one, and mo
 - landing on 0 (−1 on 1) empties the pile.
 
 A ± is a + or a −, as its player chooses, so `playCard` says which for it: `operation: 'PLUS'` or `operation: 'MINUS'`. Without one of the two the play is refused, and `legalMoves` has a move for each of them on every pile. The command for any other card has no `operation`.
+
+A **Swap** (`SWAP`, tagged `action`) is optional too. `playSwap` puts it on the shared `action` zone and opens the `swap` phase, where `finishSwap` names the hand cards to exchange. The replacements are drawn first, and then the old cards and the Swap are shuffled into the deck. With nothing to exchange, or nothing to draw, the Swap goes straight back. Since Swaps never run out, they don't count as progress when `finishTurn` looks for a blocked match: a round in which nobody built, and nothing but Swaps was drawn or left to draw, ends it.
 
 **To add an operation,** add one entry at the end of `OPERATIONS` in `games/playskip/src/specialCards.js`: its symbol, whether it may go on an empty pile (`fitsEmptyPile`) and a `(value, amount) -> whole number` (`apply`) or, for a card like ±, the operations its player chooses from (`choices`). The option check, the rules, the card definitions, the faces, the play previews and the deck editor all follow that table. The web client imports the same file as `@play/game-playskip/special-cards`, so it must stay free of imports.
 

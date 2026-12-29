@@ -213,6 +213,7 @@ classDiagram
     MatchScreen --> GamePlugin : renders Table in Suspense
 ```
 
+- `MatchScreen`'s top bar is the same for every game. Its last button, `FullScreenButton`, puts the whole page in full screen, so that sheets and toasts still show. It is left out where the browser doesn't support that (iPhones, mostly).
 - `Table` draws `match.view` and offers `match.legalMoves`. It calls `sendCommand(command)`, which rejects on a refusal, so the table can react itself.
 - A table that plays events back over time calls `onPlayedThrough(match.commandCount)` once it has caught up (ui-kit's `usePlaybackQueue` does this). That lets the results screen wait for the final moment, such as the winning animation. A table that never calls it is held for a short cap instead (`useFinalMoment`).
 

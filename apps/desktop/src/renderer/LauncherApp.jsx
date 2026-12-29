@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useWakeLock } from '@play/ui-kit';
 import HostingPanel from './HostingPanel.jsx';
 import HostSeatPanel from './HostSeatPanel.jsx';
 import RoomsPanel from './RoomsPanel.jsx';
@@ -46,6 +47,7 @@ function HomeScreen({ launcher, session }) {
 export default function LauncherApp({ launcher }) {
     const [screen, setScreen] = useState('home');
     const session = useHostingSession(launcher);
+    useWakeLock();
     const isSettings = screen === 'settings';
 
     let content = <p className="muted">Loading…</p>;

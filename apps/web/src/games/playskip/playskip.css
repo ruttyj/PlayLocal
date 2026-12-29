@@ -612,6 +612,26 @@
     padding-inline: 18px;
     font-size: 16px;
 }
+/* A narrow bar shares its room with Keep hand, and still has to say whose turn it is and what to do. */
+@media (max-width: 379px), (orientation: landscape) and (max-height: 520px) {
+    .pc-turnbar[data-swapping] {
+        gap: 6px;
+    }
+    .pc-turnbar[data-swapping] .pc-turn-banner {
+        padding-inline: 4px;
+    }
+    .pc-turnbar[data-swapping] .pc-turn-banner__waiting {
+        font-size: 11px;
+        letter-spacing: -0.02em;
+    }
+    .pc-turnbar[data-swapping] .pc-undo {
+        padding-inline: 8px;
+        font-size: 12.5px;
+    }
+    .pc-turnbar[data-swapping] .pc-deck__word {
+        display: none;
+    }
+}
 @media (orientation: landscape) and (max-height: 520px) {
     .pc-turn-banner {
         font-size: min(19px, 18cqw);
@@ -921,6 +941,40 @@ body:has(.pc-build__half[data-drop-hover]) .pk-drag-ghost {
 .pc-action .pc-build__hint {
     color: var(--action-color);
     font-weight: 700;
+}
+/* The pile as the button that confirms a Swap. Its tap area reaches past a pile narrower than a finger, into the
+   gaps beside it. */
+.pc-build__slot[data-swap]::before {
+    content: '';
+    position: absolute;
+    inset: 0 min(0px, (var(--w) - 44px) / 2);
+}
+.pc-build__slot[data-swap][aria-disabled='true'] {
+    cursor: default;
+}
+.pc-swap {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    display: grid;
+    place-content: center;
+    padding-inline: calc(var(--w) * 0.1);
+    border-radius: inherit;
+    background: linear-gradient(160deg, rgb(96 66 170 / 0.93), rgb(38 26 78 / 0.96));
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35), inset 0 0 0 2px var(--action-color), 0 0 0 5px color-mix(in srgb, var(--action-color) 22%, transparent), 0 0 26px color-mix(in srgb, var(--action-color) 45%, transparent);
+    color: #f3ecff;
+    font: 800 max(12px, var(--w) * 0.26) / 1.12 var(--font-display);
+    text-align: center;
+}
+.pc-swap b {
+    display: block;
+    color: #fff;
+    font-weight: inherit;
+}
+[aria-disabled='true'] > .pc-swap {
+    background: rgb(18 13 38 / 0.86);
+    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--action-color) 55%, transparent);
+    color: #d9c9ff;
 }
 .pc-table[data-actions] .pk-card__band ~ .pk-card__label {
     color: var(--set);

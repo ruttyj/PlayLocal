@@ -36,6 +36,7 @@ export { CardRow } from './components/CardRow.jsx';
 export { AnimatedNumber } from './components/AnimatedNumber.jsx';
 export { MomentBanner, FullScreenMoment } from './components/Moments.jsx';
 export { useMediaQuery } from './hooks/useMediaQuery.js';
+export { useWakeLock } from './hooks/useWakeLock.js';
 
 // Interaction
 export { DragGhost, dropTargetAt, dropTargetProps, useCardDrag } from './interaction/cardDrag.jsx';

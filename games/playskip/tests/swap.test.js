@@ -5,6 +5,7 @@ import {
     askUndo,
     discard,
     emptyZoneForTests,
+    endTurn,
     expectOk,
     expectRefused,
     moveCardForTests,
@@ -67,11 +68,12 @@ describe('PlaySkip Swap', () => {
 
         const { events } = expectOk(runtime.dispatch({ ...move.command, cardIds: [last, first] }));
         assert.deepEqual(zones.cardsIn('hand:1'), [kept, ...drawn]);
-        assert.sameMembers(zones.cardsIn('deck'), [...before.slice(0, -2), first, last]);
-        assert.deepEqual(zones.cardsIn('action'), [swap]);
+        assert.sameMembers(zones.cardsIn('deck'), [...before.slice(0, -2), first, last, swap]);
+        assert.deepEqual(runtime.view(2).zones.action, { count: 0, top: null });
         assert.deepEqual(runtime.view(2).zones['hand:1'], { count: 3 });
         const otherMoves = playSkip.redactEvents(events, 2).filter(event => event.type === 'cardMoved');
-        assert.deepEqual(otherMoves.map(event => event.cardId), [null, null, null, null]);
+        assert.deepEqual(otherMoves.map(event => event.cardId), [null, null, null, null, swap]);
+        assert.deepInclude(otherMoves.at(-1), { from: 'action', to: 'deck' });
         assert.deepEqual(runtime.view(1).turn, { playerId: 1, phase: 'play' });
         expectOk(playCard(runtime, 1, kept, 1));
     });
@@ -114,7 +116,9 @@ describe('PlaySkip Swap', () => {
         assert.isNull(runtime.view(2).undoRequest);
         const [move] = runtime.legalMoves(1);
         expectOk(runtime.dispatch(move.command));
-        assert.deepEqual(runtime.getStateForTests().zones.cardsIn('hand:1'), [kept]);
+        const { zones } = runtime.getStateForTests();
+        assert.deepEqual(zones.cardsIn('hand:1'), [kept]);
+        assert.equal(zones.whereIs(swap), 'deck');
         expectRefused(askUndo(runtime, 1), PlaySkipErrors.NOTHING_TO_UNDO);
     });
 
@@ -133,7 +137,7 @@ describe('PlaySkip Swap', () => {
         const second = moveCardForTests(runtime, 'SWAP', 'discard:2:1', 'discard:1:1');
         expectOk(playSwap(runtime, second));
         assert.deepEqual(runtime.view(1).turn, { playerId: 1, phase: 'play' });
-        assert.equal(runtime.view(1).zones.action.count, 2);
+        assert.deepEqual(runtime.getStateForTests().zones.cardsIn('deck'), [second]);
     });
 
     it('refills an emptied hand normally and wins immediately on the last stock card', () => {
@@ -142,12 +146,55 @@ describe('PlaySkip Swap', () => {
         expectOk(playSwap(runtime, swap));
         assert.equal(runtime.view(1).zones['hand:1'].count, 5);
         assert.equal(runtime.view(1).turn.phase, 'play');
+        assert.equal(runtime.getStateForTests().zones.whereIs(swap), 'deck');
 
         emptyZoneForTests(runtime, 'stock:1', 'deck');
         const final = moveCardForTests(runtime, 'SWAP', 'deck', 'stock:1');
         expectOk(playSwap(runtime, final));
         assert.deepEqual(runtime.outcome().winners, [1]);
+        assert.equal(runtime.getStateForTests().zones.whereIs(final), 'action');
         assert.deepEqual(runtime.legalMoves(1), []);
+    });
+
+    describe('when only Swaps are left to draw', () => {
+        // Nobody can build, and the deck and the hands hold nothing but one Swap, in player 1's hand.
+        const startWithOneSwapLeft = () => {
+            const runtime = startPlaySkip({ options });
+            const [swap] = setHandForTests(runtime, 1, ['SWAP']);
+            emptyZoneForTests(runtime, 'hand:2', 'discard:2:1');
+            emptyZoneForTests(runtime, 'deck', 'discard:2:1');
+            for (const zoneId of ['stock:1', 'stock:2', 'discard:2:1']) {
+                moveCardForTests(runtime, 'NUMBER_12', 'discard:2:1', zoneId);
+            }
+            runtime.getStateForTests().turn.madeProgress = false;
+            return { runtime, swap };
+        };
+
+        it('blocks the match after a round of passing the Swap on', () => {
+            const { runtime, swap } = startWithOneSwapLeft();
+            expectOk(playSwap(runtime, swap));
+            expectOk(endTurn(runtime, 1));
+            assert.deepEqual(runtime.getStateForTests().zones.cardsIn('hand:2'), [swap]);
+
+            expectOk(playSwap(runtime, swap, 2));
+            const { events } = expectOk(endTurn(runtime, 2));
+
+            assert.deepInclude(events, { type: 'gameBlocked' });
+        });
+
+        it('keeps going when the round put another card in the deck', () => {
+            const { runtime, swap } = startWithOneSwapLeft();
+            moveCardForTests(runtime, 'NUMBER_12', 'discard:2:1', 'hand:1');
+            const other = moveCardForTests(runtime, 'SWAP', 'discard:2:1', 'deck');
+            expectOk(playSwap(runtime, swap));
+            const [move] = runtime.legalMoves(1);
+            expectOk(runtime.dispatch({ ...move.command, cardIds: move.picks[0].options }));
+            runtime.getStateForTests().turnsWithoutProgress = 1;
+
+            expectOk(discard(runtime, 1, other, 1));
+
+            assert.isNull(runtime.outcome());
+        });
     });
 
     it('restores an open choice and replays a stock Swap deterministically', () => {

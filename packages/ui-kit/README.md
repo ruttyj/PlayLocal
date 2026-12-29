@@ -75,6 +75,8 @@ own `--card-bevel` and `--edge-tone`.
 
 `useMediaQuery(query)` follows a CSS media query (for layouts that change shape, not just style).
 
+`useWakeLock()` keeps the device's screen on while the page is showing. Each app calls it once, at its root.
+
 ### Dragging a card onto a place: `useCardDrag`
 
 Alongside "select, then tap where it goes", a card can be dragged onto a glowing place. The kit

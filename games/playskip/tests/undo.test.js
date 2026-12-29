@@ -781,9 +781,10 @@ describe('PlaySkip: taking back a play', () => {
 
     describe('a match saved before discards could be taken back', () => {
         // Recorded with the rules of that time: it has a play taken back and a request dropped by a discard.
+        // It was version 2. Version 3 only changed what happens to a Swap, and this deck has none.
         const SAVED = {
             gameId: 'playskip',
-            version: 2,
+            version: playSkip.version,
             options: {
                 stockSize: 2,
                 handSize: 5,

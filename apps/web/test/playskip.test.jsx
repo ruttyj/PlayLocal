@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { act, fireEvent, render, renderHook, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { MotionGlobalConfig } from 'framer-motion';
 import { toast } from 'sonner';
 import { GameRuntime } from '@play/core';
@@ -274,6 +274,12 @@ describe('PlaySkip events', () => {
     it('keeps a batch without a clearing whole', () => {
         const events = [moved(3, 'hand:1', 'discard:1:2'), { type: 'turnStarted', playerId: 2 }];
         expect(splitAtClears(events)).toEqual([events]);
+    });
+
+    it('lets a Swap land on the Action pile before it goes back to the deck', () => {
+        const played = { type: 'cardMoved', cardId: 5, from: 'hand:2', to: 'action' };
+        const returned = { type: 'cardMoved', cardId: 5, from: 'action', to: 'deck' };
+        expect(splitAtClears([played, returned])).toEqual([[played], [returned]]);
     });
 
     const update = (events, commandCount, outcome = null) => ({ matchId: 'm1', events, commandCount, outcome });
@@ -1117,15 +1123,23 @@ describe('PlaySkip Swap', () => {
         expect(at(2).querySelector('.pc-actions__hint')).toHaveTextContent('Mia is choosing cards to swap');
         expect(within(at(1)).getByRole('button', { name: 'Keep hand' })).toBeEnabled();
         expect(within(at(2)).queryByText('Keep hand')).toBeNull();
+        expect(at(2).querySelector('[data-zone-id="action"] button')).toBeNull();
+        expect(at(1).querySelector('.pc-actions button')).toBeNull();
+        expect(at(1).querySelector('.pc-turn-banner')).toHaveTextContent('Your turn');
+        // A second tap on the pile just played on must not use the Swap up.
+        await tap(1, 'Pick cards');
+        expect(runtime.view(1).turn.phase).toBe('swap');
         expect(at(1).querySelector('[data-draggable]')).toBeNull();
         choose('4');
+        expect(within(at(1)).getByRole('button', { name: 'Confirm 1 card to swap' })).toBeInTheDocument();
         choose('1');
         choose('7');
         choose('1');
         expect(hand().getByRole('button', { name: '1' })).toHaveAttribute('aria-pressed', 'false');
         expect(hand().getAllByRole('button', { pressed: true })).toHaveLength(2);
         expect(runtime.view(1).zones['hand:1'].cards).toEqual(before.slice(1));
-        await tap(1, 'Redraw 2');
+        await tap(1, 'Confirm 2 cards to swap');
+        expect(within(at(1)).getByRole('img', { name: 'Action pile, empty' })).toBeInTheDocument();
         const after = runtime.view(1).zones['hand:1'].cards;
         expect(after).toHaveLength(3);
         expect(after).toContainEqual(before[2]);
@@ -1155,6 +1169,80 @@ describe('PlaySkip Swap', () => {
         await tap(1, 'Keep hand');
         expect(zones.cardsIn('hand:1')).toEqual(before);
         expect(runtime.view(1).turn.phase).toBe('play');
+    });
+});
+
+describe('PlaySkip Swap, choosing cards', () => {
+    const openChoice = (sendCommand = async () => {}) => {
+        const runtime = matchWith({
+            hand: ['SWAP', 'NUMBER_4', 'NUMBER_7'],
+            piles: [0, 0, 0, 0],
+            options: { stockSize: 2, deck: { ...playSkip.defaultOptions.deck, SWAP: 5 } },
+        });
+        const { command } = runtime.legalMoves(1).find((move) => move.command.type === 'playSwap');
+        const swapCardId = command.cardId;
+        const table = () => (
+            <PlaySkipTable match={matchUpdateFor(runtime, 1, [], 0)} players={PLAYERS} me="mia" sendCommand={sendCommand} readOnly={false} />
+        );
+        const redraw = () => view.rerender(table());
+        const playSwap = () => {
+            expect(runtime.dispatch(command).ok).toBe(true);
+        };
+        playSwap();
+        const view = render(table());
+        return { runtime, swapCardId, redraw, playSwap };
+    };
+    const handCardNamed = (name) => within(document.querySelector('[data-zone-id="hand:1"]')).getByRole('button', { name });
+    const pile = (name) => screen.getByRole('button', { name });
+
+    it('sends the choice once, however often the pile is tapped', async () => {
+        const answers = [];
+        const send = vi.fn(() => new Promise((resolve) => answers.push(resolve)));
+        const { swapCardId } = openChoice(send);
+        fireEvent.click(handCardNamed('4'));
+
+        fireEvent.click(pile('Confirm 1 card to swap'));
+        fireEvent.click(pile('Confirm 1 card to swap'));
+
+        expect(send.mock.calls).toEqual([[{ type: 'finishSwap', swapCardId, cardIds: [expect.any(Number)] }]]);
+        expect(pile('Confirm 1 card to swap')).toHaveAttribute('aria-disabled', 'true');
+        expect(pile('Keep hand')).toBeDisabled();
+        await act(async () => answers[0]());
+    });
+
+    it('keeps the cards picked when the server refuses, and through an update', async () => {
+        const { redraw } = openChoice(async () => {
+            throw new Error('No connection');
+        });
+        fireEvent.click(handCardNamed('4'));
+        await act(async () => fireEvent.click(pile('Confirm 1 card to swap')));
+        redraw();
+
+        expect(pile('Confirm 1 card to swap')).toHaveAttribute('aria-disabled', 'false');
+        expect(handCardNamed('4')).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    it('starts the next Swap with nothing picked, even with the same card', () => {
+        const { runtime, swapCardId, redraw, playSwap } = openChoice();
+        fireEvent.click(handCardNamed('4'));
+        expect(runtime.dispatch({ type: 'finishSwap', playerId: 1, swapCardId, cardIds: [] }).ok).toBe(true);
+        redraw();
+        expect(screen.queryByRole('button', { name: 'Keep hand' })).toBeNull();
+
+        runtime.getStateForTests().zones.move(swapCardId, 'hand:1', NO_EVENTS);
+        playSwap();
+        redraw();
+        expect(pile('Pick cards')).toBeInTheDocument();
+        expect(handCardNamed('4')).toHaveAttribute('aria-pressed', 'false');
+    });
+
+    it('brings the Action pile into view as the choice opens', () => {
+        const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+        const { redraw } = openChoice();
+        fireEvent.click(handCardNamed('4'));
+        redraw();
+        expect(scroll.mock.contexts).toEqual([pile('Confirm 1 card to swap')]);
+        scroll.mockRestore();
     });
 });
 

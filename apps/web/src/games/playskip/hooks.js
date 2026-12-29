@@ -270,6 +270,33 @@ export function useCommandSender(sendCommand, { legalMoves, onGoneBack }) {
     return { send, play, onTheirWay, isSending };
 }
 
+// --- Swap -----------------------------------------------------------------------
+
+const NO_CARDS = [];
+
+/**
+ * The hand cards picked for the open Swap (`move`, the finishSwap move, or null): { cardIds, toggle(cardId) }.
+ * They stay on this screen until they are sent, and are forgotten once that Swap is over.
+ */
+export function useSwapChoice(move) {
+    const swapCardId = move?.command.swapCardId ?? null;
+    const [cardIds, setCardIds] = useState(NO_CARDS);
+
+    useEffect(() => {
+        setCardIds(NO_CARDS);
+    }, [swapCardId]);
+
+    function toggle(cardId) {
+        if (cardIds.includes(cardId)) {
+            setCardIds(cardIds.filter((id) => id !== cardId));
+        } else {
+            setCardIds([...cardIds, cardId]);
+        }
+    }
+
+    return { cardIds, toggle };
+}
+
 // --- Selection ----------------------------------------------------------------
 
 /**

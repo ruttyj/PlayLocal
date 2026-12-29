@@ -38,6 +38,7 @@ import {
     usePlaySkipCues,
     useSeenCards,
     useStreak,
+    useSwapChoice,
     useTargeting,
     useTurnNudge,
     useTurnStartCount,
@@ -47,6 +48,7 @@ import {
 import { lowStockMoment, milestoneMoment, turnMoment, undoMoment } from './moments.js';
 import { movesToOffer, withPlays } from './onTheirWay.js';
 import {
+    countCards,
     countOf,
     handZoneId,
     isAboutDiscard,
@@ -83,15 +85,27 @@ function DeckPill({ count }) {
     return (
         <span ref={anchorRef} className="pill pc-deck" aria-label={`Draw pile, ${count} cards`}>
             <span className="pc-deck__back" aria-hidden="true" />
-            Draw {count}
+            <span className="pc-deck__word">Draw</span> {count}
         </span>
     );
 }
 
-/** undoRequest: the open request to take a play back, for the viewer who asked or approved, or null. */
-function TurnWho({ turnSeat, mySeat, players, undoRequest }) {
+/**
+ * undoRequest: the open request to take a play back, for the viewer who asked or approved, or null.
+ * swapStep: what the viewer does next in the Swap they have open, or null.
+ */
+function TurnWho({ turnSeat, mySeat, players, undoRequest, swapStep }) {
     if (turnSeat === null) {
         return <span className="text-tx-2">Match over</span>;
+    }
+    if (swapStep) {
+        return (
+            <span className="pc-turn-banner" data-waiting="">
+                Your turn
+                {/* The line under the hand says it to screen readers. */}
+                <span className="pc-turn-banner__waiting" aria-hidden="true">{swapStep}</span>
+            </span>
+        );
     }
     if (turnSeat === mySeat && undoRequest) {
         return (
@@ -148,18 +162,31 @@ function UndoPrompt({ question, answers, isSending, onSend }) {
     );
 }
 
-/** Whose turn it is, or `prompt` in its place, Undo (`undo` is that move, or null) and the draw pile. */
-function TurnBar({ turnSeat, mySeat, players, undoRequest, deckCount, prompt, undo, isSending, onSend }) {
+/**
+ * Whose turn it is, or `prompt` in its place, Undo (`undo` is that move, or null) and the draw pile.
+ * swap: the open Swap's move, which sent as it is keeps the hand, or null. swapCount: the cards picked for it.
+ */
+function TurnBar({ turnSeat, mySeat, players, undoRequest, deckCount, prompt, undo, swap, swapCount, isSending, onSend }) {
+    let swapStep = null;
+    if (swap) {
+        swapStep = swapCount === 0 ? 'Pick cards to swap' : 'Now tap Confirm';
+    }
+
     return (
-        <div className="pc-turnbar" data-my-turn={turnSeat === mySeat ? '' : undefined}>
+        <div className="pc-turnbar" data-my-turn={turnSeat === mySeat ? '' : undefined} data-swapping={swap ? '' : undefined}>
             {prompt ?? (
                 <div className="pc-turnbar__who" role="status" aria-live="polite">
-                    <TurnWho turnSeat={turnSeat} mySeat={mySeat} players={players} undoRequest={undoRequest} />
+                    <TurnWho turnSeat={turnSeat} mySeat={mySeat} players={players} undoRequest={undoRequest} swapStep={swapStep} />
                 </div>
             )}
             {undo && (
                 <button type="button" className="btn-ghost btn-sm pc-undo" disabled={isSending} onClick={() => onSend(undo.command)}>
                     Undo
+                </button>
+            )}
+            {swap && (
+                <button type="button" className="btn-ghost btn-sm pc-undo" disabled={isSending} onClick={() => onSend(swap.command)}>
+                    Keep hand
                 </button>
             )}
             <DeckPill count={deckCount} />
@@ -313,9 +340,8 @@ function OutcomeBanner({ summary }) {
 
 // --- Hand -----------------------------------------------------------------------
 
-// Keep the player's picks local until confirmed. Only the resulting exchange is sent.
-function SwapHand({ handProps, move, isSending, onSend }) {
-    const [selected, setSelected] = useState([]);
+/** The hand while its player picks the cards to swap. Confirm is on the Action pile, Keep hand in the turn bar. */
+function SwapHand({ handProps, move, selected, isSending, onToggle }) {
     const { max, options } = move.picks[0];
     const cards = handProps.cards.map((card) => ({
         ...card,
@@ -323,29 +349,18 @@ function SwapHand({ handProps, move, isSending, onSend }) {
             || !options.includes(card.id)
             || (selected.length >= max && !selected.includes(card.id)),
     }));
-
-    function toggle(cardId) {
-        if (selected.includes(cardId)) {
-            setSelected(selected.filter((id) => id !== cardId));
-        } else {
-            setSelected([...selected, cardId]);
-        }
+    let hint = `Tap up to ${countCards(max)} to replace.`;
+    if (selected.length > 0) {
+        hint = `${selected.length} of ${max} chosen. Tap Confirm on the Action pile.`;
     }
 
-    const redraw = () => onSend({ ...move.command, cardIds: selected });
     return (
         <>
             <div className="pc-hand">
-                <Hand {...handProps} cards={cards} selected={selected} onSelect={toggle} />
+                <Hand {...handProps} cards={cards} selected={selected} onSelect={onToggle} />
             </div>
             <div className="pc-actions">
-                <span className="pc-actions__hint" role="status">
-                    Tap up to {max} to replace.
-                    <span className="sr-only"> {selected.length} selected.</span>
-                </span>
-                <button type="button" className="btn-primary btn-sm" disabled={isSending} onClick={redraw}>
-                    {selected.length === 0 ? 'Keep hand' : `Redraw ${selected.length}`}
-                </button>
+                <span className="pc-actions__hint" role="status">{hint}</span>
             </div>
         </>
     );
@@ -354,7 +369,7 @@ function SwapHand({ handProps, move, isSending, onSend }) {
 /** isWaiting: a play is on its way, and the answer may bring new cards. */
 function HandArea({
     cards, definitions, mySeat, inFlight, targeting, isMyTurn, isWaiting, isCompact,
-    cardWidth, dragHandleProps, swap, isSending, onSend,
+    cardWidth, dragHandleProps, swap, swapChoice, isSending,
 }) {
     const handProps = {
         cards: cards.map((card) => ({ id: card.id, face: faceOf(card, definitions) })),
@@ -364,7 +379,7 @@ function HandArea({
         hiddenIds: inFlight,
     };
     if (swap) {
-        return <SwapHand key={swap.command.swapCardId} handProps={handProps} move={swap} isSending={isSending} onSend={onSend} />;
+        return <SwapHand handProps={handProps} move={swap} selected={swapChoice.cardIds} isSending={isSending} onToggle={swapChoice.toggle} />;
     }
 
     // As high as a card, so nothing moves when the hand empties and fills again.
@@ -447,6 +462,7 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
     const hasAskedOrApproved = Boolean(undoRequest) && !undoRequest.waitingFor.includes(mySeat);
     const undoAnswers = legalMoves.filter((move) => move.command.type === 'answerUndo');
     const swap = sourcelessMove(legalMoves, 'finishSwap');
+    const swapChoice = useSwapChoice(swap);
     const deckCount = countOf(view, 'deck');
 
     const seenCards = useSeenCards(view);
@@ -506,6 +522,14 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
     const summary = outcomeSummary(outcome, players, mySeat);
     // Two lines at most: a third, of long names, would push the hand up.
     const undoWaiting = hasAskedOrApproved ? <span className="line-clamp-2">{undoWaitingText(undoRequest, players, mySeat, turnSeat)}</span> : null;
+    let swapConfirm = null;
+    if (swap) {
+        swapConfirm = {
+            count: swapChoice.cardIds.length,
+            isSending,
+            onConfirm: () => send({ ...swap.command, cardIds: swapChoice.cardIds }),
+        };
+    }
     let prompt = null;
     if (undoAnswers.length > 0) {
         const question = undoQuestion(undoRequest, players, mySeat, definitions);
@@ -549,6 +573,8 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
                         deckCount={deckCount}
                         prompt={isPromptOnTop ? null : prompt}
                         undo={sourcelessMove(legalMoves, 'askUndo')}
+                        swap={swap}
+                        swapCount={swapChoice.cardIds.length}
                         isSending={isSending}
                         onSend={send}
                     />
@@ -562,6 +588,7 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
                     selectedCard={selectedCard}
                     bursts={bursts}
                     onTapTarget={targeting.tapPlace}
+                    swapConfirm={swapConfirm}
                 />
             </div>
             <div className="pc-right" data-my-turn={isMyTurn ? '' : undefined}>
@@ -578,8 +605,8 @@ function TableBody({ match, players, sendCommand, readOnly, onPlayedThrough }) {
                     cardWidth={wide?.hand}
                     dragHandleProps={dragHandleProps}
                     swap={swap}
+                    swapChoice={swapChoice}
                     isSending={isSending}
-                    onSend={send}
                 />
                 {!swap && (
                     <ActionBar

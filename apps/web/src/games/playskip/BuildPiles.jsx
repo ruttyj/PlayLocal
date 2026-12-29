@@ -3,11 +3,12 @@
 // number the play would make and take the tap (G1). For a ± each pile is split in two halves, with a
 // number and a tap of their own: minus on the left, plus on the right. A pile that reaches 12 bursts
 // before its cards fly back to the deck (F1 cinematic).
+import { useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { TOP_NUMBER } from '@play/game-playskip/special-cards';
 import { Card, dropTargetProps, useMotionPreset, useZoneAnchor } from '@play/ui-kit';
 import { buildPileFace, faceOf, numberFace } from './faces.js';
-import { buildHint, landedCards, landedValue, previewPlay } from './tableModel.js';
+import { buildHint, countCards, landedCards, landedValue, previewPlay } from './tableModel.js';
 import { targetsIn } from './targeting.js';
 
 const BUILD_CARD_STYLE = { '--w': 'var(--pc-build-w)' };
@@ -149,26 +150,59 @@ function BuildPile({ pile, definitions, inFlight, targets, selectedCard, burstKe
     );
 }
 
-/** The action pile has no number to build toward. Its top card stays until the next action. */
-function ActionPile({ pile, inFlight, move, onTapTarget }) {
+/** Over the Action pile while its player picks cards to swap: what to do, then what pressing the pile does. */
+function SwapLabel({ count }) {
+    return (
+        <span className="pc-swap">
+            {count === 0 ? 'Pick cards' : <span>Confirm <b>{countCards(count)}</b> to swap</span>}
+        </span>
+    );
+}
+
+/**
+ * The action pile has no number to build toward. A Swap lies on it until its player has chosen.
+ * swapConfirm: for that player { count (cards picked), isSending, onConfirm }, else null. The pile is then the button
+ * that sends the choice. It takes no taps before a card is picked: the player has only just tapped it.
+ */
+function ActionPile({ pile, inFlight, move, onTapTarget, swapConfirm }) {
     const anchorRef = useZoneAnchor('action');
+    const slotRef = useRef(null);
+    const isChoosing = swapConfirm !== null;
+    useEffect(() => {
+        if (isChoosing) {
+            slotRef.current.scrollIntoView({ block: 'nearest' });
+        }
+    }, [isChoosing]);
+
     const top = inFlight.has(pile.top?.id) ? null : pile.top;
     const face = faceOf(top);
-    const Slot = move ? 'button' : 'div';
-    const slotProps = move ? {
-        type: 'button',
-        'data-targetable': '',
-        'aria-label': `Play ${move.label} on Action pile`,
-        ...dropTargetProps('action'),
-        onClick: () => onTapTarget('action'),
-    } : {
+    const Slot = move || isChoosing ? 'button' : 'div';
+    let slotProps = {
         role: 'img',
         'aria-label': `Action pile, ${face?.ariaLabel ?? 'empty'}`,
     };
+    if (isChoosing) {
+        const canConfirm = swapConfirm.count > 0 && !swapConfirm.isSending;
+        slotProps = {
+            type: 'button',
+            'data-swap': '',
+            // Not disabled, which would take the keyboard focus away.
+            'aria-disabled': !canConfirm,
+            onClick: canConfirm ? swapConfirm.onConfirm : undefined,
+        };
+    } else if (move) {
+        slotProps = {
+            type: 'button',
+            'data-targetable': '',
+            'aria-label': `Play ${move.label} on Action pile`,
+            ...dropTargetProps('action'),
+            onClick: () => onTapTarget('action'),
+        };
+    }
 
     return (
         <div className="pc-action" data-zone-id="action" ref={anchorRef}>
-            <Slot className="pc-build__slot" {...slotProps}>
+            <Slot ref={slotRef} className="pc-build__slot" {...slotProps}>
                 {face ? (
                     <Card face={face} size="lg" style={BUILD_CARD_STYLE} aria-hidden="true" />
                 ) : (
@@ -178,13 +212,14 @@ function ActionPile({ pile, inFlight, move, onTapTarget }) {
                         </svg>
                     </span>
                 )}
+                {isChoosing && <SwapLabel count={swapConfirm.count} />}
             </Slot>
             <span className="pc-build__hint">Action</span>
         </div>
     );
 }
 
-export function BuildRow({ piles, actionPile, definitions, inFlight, targets, selectedCard, bursts, onTapTarget }) {
+export function BuildRow({ piles, actionPile, definitions, inFlight, targets, selectedCard, bursts, onTapTarget, swapConfirm }) {
     return (
         <section className="pc-builds" aria-label={actionPile ? 'Build and action piles' : 'Build piles'}>
             {piles.map((pile) => (
@@ -199,7 +234,15 @@ export function BuildRow({ piles, actionPile, definitions, inFlight, targets, se
                     onTapTarget={onTapTarget}
                 />
             ))}
-            {actionPile && <ActionPile pile={actionPile} inFlight={inFlight} move={targets.get('action')} onTapTarget={onTapTarget} />}
+            {actionPile && (
+                <ActionPile
+                    pile={actionPile}
+                    inFlight={inFlight}
+                    move={targets.get('action')}
+                    onTapTarget={onTapTarget}
+                    swapConfirm={swapConfirm}
+                />
+            )}
         </section>
     );
 }

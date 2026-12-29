@@ -2,6 +2,7 @@
 import { useEffect } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { Toaster } from 'sonner';
+import { useWakeLock } from '@play/ui-kit';
 import { ErrorBoundary } from '@/components/ErrorBoundary.jsx';
 import { ReconnectBanner } from '@/components/ReconnectBanner.jsx';
 import { useHostTokenExchange } from '@/identity/hostToken.js';
@@ -38,6 +39,7 @@ export function useToastsOverSheets() {
 export function App() {
     useHostTokenExchange();
     useToastsOverSheets();
+    useWakeLock();
 
     return (
         <>

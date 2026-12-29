@@ -6,6 +6,11 @@ afterEach(() => {
     cleanup();
 });
 
+// jsdom lays nothing out, so there is nothing to scroll.
+if (typeof window !== 'undefined' && !Element.prototype.scrollIntoView) {
+    Element.prototype.scrollIntoView = () => {};
+}
+
 // jsdom has no PointerEvent, so fireEvent.pointerDown would make a bare Event without button,
 // pointerId or coordinates. A MouseEvent carrying a pointerId is enough for the card drag.
 if (typeof window !== 'undefined' && !window.PointerEvent) {

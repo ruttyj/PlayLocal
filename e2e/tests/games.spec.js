@@ -160,7 +160,7 @@ test('PlaySkip Swap replaces only the selected cards and survives a refresh', as
     const { page, seat } = active;
     const handId = `hand:${seat}`;
     const hand = () => active.match.view.zones[handId].cards.map((card) => card.id);
-    const [swap, first, kept, second, last] = hand();
+    const [, first, kept, second, last] = hand();
     await page.setViewportSize({ width: 360, height: 740 });
     await expect(page.locator('.pc-build')).toHaveCount(4);
     await expect(page.getByRole('img', { name: 'Action pile, empty' })).toBeInViewport({ ratio: 1 });
@@ -168,11 +168,17 @@ test('PlaySkip Swap replaces only the selected cards and survives a refresh', as
     await active.tapButton('Play Swap on Action pile');
     await active.waitForMatch((match) => match.view.turn.phase === 'swap', 'the choice of cards');
     await page.reload();
-    await expect(active.button('Keep hand')).toBeVisible();
+    // The height a phone's browser bars leave. Both answers stay in sight, and the pile takes no second tap.
+    await page.setViewportSize({ width: 390, height: 664 });
+    await expect(active.button('Keep hand')).toBeInViewport({ ratio: 1 });
+    await expect(active.button('Pick cards')).toBeInViewport({ ratio: 1 });
+    await expect(active.button('Pick cards')).toBeDisabled();
+    await expect(other.button('Keep hand')).toHaveCount(0);
+    await expect(other.button('Pick cards')).toHaveCount(0);
     await selectCard(await handCard(page, handId, 0, 4));
     await selectCard(await handCard(page, handId, 2, 4));
-    await expect(active.button('Redraw 2')).toBeInViewport({ ratio: 1 });
-    await active.tapButton('Redraw 2');
+    await expect(active.button('Confirm 2 cards to swap')).toBeInViewport({ ratio: 1 });
+    await active.tapButton('Confirm 2 cards to swap');
     await active.waitForMatch((match) => match.commandCount === 2, 'the redraw');
     await waitForSameCommandCount(players);
     expect(hand()).toHaveLength(4);
@@ -181,13 +187,39 @@ test('PlaySkip Swap replaces only the selected cards and survives a refresh', as
     expect(hand()).not.toContain(second);
     expect(active.match.view.turn).toEqual({ playerId: seat, phase: 'play' });
     expect(other.match.view.zones[handId]).toEqual({ count: 4 });
-    expect(other.match.view.zones.action.top.id).toBe(swap);
+    // The used Swap has gone back into the deck.
+    expect(other.match.view.zones.action).toEqual({ count: 0, top: null });
     // A tall desktop layout is constrained by the width of the shared piles.
     await page.setViewportSize({ width: 960, height: 1400 });
     await expect(page.locator('.pc-table')).toHaveAttribute('data-wide', '');
-    await expect(page.getByRole('img', { name: 'Action pile, Swap' })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('img', { name: 'Action pile, empty' })).toBeInViewport({ ratio: 1 });
     await expect(page.getByRole('img', { name: 'Build pile 1: empty' })).toBeInViewport({ ratio: 1 });
 });
+
+for (const gameId of ['playskip', 'playdeal', 'playflip']) {
+    test(`${gameId}: the top bar's full screen button works on a phone`, async ({ openPhone, server }) => {
+        const table = await openRoom(openPhone, server);
+        await chooseGame(table.host, gameId);
+        await readyAndStart(table);
+        const { host } = table;
+        const isFullScreen = () => host.page.evaluate(() => document.fullscreenElement === document.documentElement);
+
+        for (const name of ['Full screen', 'Menu', 'Mute sounds']) {
+            await expect(host.button(name)).toBeInViewport({ ratio: 1 });
+        }
+        await host.tapButton('Full screen');
+        await expect(host.button('Exit full screen')).toBeInViewport({ ratio: 1 });
+        expect(await isFullScreen()).toBe(true);
+        // A sheet still opens over the table.
+        await host.tapButton('Menu');
+        await expect(host.button('Rules')).toBeVisible();
+        await host.page.keyboard.press('Escape');
+        await expect(host.button('Rules')).toBeHidden();
+        await host.tapButton('Exit full screen');
+        await expect(host.button('Full screen')).toBeVisible();
+        expect(await isFullScreen()).toBe(false);
+    });
+}
 
 test('PlayFlip: four players play to a low target score', async ({ openPhone, server }) => {
     const table = await openRoom(openPhone, server, { guestNames: ['Gus', 'Ida', 'Jo'] });

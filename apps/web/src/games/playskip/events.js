@@ -8,11 +8,11 @@
 // undoDropped { playerId } (the player on turn carried on). undoAsked and playUndone have discardPile
 // instead of buildPile for a discard.
 
-/** A card leaving a build pile for the deck: one of the twelve moves of a pile clearing. */
+/** A card leaving a shared pile for the deck: one of the twelve moves of a build pile clearing, or a used Swap. */
 export function isClearMove(event) {
     return event.type === 'cardMoved'
         && typeof event.from === 'string'
-        && event.from.startsWith('build:')
+        && (event.from.startsWith('build:') || event.from === 'action')
         && event.to === 'deck';
 }
 
@@ -24,7 +24,8 @@ export function isDraw(event) {
 /**
  * The events split so a pile clearing waits for the card that completed it: [before, clear...].
  * A batch with no clearing comes back as one segment. Each clearing starts a new segment, which
- * runs on to the next clearing (so the hand refill after it travels with it).
+ * runs on to the next clearing (so the hand refill after it travels with it). A used Swap waits the
+ * same way, so that it lands on the Action pile before it leaves.
  *   [play 12 -> build:2, 12x build:2 -> deck, buildPileCleared, draw x2]
  *   -> [[play], [12x clear, buildPileCleared, draw x2]]
  */

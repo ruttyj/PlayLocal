@@ -157,3 +157,19 @@ export function HeadphonesOffIcon(props) {
         </Icon>
     );
 }
+
+export function FullScreenIcon(props) {
+    return (
+        <Icon {...props}>
+            <path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3" />
+        </Icon>
+    );
+}
+
+export function ExitFullScreenIcon(props) {
+    return (
+        <Icon {...props}>
+            <path d="M9 3v4a2 2 0 0 1-2 2H3M15 3v4a2 2 0 0 0 2 2h4M9 21v-4a2 2 0 0 0-2-2H3M15 21v-4a2 2 0 0 1 2-2h4" />
+        </Icon>
+    );
+}

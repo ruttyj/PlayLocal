@@ -115,7 +115,7 @@ classDiagram
 | `roomWatcher.js` | Polls `GET /api/host/rooms` with the host token for the Rooms panel. |
 | `hostApi.js` | `reportPublicUrl`: `PUT /api/host/public-url`, so invite links use the tunnel URL. |
 | `portPicker.js` | Uses 7100 when it is free on every loopback address, otherwise an OS-assigned port. |
-| `keepAwake.js` | Blocks app suspension while hosting (the display may still sleep) and reports battery power. |
+| `keepAwake.js` | Blocks app suspension while hosting (the display may still sleep once the launcher window is hidden; the page keeps it on until then, see `useWakeLock`) and reports battery power. |
 | `settingsStore.js` | `settings.json` in userData: preferred port, data folder and voice relay (TURN URLs, username, credential), read fresh each time, with per-value fallback to defaults. The relay is passed to the server as `VOICE_TURN_URLS` / `VOICE_TURN_USERNAME` / `VOICE_TURN_CREDENTIAL` on its next start. |
 | `ipc.js` | The main side of the IPC bridge. Checks that every request comes from the launcher window and validates every payload. |
 | `appUpdater.js` | User-initiated updates through electron-updater (Windows NSIS and Linux AppImage; not macOS, whose build is only ad-hoc signed). |

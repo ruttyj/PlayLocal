@@ -29,7 +29,7 @@ const RULE_PAGES = [
     },
     {
         heading: 'Swap',
-        body: 'When the deck includes Swap, play it on the Action pile. Choose as many cards from your hand as the draw pile can replace. Draw one for each, then shuffle the old cards back into the deck. Keep playing. You can’t undo a Swap or earlier plays.',
+        body: 'When the deck includes Swap, play it on the Action pile. Pick cards in your hand, up to as many as the draw pile holds, then tap Confirm on the Action pile, or Keep hand to swap none. Draw one for each, then shuffle the old cards and the Swap back into the deck. Keep playing. You can’t undo a Swap or earlier plays.',
         cards: [faceOf({ key: 'SWAP' })],
     },
 ];

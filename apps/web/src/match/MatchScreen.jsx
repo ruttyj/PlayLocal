@@ -1,9 +1,10 @@
-// The live match: a top bar (game, voice chat, sound, continue on another device, menu) and the game
+// The live match: a top bar (game, voice chat, sound, continue on another device, menu, full screen) and the game
 // plugin's Table. Plays the cues for each batch of events (F2) and the turn cue when this seat gets
 // moves to make.
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { ROOM_ACTION } from '@play/protocol';
 import { GameTheme, SHELL_CUES, Sheet, playCuesFor } from '@play/ui-kit';
+import { FullScreenButton } from '@/components/FullScreenButton.jsx';
 import { TopBar } from '@/components/TopBar.jsx';
 import { SoundButton } from '@/components/SoundButton.jsx';
 import { ErrorBoundary } from '@/components/ErrorBoundary.jsx';
@@ -136,6 +137,7 @@ export function MatchScreen({ room, match, me, onLeave, onPlayedThrough }) {
                     <button type="button" className="icon-btn" aria-label="Menu" onClick={() => setSheet('menu')}>
                         <MenuIcon />
                     </button>
+                    <FullScreenButton />
                 </TopBar>
                 <GameTable plugin={plugin} match={match} room={room} players={players} me={me} sendCommand={sendCommand} readOnly={false} onPlayedThrough={onPlayedThrough} />
             </main>

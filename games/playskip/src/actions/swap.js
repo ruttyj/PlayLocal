@@ -14,15 +14,19 @@ const isSwap = (state, { cardId }) => {
 };
 
 // Commit the card before choosing replacements. A reconnect during the choice resumes
-// the same Swap, and playing the last stock card still wins immediately.
+// the same Swap, and playing the last stock card still wins immediately. Once it is resolved, the
+// Swap goes back into the deck. That comes after any draw, so the player can't draw it straight back.
 const playSwapAction = {
     type: 'playSwap',
     guards: [isTurnOwner, phases.guard, cardIsPlayable, isSwap],
     apply(state, { playerId, cardId }, events) {
         dropUndoRequest(state, events);
         forgetPlays(state);
+        const isFromStock = state.zones.whereIs(cardId) === stockZoneId(playerId);
         state.zones.move(cardId, 'action', events);
-        state.turn.madeProgress = true;
+        if (isFromStock) {
+            state.turn.madeProgress = true;
+        }
 
         if (state.zones.count(stockZoneId(playerId)) === 0) {
             state.winnerId = playerId;
@@ -30,11 +34,11 @@ const playSwapAction = {
         }
         if (isHandEmpty(state, playerId)) {
             fillHand(state, playerId, events);
+        } else if (state.zones.count('deck') > 0) {
+            state.turn.swapCardId = cardId;
             return;
         }
-        if (state.zones.count('deck') > 0) {
-            state.turn.swapCardId = cardId;
-        }
+        shuffleIntoDeck(state, [cardId], events);
     },
 };
 
@@ -58,18 +62,15 @@ const validSwapSelection = (state, { playerId, swapCardId, cardIds }) => {
 const finishSwapAction = {
     type: 'finishSwap',
     guards: [isTurnOwner, phases.guard, validSwapSelection],
-    apply(state, { playerId, cardIds }, events) {
+    apply(state, { playerId, swapCardId, cardIds }, events) {
         state.turn.swapCardId = null;
-        if (cardIds.length === 0) {
-            return;
-        }
 
-        // Drawing first keeps the exchanged cards out of this draw, even for a full-hand swap.
+        // Drawing first keeps the exchanged cards and the Swap out of this draw, even for a full-hand swap.
         const hand = handZoneId(playerId);
         for (let drawn = 0; drawn < cardIds.length; drawn += 1) {
             dealOne(state, hand, events);
         }
-        shuffleIntoDeck(state, cardIds, events);
+        shuffleIntoDeck(state, [...cardIds, swapCardId], events);
     },
 };
 

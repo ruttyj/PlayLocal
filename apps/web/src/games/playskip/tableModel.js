@@ -43,6 +43,11 @@ export function cardsIn(view, zoneId) {
     return view?.zones?.[zoneId]?.cards ?? [];
 }
 
+/** '1 card', '3 cards'. */
+export function countCards(count) {
+    return count === 1 ? '1 card' : `${count} cards`;
+}
+
 export function countOf(view, zoneId) {
     return view?.zones?.[zoneId]?.count ?? 0;
 }

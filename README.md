@@ -50,7 +50,7 @@ Lay properties into districts, bank money, and play action cards to charge rent,
 
 Build the four shared piles upward from 1 to 12, using cards from your hand, your stock and your discard piles. A +1 goes on any build pile and counts as the next number. Discard a card to end your turn. The first player to empty their stock pile wins. If every other player approves, you can take back your last build, as long as it brought out no new card, or your discard, until the next player makes a move.
 
-Add **Swap** under **Action cards** in the deck editor to bring an **Action** pile to the table. Play Swap there, select any number of remaining hand cards up to the draw pile’s count, and draw one replacement for each. The old cards then shuffle back into the deck and your turn continues. Playing Swap locks in earlier plays.
+Add **Swap** under **Action cards** in the deck editor to bring an **Action** pile to the table. Play Swap there, select any number of remaining hand cards up to the draw pile’s count, and tap **Confirm** on the Action pile to draw one replacement for each (or **Keep hand** to swap none). The old cards and the Swap then shuffle back into the deck and your turn continues. Playing Swap locks in earlier plays.
 
 The host can change how many cards a hand holds and how many discard piles each player has, and build decks: how many there are of each card, with special cards of their own that change a pile's number, such as +2, −1, ×3 or ÷2, or a ±2 that goes up or down as its player likes. Decks are saved to use, change or copy later.
 

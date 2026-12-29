@@ -30,7 +30,7 @@ import { answerUndoAction } from './actions/answerUndo.js';
 // a -2, as its player chooses. On your turn your hand is filled up; play as many cards as you like
 // from your hand or the tops of your stock and discard piles onto the build piles (an emptied hand
 // is filled up again), then end the turn by discarding one hand card onto one of your discard piles.
-// An optional Swap goes on the action pile and lets you redraw cards from your remaining hand.
+// An optional Swap goes on the action pile and lets you redraw cards from your remaining hand, then goes back into the deck.
 // Whoever empties their stock pile first wins. The host sets how many cards a hand is filled to and
 // how many discard piles each player has. A build that showed no new cards, and a discard until the
 // next player makes a move, can be taken back when all the other players approve.
@@ -200,7 +200,7 @@ const setup = ({ players, options, rng }) => {
 const playSkip = defineGame({
     id: 'playskip',
     name: 'PlaySkip',
-    version: 2,
+    version: 3,
     minPlayers: MIN_PLAYERS,
     maxPlayers: 6,
     defaultOptions: DEFAULT_OPTIONS,

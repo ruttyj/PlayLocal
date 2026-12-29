@@ -202,7 +202,7 @@ async function loadRenderer(window) {
 
 /**
  * Locks the page in: it can't navigate away, open windows or get any permission (camera,
- * notifications and so on) beyond clipboard writes; see pagePermissions.js. Links go through
+ * notifications and so on) beyond those in pagePermissions.js. Links go through
  * window.launcher instead, where main checks them.
  * @param {BrowserWindow} window
  */
