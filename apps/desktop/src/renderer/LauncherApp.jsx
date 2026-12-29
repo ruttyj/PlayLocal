@@ -10,8 +10,8 @@ import { useHostingSession, useRooms } from './launcherHooks.js';
 
 /**
  * The Home screen: hosting, then a loading panel while the server and tunnel start, then the
- * share link, the host's seat and the rooms. The seat and rooms stay up through a tunnel
- * restart, since the server keeps answering on this computer.
+ * host's seat and the rooms, and the share link once it works. The seat and rooms stay up through
+ * that wait and a tunnel restart, since the server keeps answering on this computer.
  * @param {{ launcher: any, session: ReturnType<typeof useHostingSession> }} props
  */
 function HomeScreen({ launcher, session }) {

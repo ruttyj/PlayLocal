@@ -4,11 +4,12 @@
 // tests use fakes.
 //
 // The tunnel counts as up, and its URL is shown, only once the URL answers from the internet
-// (waitForPublicUrl, tunnelProbe.js), not as soon as cloudflared prints it.
+// (waitForPublicUrl, tunnelProbe.js), not as soon as cloudflared prints it. That can take many
+// minutes. The tunnel is kept meanwhile, since a new one would start the wait again.
 //
-// Status: idle -> starting-server -> starting-tunnel -> hosting <-> tunnel-restarting, and from
-// any of those, stopping -> idle (stop()) or stopping -> failed (a crash, a failed start, or the
-// tunnel giving up). Failed means everything is already torn down; retry() starts from scratch.
+// Status: idle -> starting-server -> starting-tunnel -> waiting-for-link -> hosting. A tunnel that
+// exits goes to tunnel-restarting, then back to waiting-for-link. From any of those, stopping ->
+// idle (stop()) or stopping -> failed (a crash, a failed start, or the tunnel giving up). Failed means everything is already torn down; retry() starts from scratch.
 //
 // Events:
 //   'state'       (snapshot)                every change of the snapshot except log lines
@@ -89,10 +90,11 @@ import {
  * @property {(input: { port: number, hostToken: string, playerId: string }) =>
  *   Promise<{ code: string, lifetimeMs: number }>} requestResumeCode  asks the server for a
  *   player's one-time code (hostApi.js); called only by createResumeLink
- * @property {(input: { url: string, signal: AbortSignal }) => Promise<boolean>} [waitForPublicUrl]
- *   waits until a new tunnel URL answers from the internet (tunnelProbe.js): true once it does,
- *   false when it gave up waiting; rejects with the signal's reason when aborted. Without it a
- *   URL counts as up as soon as the tunnel reports it
+ * @property {(input: { url: string, signal: AbortSignal,
+ *   onCheckable: (isCheckable: boolean) => void }) => Promise<void>} [waitForPublicUrl]
+ *   resolves once a new tunnel URL answers from the internet (tunnelProbe.js), and only rejects
+ *   with the signal's reason when aborted. onCheckable says whether this computer can tell.
+ *   Without it a URL counts as up as soon as the tunnel reports it
  * @property {KeepAwake} keepAwake
  * @property {() => string} [createHostToken]  defaults to 24 random bytes in base64url
  * @property {RetryPolicy} [retryPolicy]  defaults to DEFAULT_RETRY_POLICY
@@ -101,8 +103,8 @@ import {
  */
 
 /**
- * @typedef {'idle' | 'starting-server' | 'starting-tunnel' | 'hosting' | 'tunnel-restarting'
- *   | 'stopping' | 'failed'} HostingStatus
+ * @typedef {'idle' | 'starting-server' | 'starting-tunnel' | 'waiting-for-link' | 'hosting'
+ *   | 'tunnel-restarting' | 'stopping' | 'failed'} HostingStatus
  */
 
 /**
@@ -116,7 +118,8 @@ import {
  * @typedef {object} HostingSnapshot
  * @property {HostingStatus} status
  * @property {number | null} port
- * @property {string | null} url          the live public URL, null while the tunnel is down
+ * @property {string | null} url          the live public URL, null while there is none that works.
+ *   While waiting-for-link it is set only if this computer can't check it, so it may work or not
  * @property {string | null} previousUrl  the URL before the last change, for the rescan banner
  * @property {string | null} error        why the session failed
  * @property {RetryInfo | null} retry     set while waiting to restart the tunnel
@@ -150,12 +153,12 @@ const GLOBAL_TIMERS = {
 // --- Helpers -------------------------------------------------------------------------------
 
 /**
- * Statuses in which players can reach the game, or soon will again. Keep-awake covers a
- * tunnel restart too, so a short drop doesn't let the laptop sleep.
+ * Statuses in which players can reach the game, or will once the link works (again). Keep-awake
+ * covers them all, so the laptop doesn't sleep through a long wait or a short drop.
  * @param {HostingStatus} status
  */
 function isAwakeStatus(status) {
-    return status === 'hosting' || status === 'tunnel-restarting';
+    return status === 'waiting-for-link' || status === 'hosting' || status === 'tunnel-restarting';
 }
 
 /**
@@ -529,6 +532,7 @@ export class HostingSession extends EventEmitter {
             let url;
             try {
                 url = await tunnel.start();
+                run.retryState = recordConnected(run.retryState, this.#now());
                 await this.#waitUntilUrlAnswers(run, url);
             } catch (error) {
                 if (run.aborted) {
@@ -539,34 +543,56 @@ export class HostingSession extends EventEmitter {
             }
 
             if (!run.aborted) {
-                this.#handleTunnelReady(run, url);
+                this.#showUrl(run, url, 'hosting');
             }
             return;
         }
     }
 
     /**
-     * Waits until `url` answers from the internet, so the link isn't shown before friends can
-     * use it. Gives up after the probe's timeout and shows the link anyway, with a log line.
+     * Waits until `url` answers from the internet, however long that takes, so the link isn't
+     * called ready before friends can use it. The host can already play on this computer.
      * Rejects when the tunnel exits meanwhile (a failed start) or the run is aborted.
      * @param {Run} run
      * @param {string} url
      */
     async #waitUntilUrlAnswers(run, url) {
         const waitForPublicUrl = this.#options.waitForPublicUrl;
-        if (!waitForPublicUrl) {
+        if (!waitForPublicUrl || run.aborted) {
             return;
         }
 
         const urlCheck = new AbortController();
         run.urlCheck = urlCheck;
         try {
-            const isAnswering = await waitForPublicUrl({ url, signal: urlCheck.signal });
-            if (!isAnswering) {
-                this.emit('log', { source: 'tunnel', line: `${url} is not answering yet; showing the link anyway` });
-            }
+            this.#retry = null;
+            this.#setStatus('waiting-for-link');
+            await waitForPublicUrl({
+                url,
+                signal: urlCheck.signal,
+                onCheckable: (isCheckable) => this.#handleCheckable(run, url, isCheckable),
+            });
         } finally {
             run.urlCheck = null;
+        }
+    }
+
+    /**
+     * Shows a URL this computer can't check, since it may well work, and hides it again once a
+     * check does get through and finds it isn't working yet.
+     * @param {Run} run
+     * @param {string} url
+     * @param {boolean} isCheckable
+     */
+    #handleCheckable(run, url, isCheckable) {
+        const isShown = this.#url !== null;
+        if (!isCheckable && !isShown) {
+            this.#showUrl(run, url, 'waiting-for-link');
+        }
+        if (isCheckable && isShown) {
+            this.#url = null;
+            this.#emitState();
+            this.#reportPublicUrl(run, null);
         }
     }
 
@@ -608,13 +634,14 @@ export class HostingSession extends EventEmitter {
     }
 
     /**
+     * Shows `url` and tells the server, so its invite links use it.
      * @param {Run} run
      * @param {string} url
+     * @param {'waiting-for-link' | 'hosting'} status
      */
-    #handleTunnelReady(run, url) {
+    #showUrl(run, url, status) {
         const previousUrl = run.lastUrl;
         const urlChanged = didUrlChange(previousUrl, url);
-        run.retryState = recordConnected(run.retryState, this.#now());
         run.lastUrl = url;
 
         this.#url = url;
@@ -622,7 +649,7 @@ export class HostingSession extends EventEmitter {
         if (urlChanged) {
             this.#previousUrl = previousUrl;
         }
-        this.#setStatus('hosting');
+        this.#setStatus(status);
         this.#reportPublicUrl(run, url);
 
         if (urlChanged) {
@@ -652,27 +679,27 @@ export class HostingSession extends EventEmitter {
 
     /**
      * A drop while hosting restarts the tunnel. An exit while waiting for a new URL to answer
-     * fails that start, which is then retried like any failed start. Exits during start() are
+     * fails that start, which #connectTunnel then retries like any other. Exits during start() are
      * handled by the failed start() instead, and exits caused by stop() are expected.
      * @param {Run} run
      * @param {{ code: number | null, expected: boolean }} exit
      */
     #handleTunnelExit(run, { code, expected }) {
-        const isUnexpected = !expected && !run.aborted;
-        if (isUnexpected && run.urlCheck !== null) {
-            run.urlCheck.abort(new Error(`cloudflared exited with code ${code}`));
-            return;
-        }
-
-        const isDrop = isUnexpected && this.#status === 'hosting';
+        const { urlCheck } = run;
+        const isUp = urlCheck !== null || this.#status === 'hosting';
+        const isDrop = isUp && !expected && !run.aborted;
         if (!isDrop) {
             return;
         }
 
+        const cause = new Error(`cloudflared exited with code ${code}`);
+        urlCheck?.abort(cause);
         this.#url = null;
         this.#setStatus('tunnel-restarting');
         this.#reportPublicUrl(run, null);
-        this.#restartTunnel(run, new Error(`cloudflared exited with code ${code}`));
+        if (urlCheck === null) {
+            this.#restartTunnel(run, cause);
+        }
     }
 
     /**

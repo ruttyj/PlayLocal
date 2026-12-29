@@ -110,7 +110,7 @@ classDiagram
 | `hostingSession.js` | Orchestrates one hosting session: server, then tunnel, then probe, then publish the URL. Handles tunnel restarts, the room watcher, keep-awake, and cleanup on quit. |
 | `serverProcess.js` | Forks the server with a clean env (inherited `PORT` or `HOST_TOKEN` values are removed so the launcher's choices win), waits for `/api/health`, collects log lines, and stops it with kill then force kill. |
 | `tunnelProcess.js` | Spawns `cloudflared`, parses the `trycloudflare.com` URL from its output, and reports ready or exit. |
-| `tunnelProbe.js` | Waits until the new URL **answers from the internet**: resolves the name through public resolvers (so this computer doesn't cache a "no such host" answer) and calls `/api/health` over HTTPS. |
+| `tunnelProbe.js` | Waits until the new URL **answers from the internet**: calls `/api/health` over HTTPS at Cloudflare's edge addresses, without ever looking the new name up (a lookup made too early gets "no such host" cached for everyone). It checks every second for a minute, then every 10 s, and never gives up. It also says when the edge can't be reached from this computer. |
 | `retryPolicy.js` | Pure: restart a dead tunnel up to 3 times with a growing delay, then give up. A tunnel that stayed up long enough resets the count. |
 | `roomWatcher.js` | Polls `GET /api/host/rooms` with the host token for the Rooms panel. |
 | `hostApi.js` | `reportPublicUrl`: `PUT /api/host/public-url`, so invite links use the tunnel URL. |
@@ -129,12 +129,15 @@ stateDiagram-v2
     [*] --> idle
     idle --> starting_server : start()
     starting_server --> starting_tunnel : server healthy
-    starting_tunnel --> hosting : cloudflared ready and<br/>URL answers from the internet
+    starting_tunnel --> waiting_for_link : cloudflared ready
+    waiting_for_link --> hosting : URL answers from the internet<br/>(after a restart maybe a new one:<br/>'url-changed', players must rescan)
+    waiting_for_link --> tunnel_restarting : cloudflared exited unexpectedly
     hosting --> tunnel_restarting : cloudflared exited unexpectedly
-    tunnel_restarting --> hosting : restarted (maybe a new URL:<br/>'url-changed', players must rescan)
+    tunnel_restarting --> waiting_for_link : restarted
     tunnel_restarting --> stopping : retries used up
     starting_server --> stopping : stop() / failure
     starting_tunnel --> stopping : stop() / failure
+    waiting_for_link --> stopping : stop() / server crashed
     hosting --> stopping : stop() / server crashed
     stopping --> idle : stop() requested
     stopping --> failed : crash, failed start,<br/>or tunnel gave up
@@ -143,11 +146,13 @@ stateDiagram-v2
 
     state "starting-server" as starting_server
     state "starting-tunnel" as starting_tunnel
+    state "waiting-for-link" as waiting_for_link
     state "tunnel-restarting" as tunnel_restarting
 ```
 
-- Keep-awake is held only in `hosting` and `tunnel-restarting`.
-- The room watcher runs while the server is up (`starting-tunnel`, `hosting` and `tunnel-restarting`).
+- Keep-awake is held only in `waiting-for-link`, `hosting` and `tunnel-restarting`.
+- The room watcher runs while the server is up (`starting-tunnel`, `waiting-for-link`, `hosting` and `tunnel-restarting`).
+- **Waiting for the link.** Cloudflare can take 20 minutes or more to set up a new address ([cloudflared#1835](https://github.com/cloudflare/cloudflared/issues/1835)). The session keeps the same tunnel and keeps checking, because a new tunnel would start the wait again. Meanwhile the host's seat and the rooms work on this computer, no link is shown, and the server isn't told one. If this computer can't reach the edge to check, the link is shown and the server is told it, but the launcher says it couldn't be checked and doesn't say friends can join.
 - `failed` means everything is already torn down. `retry()` starts from scratch with a new host token.
 
 ## Starting to host
@@ -168,14 +173,18 @@ sequenceDiagram
     loop until healthy or timeout
         M->>S: GET /api/health
     end
+    M->>M: start the room watcher
     M-->>UI: state: starting-tunnel
     M->>T: spawn tunnel --url http://127.0.0.1:PORT
     T-->>M: https://abc.trycloudflare.com (parsed from output)
     M->>P: waitForPublicUrl(url)
-    P->>DNS: resolve name via public resolvers, then GET https://.../api/health
-    DNS-->>P: 200
+    M->>M: keep awake
+    M-->>UI: state: waiting-for-link (host's seat + rooms shown)
+    loop until it answers 3 times in a row
+        P->>DNS: resolve api.trycloudflare.com, then GET https://abc.../api/health at that address
+        DNS-->>P: 530 until the address is set up, then 200
+    end
     M->>S: PUT /api/host/public-url { publicUrl } (Bearer token)
-    M->>M: keep awake, start the room watcher
     M-->>UI: state: hosting { url } (QR code + link shown)
     UI->>M: openHostSeat()
     M->>M: shell.openExternal(http://localhost:PORT/?hostToken=...)

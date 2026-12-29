@@ -1,7 +1,7 @@
 import React from 'react';
 
 /**
- * The steps hosting goes through before friends can join, in order. A step is done once the
+ * The steps hosting goes through before the host can play, in order. A step is done once the
  * session has moved past its status.
  */
 const STEPS = [
@@ -25,7 +25,7 @@ function stepState(stepIndex, currentIndex) {
 }
 
 /**
- * Stands in for the share link and the host's seat while hosting starts, so it is clear the
+ * Stands in for the host's seat and the rooms while hosting starts, so it is clear the
  * launcher is working and what it is waiting on.
  * @param {{ status: import('./hostingStatus.js').HostingStatus }} props
  */
@@ -50,7 +50,7 @@ export default function StartingPanel({ status }) {
                     );
                 })}
             </ol>
-            <p className="muted">The share link and your seat appear here once friends can join. This usually takes about 15 seconds.</p>
+            <p className="muted">Your seat appears here first, then the share link once friends can use it.</p>
         </section>
     );
 }

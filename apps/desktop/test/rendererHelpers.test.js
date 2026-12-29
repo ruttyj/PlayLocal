@@ -5,38 +5,52 @@ import { errorMessage } from '../src/renderer/errorMessage.js';
 import { describeHosting, isServerUp, isSessionRunning, isStartingUp } from '../src/renderer/hostingStatus.js';
 import { describeResumeLink, describeRoom, describeTotals, formatRoomCode, isLinkCurrent } from '../src/renderer/roomList.js';
 
-const ALL_STATUSES = ['idle', 'starting-server', 'starting-tunnel', 'hosting', 'tunnel-restarting', 'stopping', 'failed'];
+const ALL_STATUSES = ['idle', 'starting-server', 'starting-tunnel', 'waiting-for-link', 'hosting', 'tunnel-restarting', 'stopping', 'failed'];
 
 // --- Hosting status ---
 
 test('every status has a status line', () => {
     for (const status of ALL_STATUSES) {
-        const line = describeHosting({ status, retry: null });
+        const line = describeHosting({ status, url: null, retry: null });
         assert.equal(typeof line.label, 'string', status);
         assert.ok(['off', 'busy', 'ok', 'warn', 'error'].includes(line.tone), status);
     }
 });
 
 test('a tunnel restart says which attempt it is on', () => {
-    const line = describeHosting({ status: 'tunnel-restarting', retry: { attempt: 2, maxRetries: 3 } });
+    const line = describeHosting({ status: 'tunnel-restarting', url: null, retry: { attempt: 2, maxRetries: 3 } });
 
     assert.match(line.label, /attempt 2 of 3/);
     assert.equal(line.tone, 'warn');
 });
 
+test('only a link that works says friends can join', () => {
+    const url = 'https://calm-river-1234.trycloudflare.com';
+    const waiting = describeHosting({ status: 'waiting-for-link', url: null, retry: null });
+    const unchecked = describeHosting({ status: 'waiting-for-link', url, retry: null });
+    const ready = describeHosting({ status: 'hosting', url, retry: null });
+
+    assert.equal(waiting.label, 'Cloudflare is still setting up your link; this can take several minutes');
+    assert.equal(waiting.tone, 'busy');
+    assert.match(unchecked.label, /couldn't be checked/);
+    assert.equal(unchecked.tone, 'warn');
+    assert.match(ready.label, /friends can join/);
+    assert.equal(ready.tone, 'ok');
+});
+
 test('the session counts as running from the server start until it stops', () => {
     const running = ALL_STATUSES.filter(isSessionRunning);
 
-    assert.deepEqual(running, ['starting-server', 'starting-tunnel', 'hosting', 'tunnel-restarting']);
+    assert.deepEqual(running, ['starting-server', 'starting-tunnel', 'waiting-for-link', 'hosting', 'tunnel-restarting']);
 });
 
 test('the server is up once it answered, until the session stops', () => {
     const up = ALL_STATUSES.filter(isServerUp);
 
-    assert.deepEqual(up, ['starting-tunnel', 'hosting', 'tunnel-restarting']);
+    assert.deepEqual(up, ['starting-tunnel', 'waiting-for-link', 'hosting', 'tunnel-restarting']);
 });
 
-test('hosting counts as starting up until the share link is open', () => {
+test('hosting counts as starting up until the tunnel is open', () => {
     const starting = ALL_STATUSES.filter(isStartingUp);
 
     assert.deepEqual(starting, ['starting-server', 'starting-tunnel']);
