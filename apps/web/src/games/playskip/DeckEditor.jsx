@@ -12,6 +12,7 @@ import { DeckChart, DeckFan } from './DeckPicture.jsx';
 import { balancedStepCards, deckSize, hasOnlyStepCards, missingNumbersWarning, specialCardWarnings } from './deckBalance.js';
 import { NUMBER_KEYS, dealtCards, deckOptions, isSameDeck, tidyName } from './decks.js';
 import { faceOf, specialFace } from './faces.js';
+import { drawnLabel, drawnSymbol, spokenLabel } from './SpecialLabel.jsx';
 
 // --- Numbers ------------------------------------------------------------------------
 
@@ -100,16 +101,16 @@ function CardMaker({ counts, isFull, onAdd }) {
             <Card face={specialFace(card)} size="lg" aria-hidden="true" />
             <div className="dk-maker__choices">
                 <div className="dk-maker__operations" role="group" aria-label="Operation">
-                    {Object.entries(OPERATIONS).map(([name, { symbol }]) => (
+                    {Object.keys(OPERATIONS).map((name) => (
                         <button key={name} type="button" aria-label={name.toLowerCase().replaceAll('_', ' ')} aria-pressed={name === operation} onClick={() => setOperation(name)}>
-                            {symbol}
+                            {drawnSymbol(name)}
                         </button>
                     ))}
                 </div>
                 <NumberStepper label="Amount" value={amount} min={1} max={MAX_AMOUNT} onChange={setAmount} />
             </div>
-            <button type="submit" className="btn-ghost btn-sm dk-maker__add" aria-disabled={isFull}>
-                Add {label}
+            <button type="submit" className="btn-ghost btn-sm dk-maker__add" aria-label={`Add ${spokenLabel(card)}`} aria-disabled={isFull}>
+                <span>Add {drawnLabel(card)}</span>
             </button>
             <p className="dk-maker__copies" aria-live="polite">
                 {copies === 0 ? `No ${label} in the deck yet` : `${copies} of ${label} in the deck`}

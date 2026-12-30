@@ -3,7 +3,7 @@
 // Every pile is a flight anchor, and the avatar is their seat anchor, so a card drawn into a
 // hand nobody else sees flies to its owner.
 import { Avatar, Card, describeFace, useMediaQuery, useZoneAnchor } from '@play/ui-kit';
-import { faceOf, shortLabel } from './faces.js';
+import { faceOf, tileLabel } from './faces.js';
 import { StockPile } from './StockPile.jsx';
 import { cascadeOf, landedCards } from './tableModel.js';
 
@@ -63,7 +63,7 @@ function DiscardCard({ card, index, isTop, definitions, useMiniTiles }) {
     if (useMiniTiles) {
         return (
             <span className="pc-mini pc-opp-discard__card" data-buried={isTop ? undefined : ''} style={{ ...position, '--set': face.tone }}>
-                {shortLabel(card, definitions)}
+                {tileLabel(card, definitions)}
             </span>
         );
     }

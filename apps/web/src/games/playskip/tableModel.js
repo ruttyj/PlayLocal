@@ -125,7 +125,7 @@ function describePlay(from, label, { value, isComplete }) {
  * What the selected card would make of a build pile it fits: { value, isComplete, label, text }. value
  * is where the pile would be (12 when it lands on a full pile, 0 when it is emptied) and isComplete
  * whether it clears; both come from the game's own playResult. label is the card as it is played,
- * '−2' for a ±2 whose move has the operation MINUS, or null for a number. text says it all as a
+ * '−2' for a ±2 whose move has the operation MINUS (as '÷2' for a ×÷2), or null for a number. text says it all as a
  * sentence.
  */
 export function previewPlay(pile, card, definitions, operation) {

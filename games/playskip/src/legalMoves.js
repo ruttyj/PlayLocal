@@ -10,7 +10,7 @@ import { lastPlay, playersToAnswer } from './undo.js';
 // asking to take back their last play or discard, which the other players then answer. legalActions is
 // the default: the types of these moves.
 
-// The commands that play a card onto a build pile: one for each way a ± can go, else just one.
+// The commands that play a card onto a build pile: one for each way a ± or ×÷ can go, else just one.
 const playCommands = (state, playerId, { cardId, pileNumber }) => {
     const command = { type: 'playCard', playerId, cardId, buildPile: pileNumber };
     const choices = choicesOf(state.cards.get(cardId).definition);

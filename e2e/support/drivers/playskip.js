@@ -38,7 +38,7 @@ async function sourceCard(player, source) {
     return page.locator(`[data-zone-id="${source.zoneId}"] [data-card-id="${source.cardId}"]`);
 }
 
-/** Where to tap for the move: a pile or, for a ±, the half of it for this way to play the card. */
+/** Where to tap for the move: a pile or, for a ± or ×÷, the half of it for this way to play the card. */
 function placeFor(page, { command, targets }) {
     const [{ zoneId }] = targets;
     if (command.operation) {

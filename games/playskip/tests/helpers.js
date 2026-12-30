@@ -62,7 +62,7 @@ const setHandForTests = (runtime, playerId, keys) => {
 
 // --- Commands ---------------------------------------------------------
 
-// operation: how a ± is played. The command for any other card has none.
+// operation: how a ± or ×÷ is played. The command for any other card has none.
 const playCard = (runtime, playerId, cardId, buildPile, operation) => {
     const command = { type: 'playCard', playerId, cardId, buildPile };
     if (operation !== undefined) {

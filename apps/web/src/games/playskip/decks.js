@@ -7,7 +7,7 @@
 import { LIMITS } from '@play/protocol';
 import { TOP_NUMBER, optionalCardKeys, replaceWilds } from '@play/game-playskip/special-cards';
 import { deckSize } from './deckBalance.js';
-import { cardWord } from './faces.js';
+import { cardWord, faceOf } from './faces.js';
 
 /** 'NUMBER_1' to 'NUMBER_12'. */
 export const NUMBER_KEYS = [];
@@ -136,7 +136,7 @@ export function describeCards(options) {
     const parts = [isEven ? `${numbers[0]} of each number` : `numbers 1 to ${TOP_NUMBER}: ${numbers.join(', ')}`];
     parts.push(`${cards.PLUS_1 ?? 0} of +1`);
     for (const key of optionalCardKeys(cards)) {
-        parts.push(`${cards[key]} of ${cardWord({ key })}`);
+        parts.push(`${cards[key]} of ${faceOf({ key }).ariaLabel}`);
     }
     return parts.join(', ');
 }

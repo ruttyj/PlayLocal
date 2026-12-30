@@ -45,7 +45,7 @@ export function RulesPages({ open, onOpenChange, title, pages }) {
                 <div className="tiny text-acc">{page.heading}</div>
                 <p className="mt-1 text-[15px] text-tx-1">{page.body}</p>
                 {page.cards && (
-                    <div className="mt-3 flex justify-center gap-3">
+                    <div className="mt-3 flex flex-wrap justify-center gap-3">
                         {page.cards.map((face, index) => (
                             <Card key={index} face={face} size="sm" />
                         ))}

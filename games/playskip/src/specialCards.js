@@ -1,7 +1,7 @@
 // PlaySkip's special cards: each changes the number a build pile is at by an operation and an
-// amount, such as +2, −1, ×3 or ÷2, or ±2, which its player plays as a +2 or a −2. The key says both
-// (PLUS_2, DIVIDE_3), so a deck stays a flat { KEY: count } and the host can put any of them in it.
-// Every deck counts the +1.
+// amount, such as +2, −1, ×3 or ÷2. Its player plays a ±2 as a +2 or a −2, and a ×÷2 as a ×2 or a
+// ÷2. The key says both (PLUS_2, DIVIDE_3), so a deck stays a flat { KEY: count } and the host can put
+// any of them in it. Every deck counts the +1.
 //
 // The web client imports this file too, as '@play/game-playskip/special-cards'. Keep it free of
 // imports, so nothing else of the game (or of @play/core) ends up in the browser.
@@ -25,6 +25,7 @@ const OPERATIONS = {
     // Rounds down: 7 ÷ 2 is 3.
     DIVIDE: { symbol: '÷', fitsEmptyPile: false, apply: (value, amount) => Math.floor(value / amount) },
     PLUS_OR_MINUS: { symbol: '±', fitsEmptyPile: true, choices: ['MINUS', 'PLUS'] },
+    TIMES_OR_DIVIDE: { symbol: '×÷', fitsEmptyPile: false, choices: ['DIVIDE', 'TIMES'] },
 };
 
 // Action cards go on their own pile. Keep them after the arithmetic cards in deck order

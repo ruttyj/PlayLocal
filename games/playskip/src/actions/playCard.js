@@ -16,7 +16,8 @@ import {
 // Plays a card from the hand, or the top of the stock pile or of a discard pile, onto a build
 // pile. Emptying the stock pile wins at once. A build pile that reaches 12, or that a special card
 // takes back to 0, is shuffled back into the deck, and a hand that runs out mid-turn is filled up
-// again. operation is only for a ±: 'PLUS' or 'MINUS', whichever it is played as.
+// again. operation is only for a card with a choice, whichever it is played as: 'PLUS' or 'MINUS'
+// for a ±, 'TIMES' or 'DIVIDE' for a ×÷.
 
 // `value` is what the pile is at with the card on it.
 const placeOnBuildPile = (state, card, buildPile, value, events) => {

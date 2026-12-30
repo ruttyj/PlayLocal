@@ -82,7 +82,7 @@ const cardFitsBuildPile = (state, command) => {
     return error(PlaySkipErrors.CARD_CANT_DO_THAT, `Build pile ${buildPile} needs a ${neededNumber(state, buildPile)}`);
 };
 
-// { operation }: one of the ways the card can be played, for a card that has a choice (±). List
+// { operation }: one of the ways the card can be played, for a card that has a choice (±, ×÷). List
 // after cardIsPlayable, which proves the card exists.
 const choiceIsMade = (state, command) => {
     const { definition } = state.cards.get(command.cardId);

@@ -461,7 +461,9 @@ describe('the deck editor', () => {
     it('adds special cards by operation and amount, one more copy at a time', async () => {
         await renderSheet();
         await openEditor('New deck', 'New deck');
-        expect(within(screen.getByRole('group', { name: 'Operation' })).getAllByRole('button').map((button) => button.textContent)).toEqual(['+', '−', '×', '÷', '±']);
+        const operations = within(screen.getByRole('group', { name: 'Operation' })).getAllByRole('button');
+        expect(operations.slice(0, 5).map((button) => button.textContent)).toEqual(['+', '−', '×', '÷', '±']);
+        expect(operations.slice(5)).toEqual([screen.getByRole('button', { name: 'times or divide' })]);
         click('times');
         type('Amount', '100');
         expect(screen.getByLabelText('Amount')).toHaveValue(String(MAX_AMOUNT));
@@ -478,7 +480,11 @@ describe('the deck editor', () => {
         click('Add ±3');
         expect(screen.getByText('1 of ±3 in the deck')).toBeInTheDocument();
         expect(screen.getByLabelText('±3 cards')).toHaveValue('1');
-        expect(total()).toBe(166);
+        click('times or divide');
+        click('Add times or divide 3');
+        expect(screen.getByText('1 of ×÷3 in the deck')).toBeInTheDocument();
+        expect(screen.getByLabelText('times or divide 3 cards')).toHaveValue('1');
+        expect(total()).toBe(167);
 
         click('Remove ×12 cards');
         expect(screen.queryByLabelText('×12 cards')).toBeNull();
@@ -486,8 +492,8 @@ describe('the deck editor', () => {
         type('Deck name', 'Thirds');
         click('Save');
         await gallery();
-        expect(presets.at(-1)).toMatchObject({ name: 'Thirds', options: { stepCards: true, deck: { ...ORDINARY, DIVIDE_3: 1, PLUS_OR_MINUS_3: 1 } } });
-        expect(chart('Thirds')).toHaveAccessibleName('12 of each number, 18 of +1, 1 of ÷3, 1 of ±3');
+        expect(presets.at(-1)).toMatchObject({ name: 'Thirds', options: { stepCards: true, deck: { ...ORDINARY, DIVIDE_3: 1, PLUS_OR_MINUS_3: 1, TIMES_OR_DIVIDE_3: 1 } } });
+        expect(chart('Thirds')).toHaveAccessibleName('12 of each number, 18 of +1, 1 of ÷3, 1 of ±3, 1 of times or divide 3');
     });
 
     it('makes a +1 as one more of those every deck has', async () => {

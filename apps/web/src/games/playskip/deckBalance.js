@@ -73,7 +73,7 @@ function distanceMoved(value, { operation, amount }) {
 
 /** How much further than an ordinary card a special card moves a pile, averaged over every value it can be played on. */
 function pullOf(card) {
-    // A ± goes the way its player needs, so it has no pull of its own.
+    // A ± or ×÷ goes the way its player needs, so it has no pull of its own.
     if (choicesOf(card) !== null) {
         return 0;
     }

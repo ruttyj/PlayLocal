@@ -33,6 +33,7 @@ const BAD_KEYS = [
     'POWER_2', 'PLUS_0', 'DIVIDE_0', 'PLUS_100', 'PLUS_-1', 'MINUS_-1', 'TIMES_1.5', 'TIMES_02', 'TIMES_1e1',
     'TIMES_', 'TIMES', '_2', 'times_2', 'TIMES_2 ', ' TIMES_2', 'TIMES_2\n', 'NUMBER_13', 'JOKER', '',
     'PLUS_OR_MINUS', 'PLUS_OR_MINUS_0', 'PLUS_OR_MINUS_100', 'PLUS_OR_2', 'OR_MINUS_2', 'PLUS_MINUS_2', '±2',
+    'TIMES_OR_DIVIDE', 'TIMES_OR_DIVIDE_0', 'DIVIDE_OR_TIMES_2', 'TIMES_DIVIDE_2', '×÷2',
     '__proto__', 'constructor', 'toString', 'hasOwnProperty',
 ];
 
@@ -62,8 +63,8 @@ const wasCleared = (result) => {
     return result.events.some(event => event.type === 'buildPileCleared');
 };
 
-// Plays the special card from player 1's hand onto build pile 1, built up to `from`. A ± needs the
-// operation it is played as.
+// Plays the special card from player 1's hand onto build pile 1, built up to `from`. A ± or ×÷ needs
+// the operation it is played as.
 const playSpecialOn = (from, key, operation) => {
     const runtime = startWithCards({ [key]: 18 });
     buildPileForTests(runtime, 1, from);
@@ -108,13 +109,13 @@ const pilesOffered = (runtime, cardId) => {
     return playsOffered(runtime, cardId).map(move => move.command.buildPile);
 };
 
-const expectNoPlayOn = (from, key) => {
+const expectNoPlayOn = (from, key, operation) => {
     const runtime = startWithCards({ [key]: 5 });
     buildPileForTests(runtime, 1, from);
     const [special] = setHandForTests(runtime, 1, [key, 'NUMBER_7']);
 
     assert.notInclude(pilesOffered(runtime, special), 1, `${key} on ${from}`);
-    expectRefused(playCard(runtime, 1, special, 1), PlaySkipErrors.CARD_CANT_DO_THAT);
+    expectRefused(playCard(runtime, 1, special, 1, operation), PlaySkipErrors.CARD_CANT_DO_THAT);
 };
 
 describe('PlaySkip: special cards', () => {
@@ -126,8 +127,8 @@ describe('PlaySkip: special cards', () => {
                 }
             }
             assert.equal(specialKey({ operation: 'PLUS', amount: 2 }), 'PLUS_2');
-            const labels = ['PLUS_3', 'MINUS_4', 'TIMES_2', 'DIVIDE_12', 'PLUS_OR_MINUS_5'].map(key => specialLabel(parseSpecialKey(key)));
-            assert.deepEqual(labels, ['+3', '−4', '×2', '÷12', '±5']);
+            const labels = ['PLUS_3', 'MINUS_4', 'TIMES_2', 'DIVIDE_12', 'PLUS_OR_MINUS_5', 'TIMES_OR_DIVIDE_6'].map(key => specialLabel(parseSpecialKey(key)));
+            assert.deepEqual(labels, ['+3', '−4', '×2', '÷12', '±5', '×÷6']);
         });
 
         it('refuses anything else', () => {
@@ -137,16 +138,16 @@ describe('PlaySkip: special cards', () => {
         });
 
         it('lists a deck\'s special cards by operation, then by amount as a number, without the +1 every deck counts', () => {
-            const deck = { PLUS_OR_MINUS_1: 1, DIVIDE_3: 1, PLUS_1: 4, PLUS_10: 1, TIMES_2: 1, MINUS_1: 1, NUMBER_4: 2, PLUS_2: 1 };
+            const deck = { TIMES_OR_DIVIDE_1: 1, PLUS_OR_MINUS_1: 1, DIVIDE_3: 1, PLUS_1: 4, PLUS_10: 1, TIMES_2: 1, MINUS_1: 1, NUMBER_4: 2, PLUS_2: 1 };
             const keys = specialCardsIn(deck).map(card => card.key);
-            assert.deepEqual(keys, ['PLUS_2', 'PLUS_10', 'MINUS_1', 'TIMES_2', 'DIVIDE_3', 'PLUS_OR_MINUS_1']);
+            assert.deepEqual(keys, ['PLUS_2', 'PLUS_10', 'MINUS_1', 'TIMES_2', 'DIVIDE_3', 'PLUS_OR_MINUS_1', 'TIMES_OR_DIVIDE_1']);
         });
     });
 
     describe('what a card makes of a pile', () => {
         // The pile's number after each card is played on 0, 1, ... 11, or null where it can't be
         // played. 12 is a full pile, and `completesFrom` the first value from which the pile gets
-        // that far. A ± is played as `operation`.
+        // that far. A ± or ×÷ is played as `operation`.
         const cases = [
             { key: 'PLUS_1', results: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], completesFrom: 11 },
             { key: 'PLUS_3', results: [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2], completesFrom: 9 },
@@ -167,6 +168,10 @@ describe('PlaySkip: special cards', () => {
             { key: 'PLUS_OR_MINUS_12', operation: 'PLUS', results: [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], completesFrom: 0 },
             { key: 'PLUS_OR_MINUS_99', operation: 'MINUS', results: [9, 10, 11, 0, 1, 2, 3, 4, 5, 6, 7, 8], completesFrom: 12 },
             { key: 'PLUS_OR_MINUS_99', operation: 'PLUS', results: [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2], completesFrom: 0 },
+            { key: 'TIMES_OR_DIVIDE_2', operation: 'DIVIDE', results: [null, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5], completesFrom: 12 },
+            { key: 'TIMES_OR_DIVIDE_2', operation: 'TIMES', results: [null, 2, 4, 6, 8, 10, 12, 2, 4, 6, 8, 10], completesFrom: 6 },
+            { key: 'TIMES_OR_DIVIDE_3', operation: 'DIVIDE', results: [null, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3], completesFrom: 12 },
+            { key: 'TIMES_OR_DIVIDE_3', operation: 'TIMES', results: [null, 3, 6, 9, 12, 3, 6, 9, 12, 3, 6, 9], completesFrom: 4 },
         ];
 
         for (const { key, operation, results, completesFrom } of cases) {
@@ -175,7 +180,7 @@ describe('PlaySkip: special cards', () => {
             it(`${specialLabel(parseSpecialKey(key))}${playedAs} from every value`, () => {
                 for (const from of PILE_VALUES) {
                     if (results[from] === null) {
-                        expectNoPlayOn(from, key);
+                        expectNoPlayOn(from, key, operation);
                         continue;
                     }
 
@@ -195,7 +200,7 @@ describe('PlaySkip: special cards', () => {
         });
 
         it('stays a whole number from 0 to 12 for every operation and amount', () => {
-            // A ± is always played as one of the others.
+            // A ± or ×÷ is always played as one of the others.
             const operations = Object.keys(OPERATIONS).filter(operation => choicesOf({ operation }) === null);
             assert.deepEqual(operations, ['PLUS', 'MINUS', 'TIMES', 'DIVIDE']);
             for (const operation of operations) {
@@ -275,6 +280,8 @@ describe('PlaySkip: special cards', () => {
             [1, 'DIVIDE_2', 0],
             [10, 'PLUS_OR_MINUS_2', 12, 'PLUS'],
             [2, 'PLUS_OR_MINUS_2', 0, 'MINUS'],
+            [6, 'TIMES_OR_DIVIDE_2', 12, 'TIMES'],
+            [1, 'TIMES_OR_DIVIDE_2', 0, 'DIVIDE'],
         ];
         for (const [from, key, value, operation] of WINNING_PLAYS) {
             it(`${key} on ${from} wins as the last stock card, showing ${value}`, () => {
@@ -357,6 +364,43 @@ describe('PlaySkip: special cards', () => {
         });
     });
 
+    describe('×÷, played as a × or a ÷', () => {
+        it('is offered both ways, ÷ first, but only on piles with cards', () => {
+            const runtime = startWithCards({ TIMES_OR_DIVIDE_2: 5 });
+            [0, 5, 0, 1].forEach((value, index) => buildPileForTests(runtime, index + 1, value));
+            const [special] = setHandForTests(runtime, 1, ['TIMES_OR_DIVIDE_2', 'NUMBER_7']);
+
+            const offered = playsOffered(runtime, special).map(({ command }) => [command.buildPile, command.operation]);
+            assert.deepEqual(offered, [[2, 'DIVIDE'], [2, 'TIMES'], [4, 'DIVIDE'], [4, 'TIMES']]);
+        });
+
+        it('is refused on an empty pile whichever way it is played', () => {
+            const runtime = startWithCards({ TIMES_OR_DIVIDE_2: 5 });
+            const [special] = setHandForTests(runtime, 1, ['TIMES_OR_DIVIDE_2', 'NUMBER_7']);
+            for (const operation of ['DIVIDE', 'TIMES']) {
+                const { error } = expectRefused(playCard(runtime, 1, special, 1, operation), PlaySkipErrors.CARD_CANT_DO_THAT);
+                assert.equal(error.message, 'Build pile 1 is empty, so ×÷2 can\'t go on it');
+            }
+        });
+
+        it('stays a ×÷ on the pile, showing the number it made', () => {
+            for (const [operation, playedAs] of [['DIVIDE', 2], ['TIMES', 10]]) {
+                const { view, special } = playSpecialOn(5, 'TIMES_OR_DIVIDE_2', operation);
+                assert.deepEqual(view.zones['build:1'].cards.at(-1), { id: special, key: 'TIMES_OR_DIVIDE_2', playedAs });
+            }
+        });
+
+        it('is refused without one of the two, such as a way to play a ±', () => {
+            const runtime = startWithCards({ TIMES_OR_DIVIDE_2: 5 });
+            buildPileForTests(runtime, 1, 5);
+            const [special] = setHandForTests(runtime, 1, ['TIMES_OR_DIVIDE_2', 'NUMBER_7']);
+            for (const operation of [undefined, 'PLUS', 'MINUS', 'TIMES_OR_DIVIDE']) {
+                const { error } = expectRefused(playCard(runtime, 1, special, 1, operation), PlaySkipErrors.BAD_COMMAND);
+                assert.equal(error.message, 'Choose how to play the ×÷2: DIVIDE or TIMES');
+            }
+        });
+    });
+
     describe('in the host\'s deck', () => {
         const problemWith = (deck, options = {}) => {
             return playSkip.validateOptions({ ...playSkip.defaultOptions, stepCards: true, deck, ...options });
@@ -383,12 +427,15 @@ describe('PlaySkip: special cards', () => {
             assert.deepEqual(keys.slice(162), [...Array(PLUS_2).fill('PLUS_2'), ...Array(MINUS_1).fill('MINUS_1')]);
         });
 
-        it('deals ± cards after all the others, which keep their ids', () => {
+        it('deals ± and then ×÷ cards after all the others, which keep their ids', () => {
             const keysWith = (counts) => {
                 return startWithCards(counts).getStateForTests().cards.all().map(card => card.key);
             };
             const others = { PLUS_2: 3, TIMES_2: 4, DIVIDE_9: 2 };
             assert.deepEqual(keysWith({ PLUS_OR_MINUS_1: 2, ...others }), [...keysWith(others), 'PLUS_OR_MINUS_1', 'PLUS_OR_MINUS_1']);
+
+            const savedDeck = { ...others, PLUS_OR_MINUS_1: 2 };
+            assert.deepEqual(keysWith({ TIMES_OR_DIVIDE_1: 1, ...savedDeck }), [...keysWith(savedDeck), 'TIMES_OR_DIVIDE_1']);
         });
 
         it('refuses a key that is not a card, whatever object it could be found on', () => {
@@ -422,7 +469,7 @@ describe('PlaySkip: special cards', () => {
         });
 
         it('deals the same table whatever order the counts come in', () => {
-            const counts = { PLUS_2: 3, PLUS_10: 2, MINUS_1: 2, TIMES_2: 4, DIVIDE_3: 4, PLUS_OR_MINUS_2: 3 };
+            const counts = { PLUS_2: 3, PLUS_10: 2, MINUS_1: 2, TIMES_2: 4, DIVIDE_3: 4, PLUS_OR_MINUS_2: 3, TIMES_OR_DIVIDE_2: 3 };
             const reversed = Object.fromEntries(Object.entries(counts).reverse());
             assert.deepEqual(startWithCards(reversed).view(1), startWithCards(counts).view(1));
         });
@@ -431,8 +478,9 @@ describe('PlaySkip: special cards', () => {
     describe('whole matches', () => {
         const MIXED = {
             PLUS_2: 6, PLUS_5: 3, MINUS_1: 6, MINUS_4: 3, TIMES_2: 6, TIMES_3: 3, DIVIDE_2: 6, DIVIDE_5: 3, PLUS_OR_MINUS_2: 6, PLUS_OR_MINUS_7: 3,
+            TIMES_OR_DIVIDE_2: 6, TIMES_OR_DIVIDE_3: 3,
         };
-        const MIXED_COUNT = 45;
+        const MIXED_COUNT = 54;
 
         const expectSameAfterLoading = (runtime) => {
             const loaded = GameRuntime.load(playSkip, JSON.parse(JSON.stringify(runtime.save())));
@@ -452,7 +500,7 @@ describe('PlaySkip: special cards', () => {
                     expectSameAfterLoading(runtime);
                     runtime.save().commands.forEach(command => choicesMade.add(command.operation));
                 }
-                assert.sameMembers([...choicesMade], [undefined, 'PLUS', 'MINUS']);
+                assert.sameMembers([...choicesMade], [undefined, 'PLUS', 'MINUS', 'TIMES', 'DIVIDE']);
             });
         }
 

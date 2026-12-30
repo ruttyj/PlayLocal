@@ -8,7 +8,7 @@ import { GameRuntime } from '@play/core';
 import { playSkip } from '@play/game-playskip';
 import { Pile, SHELL_CUES, ZoneTransitionProvider, cueFor, paper, playFeedbackSound } from '@play/ui-kit';
 import { gamePluginFor } from '../src/games/registry.js';
-import { buildPileFace, cardWord, faceOf, numberFace, shortLabel, specialFace } from '../src/games/playskip/faces.js';
+import { buildPileFace, cardWord, faceOf, numberFace, shortLabel, specialFace, tileLabel } from '../src/games/playskip/faces.js';
 import { buildHint, cascadeOf, countsFrom, landedCards, landedValue, outcomeSummary, previewPlay, readBuildPiles, readOpponents, readOwnBoard, seatsAfter, undoWaitingLine } from '../src/games/playskip/tableModel.js';
 import { buildableCardIds, movesBySource, nextSelection, sameMove, sourcelessMove, targetsFor, targetsIn } from '../src/games/playskip/targeting.js';
 import { movesToOffer, withPlays } from '../src/games/playskip/onTheirWay.js';
@@ -46,9 +46,10 @@ const DEFINITIONS = {
     TIMES_3: { tags: ['special'], operation: 'TIMES', amount: 3 },
     DIVIDE_2: { tags: ['special'], operation: 'DIVIDE', amount: 2 },
     PLUS_OR_MINUS_2: { tags: ['special'], operation: 'PLUS_OR_MINUS', amount: 2 },
+    TIMES_OR_DIVIDE_2: { tags: ['special'], operation: 'TIMES_OR_DIVIDE', amount: 2 },
 };
 
-// operation: how a ± is played. The command for any other card has none.
+// operation: how a ± or ×÷ is played. The command for any other card has none.
 const play = (cardId, zoneId, buildPile, operation) => ({
     command: { type: 'playCard', playerId: 1, cardId, buildPile, ...(operation && { operation }) },
     source: { zoneId, cardId },
@@ -94,6 +95,21 @@ describe('PlaySkip faces', () => {
         expect(shortLabel({ id: 3, key: 'TIMES_3', playedAs: null }, DEFINITIONS)).toBe('×3');
     });
 
+    it('draws a sign for ×÷ on its card and tiles, and says it in words', () => {
+        const card = { id: 6, key: 'TIMES_OR_DIVIDE_2', playedAs: null };
+        const inHand = faceOf(card, DEFINITIONS);
+        expect(inHand).toMatchObject({ label: 'Not on 0', ariaLabel: 'times or divide 2' });
+        const onPile = faceOf({ ...card, playedAs: 3 }, DEFINITIONS);
+        expect(onPile).toMatchObject({ big: '3', ariaLabel: 'times or divide 2, played as 3' });
+        for (const drawn of [inHand.big, inHand.corner, onPile.corner, tileLabel(card, DEFINITIONS)]) {
+            const { container } = render(drawn);
+            expect(container.querySelector('svg')).not.toBeNull();
+            expect(container).toHaveTextContent(/^2$/);
+        }
+        expect(cardWord(card, DEFINITIONS)).toBe('×÷2');
+        expect(tileLabel({ id: 5, key: 'PLUS_OR_MINUS_2' }, DEFINITIONS)).toBe('±2');
+    });
+
     it('names a card in a sentence, even one this viewer never saw', () => {
         expect(cardWord({ id: 1, key: 'NUMBER_5' }, DEFINITIONS)).toBe('5');
         expect(cardWord({ id: 2, key: 'PLUS_1', playedAs: 7 }, DEFINITIONS)).toBe('+1');
@@ -101,13 +117,14 @@ describe('PlaySkip faces', () => {
         expect(cardWord(undefined, DEFINITIONS)).toBe('card');
     });
 
-    it('tells special cards that move a pile on from those that take it back by colour, and a ± from both', () => {
+    it('tells special cards that move a pile on from those that take it back by colour, and a ± or ×÷ from both', () => {
         const toneOf = (key) => faceOf({ id: 1, key }, DEFINITIONS).tone;
         expect(toneOf('PLUS_1')).toBe(toneOf('PLUS_2'));
         expect(toneOf('TIMES_3')).toBe(toneOf('PLUS_2'));
         expect(toneOf('DIVIDE_2')).toBe(toneOf('MINUS_1'));
         expect(toneOf('PLUS_2')).not.toBe(toneOf('MINUS_1'));
         expect([toneOf('PLUS_2'), toneOf('MINUS_1')]).not.toContain(toneOf('PLUS_OR_MINUS_2'));
+        expect(toneOf('TIMES_OR_DIVIDE_2')).toBe(toneOf('PLUS_OR_MINUS_2'));
     });
 
     it('gives every number a colour of its own, readable on the card, that no special card has', () => {
@@ -906,6 +923,21 @@ describe('PlaySkip piles split for a ±', () => {
 
         fireEvent.click(plusOrMinus(container));
         expect(halvesIn(container)).toEqual(NO_HALVES);
+    });
+
+    it('splits only the piles with cards for a ×÷, ÷ on the left, and plays the half that is tapped', async () => {
+        const sendCommand = vi.fn(async () => {});
+        const options = { deck: { ...playSkip.defaultOptions.deck, TIMES_OR_DIVIDE_2: 2 } };
+        const container = renderTableWith({ hand: ['TIMES_OR_DIVIDE_2', 'NUMBER_9'], piles: [7, 0, 1, 6], options }, sendCommand);
+        const [timesOrDivide] = within(container).getAllByRole('button', { name: 'times or divide 2' });
+
+        fireEvent.click(timesOrDivide);
+        expect(halvesIn(container)).toEqual([['÷2 3', '×2 2 clears'], [], ['÷2 0', '×2 2'], ['÷2 3', '×2 12 clears']]);
+        expect(previewsIn(container)).toEqual([null, null, null, null]);
+        expect(within(container).getByRole('img', { name: 'Build pile 2: empty' })).toBeInTheDocument();
+
+        await act(async () => fireEvent.click(halfAt(container, 'build:1:DIVIDE')));
+        expect(sendCommand.mock.calls).toEqual([[expect.objectContaining({ buildPile: 1, operation: 'DIVIDE' })]]);
     });
 
     it('makes each half a button that says its play, in a group named after the pile', () => {

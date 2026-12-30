@@ -708,6 +708,24 @@
     flex-basis: 100%;
 }
 
+/* The drawn sign of a ×÷ (SpecialLabel.jsx): as high as the numbers beside it, on their baseline.
+   Not the block an svg is by default. */
+.pc-symbol {
+    display: inline;
+    width: auto;
+    height: 0.7em;
+    vertical-align: baseline;
+    fill: none;
+    stroke: currentColor;
+}
+.pc-symbol circle {
+    fill: currentColor;
+    stroke: none;
+}
+.pc-symbol-label {
+    white-space: nowrap;
+}
+
 /* --- Build piles -------------------------------------------------------------------------- */
 
 .pc-builds {
@@ -839,7 +857,7 @@ body:has(.pc-build__slot[data-drop-hover]) .pk-drag-ghost {
 body:has(.pc-build__half[data-drop-hover]) .pk-drag-ghost {
     opacity: 0.18;
 }
-/* For a ± the pile is split down the middle, with a half for each way to play it. The halves meet, so
+/* For a ± or ×÷ the pile is split down the middle, with a half for each way to play it. The halves meet, so
    that a card dropped anywhere on the pile is played. The background keeps the pile's card from shining
    through where they meet at a fraction of a pixel. */
 .pc-build__halves {

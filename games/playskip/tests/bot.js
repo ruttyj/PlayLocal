@@ -36,7 +36,7 @@ const playableCards = (view) => {
     return cards;
 };
 
-// Whether the card goes on the build pile: a number when it is the one needed, × and ÷ when the
+// Whether the card goes on the build pile: a number when it is the one needed, ×, ÷ and ×÷ when the
 // pile isn't empty, and any other card always.
 const fitsPile = (view, card, pile) => {
     const number = numberOf(view, card);
@@ -44,8 +44,8 @@ const fitsPile = (view, card, pile) => {
         return number === pile.needs;
     }
     const { operation } = view.definitions[card.key];
-    const isTimesOrDivide = operation === 'TIMES' || operation === 'DIVIDE';
-    return !isTimesOrDivide || pile.value > 0;
+    const needsCards = ['TIMES', 'DIVIDE', 'TIMES_OR_DIVIDE'].includes(operation);
+    return !needsCards || pile.value > 0;
 };
 
 // The first build pile the card fits, as the view shows it, or null.
@@ -58,12 +58,19 @@ const buildPileFor = (view, card) => {
     return null;
 };
 
-// { cardId, buildPile } to play the card on the pile, with an operation for a ±: on from an even
-// number and back from an odd one, so that matches have both.
+// For each card with a choice, how the bot plays it: on from an even number and back from an odd one,
+// so that matches have both.
+const CHOICES = {
+    PLUS_OR_MINUS: { onEven: 'PLUS', onOdd: 'MINUS' },
+    TIMES_OR_DIVIDE: { onEven: 'TIMES', onOdd: 'DIVIDE' },
+};
+
+// { cardId, buildPile } to play the card on the pile, with an operation for a card with a choice.
 const playOnto = (view, card, { buildPile, value }) => {
     const play = { cardId: card.id, buildPile };
-    if (view.definitions[card.key].operation === 'PLUS_OR_MINUS') {
-        play.operation = value % 2 === 0 ? 'PLUS' : 'MINUS';
+    const choice = CHOICES[view.definitions[card.key].operation];
+    if (choice) {
+        play.operation = value % 2 === 0 ? choice.onEven : choice.onOdd;
     }
     return play;
 };

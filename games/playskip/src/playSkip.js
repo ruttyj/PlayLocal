@@ -27,8 +27,8 @@ import { answerUndoAction } from './actions/answerUndo.js';
 // (a +1 goes on any of them and moves it on by 1) and are shuffled back into the deck when they
 // reach 12. The host may add more special cards (+2, -1, ×3, ÷2, ...), which change a build pile's
 // value, round modulo 12, whatever it is at (but × and ÷ don't go on an empty pile). A ±2 is a +2 or
-// a -2, as its player chooses. On your turn your hand is filled up; play as many cards as you like
-// from your hand or the tops of your stock and discard piles onto the build piles (an emptied hand
+// a -2, and a ×÷2 a ×2 or a ÷2, as its player chooses. On your turn your hand is filled up;
+// play as many cards as you like from your hand or the tops of your stock and discard piles onto the build piles (an emptied hand
 // is filled up again), then end the turn by discarding one hand card onto one of your discard piles.
 // An optional Swap goes on the action pile and lets you redraw cards from your remaining hand, then goes back into the deck.
 // Whoever empties their stock pile first wins. The host sets how many cards a hand is filled to and

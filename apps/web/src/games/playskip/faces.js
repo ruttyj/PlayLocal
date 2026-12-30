@@ -5,6 +5,7 @@
 // A card as the view sends it: { id, key, playedAs? }, where key is 'NUMBER_7' or 'TIMES_3' and
 // view.definitions maps each key to { number } or { tags: ['special'], operation, amount }.
 import { ACTION_CARDS, OPERATIONS, TOP_NUMBER, parseSpecialKey, specialLabel } from '@play/game-playskip/special-cards';
+import { drawnLabel, spokenLabel } from './SpecialLabel.jsx';
 
 // Dark enough to read on the ivory paper, which is why 7 and 8 are ochres rather than yellows.
 const NUMBER_TONES = {
@@ -53,14 +54,15 @@ function specialTone({ operation, amount }) {
 
 /** A special card: '×3' in hand, or the number it took the pile to on a build pile. */
 export function specialFace({ operation, amount }, playedAs = null, pileLabel = 'Any pile') {
-    const label = specialLabel({ operation, amount });
+    const label = drawnLabel({ operation, amount });
+    const spoken = spokenLabel({ operation, amount });
     const tone = specialTone({ operation, amount });
     if (playedAs === null) {
         // An empty pile shows a 0 on the table.
         const goesOn = OPERATIONS[operation].fitsEmptyPile ? pileLabel : 'Not on 0';
-        return { tone, big: label, corner: label, label: goesOn, ariaLabel: label };
+        return { tone, big: label, corner: label, label: goesOn, ariaLabel: spoken };
     }
-    return { tone, big: String(playedAs), corner: label, ariaLabel: `${label}, played as ${playedAs}` };
+    return { tone, big: String(playedAs), corner: label, ariaLabel: `${spoken}, played as ${playedAs}` };
 }
 
 /** The number on a number card, or null for a special card. */
@@ -98,7 +100,7 @@ export function buildPileFace(card, definitions, value) {
     return { ...faceOf(card, definitions), progress: { at: value, of: TOP_NUMBER } };
 }
 
-/** The value a card shows small (opponents' mini discard tiles): '7' or '+2'. */
+/** A card's value as text: '7' or '+2'. */
 export function shortLabel(card, definitions) {
     if (Object.hasOwn(ACTION_CARDS, card.key)) {
         return ACTION_CARDS[card.key].symbol;
@@ -108,6 +110,15 @@ export function shortLabel(card, definitions) {
         return specialLabel(special);
     }
     return String(numberOf(card, definitions));
+}
+
+/** The value a card shows small, on an opponent's mini discard tile or under the deck chart: shortLabel, with a ×÷ drawn. */
+export function tileLabel(card, definitions) {
+    const special = specialOf(card, definitions);
+    if (special !== null) {
+        return drawnLabel(special);
+    }
+    return shortLabel(card, definitions);
 }
 
 /** The card in a sentence, after 'the': '7' or '+2', and 'card' for one this viewer never saw. */

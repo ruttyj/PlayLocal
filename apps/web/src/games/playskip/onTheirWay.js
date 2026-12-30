@@ -98,7 +98,7 @@ function playableCards({ hand, stock, discards }, mySeat) {
     return cards;
 }
 
-/** The card's moves onto a build pile: none, one, or one for each way to play a ±. */
+/** The card's moves onto a build pile: none, one, or one for each way to play a ± or ×÷. */
 function playsOnto(pile, { card, zoneId }, definitions) {
     const definition = definitions[card.key];
     if (!fitsPile(countsFrom(pile), definition)) {

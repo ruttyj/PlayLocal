@@ -23,7 +23,7 @@ import {
 // Taking back plays and discards (src/undo.js).
 
 const { PLUS_2, MINUS_1, ...ORDINARY_DECK } = playSkip.defaultOptions.deck;
-const SPECIAL_CARDS = { PLUS_2: 8, PLUS_12: 4, MINUS_1: 8, MINUS_12: 4, TIMES_2: 8, DIVIDE_2: 8, PLUS_OR_MINUS_2: 8 };
+const SPECIAL_CARDS = { PLUS_2: 8, PLUS_12: 4, MINUS_1: 8, MINUS_12: 4, TIMES_2: 8, DIVIDE_2: 8, PLUS_OR_MINUS_2: 8, TIMES_OR_DIVIDE_2: 8 };
 
 // Other numbers of cards in hand and discard piles than the usual 5 and 4, as well as those.
 const TABLE_SIZES = [
@@ -98,7 +98,7 @@ const takeBack = (runtime) => {
     return result;
 };
 
-// Plays the card (a ± as `operation`) and takes it back, and checks that nothing is left of it, for
+// Plays the card (a ± or ×÷ as `operation`) and takes it back, and checks that nothing is left of it, for
 // anyone.
 const expectNoTraceAfterUndo = (runtime, cardId, buildPile, operation) => {
     const before = { table: tableOf(runtime), seats: everySeat(runtime) };
@@ -143,6 +143,8 @@ describe('PlaySkip: taking back a play', () => {
             ['a ±2 as −2', AT_6, 'PLUS_OR_MINUS_2', 'MINUS'],
             ['a ±2 as −2 on an empty pile, which makes it 10', [], 'PLUS_OR_MINUS_2', 'MINUS'],
             ['a ±2 as +2 going past 12, which starts the next pile', AT_11, 'PLUS_OR_MINUS_2', 'PLUS'],
+            ['a ×÷2 as ×2 landing on 12', AT_6, 'TIMES_OR_DIVIDE_2', 'TIMES'],
+            ['a ×÷2 as ÷2 emptying a pile', AT_1, 'TIMES_OR_DIVIDE_2', 'DIVIDE'],
         ];
 
         for (const [what, pile, key, operation] of PLAYS) {

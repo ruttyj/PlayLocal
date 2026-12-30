@@ -183,7 +183,7 @@ describe('what is said and shown of a deck', () => {
         // The +1 is in every deck, so it is not worth a mention.
         expect(describeSpecialCards(optionsWith({ PLUS_2: 0, MINUS_1: 0 }))).toBeNull();
         expect(describeSpecialCards(optionsWith({ TIMES_3: 2 }))).toBe('+2, −1, ×3');
-        expect(describeSpecialCards(optionsWith({ PLUS_OR_MINUS_3: 5, TIMES_3: 2, PLUS_2: 0 }))).toBe('−1, ×3, ±3');
+        expect(describeSpecialCards(optionsWith({ TIMES_OR_DIVIDE_3: 1, PLUS_OR_MINUS_3: 5, TIMES_3: 2, PLUS_2: 0 }))).toBe('−1, ×3, ±3, ×÷3');
         expect(describeDeck(DEFAULTS, DEFAULTS)).toBeNull();
         expect(describeDeck(optionsWith({ PLUS_2: 500 }, false), DEFAULTS)).toBeNull();
         expect(describeDeck(optionsWith({ PLUS_1: 48 }, false), DEFAULTS)).toBe('192 cards');

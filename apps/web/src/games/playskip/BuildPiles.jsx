@@ -1,7 +1,7 @@
 // The four shared build piles, big in the middle (D1 option A). Each shows its top card with the
 // 1→12 tick bar and a "next N" hint; once a card is selected, the piles it fits glow, show the
-// number the play would make and take the tap (G1). For a ± each pile is split in two halves, with a
-// number and a tap of their own: minus on the left, plus on the right. A pile that reaches 12 bursts
+// number the play would make and take the tap (G1). For a ± or ×÷ each pile it fits is split in
+// two halves, with a number and a tap of their own: − or ÷ on the left, + or × on the right. A pile that reaches 12 bursts
 // before its cards fly back to the deck (F1 cinematic).
 import { useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';

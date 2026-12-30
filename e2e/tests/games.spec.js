@@ -3,7 +3,7 @@
 import { expect, test } from '../support/fixtures.js';
 import { autoplay } from '../support/autoplay.js';
 import { chooseGame, openRoom, readyAndStart, waitForSameCommandCount } from '../support/lobby.js';
-import { handCard, selectCard } from '../support/taps.js';
+import { handCard, selectCard, targetIn } from '../support/taps.js';
 import * as playSkip from '../support/drivers/playskip.js';
 import * as playDeal from '../support/drivers/playdeal.js';
 import * as playFlip from '../support/drivers/playflip.js';
@@ -30,6 +30,35 @@ async function dragOnto(page, card, place) {
     await page.mouse.up();
 }
 
+/**
+ * Discards, turn after turn, until the player on turn holds at least `counts` ({ KEY: count }) of these
+ * cards, the only ones in the deck. Returns { page, player, cardInHand }, where cardInHand(key) finds one.
+ */
+async function turnWithCards(players, counts) {
+    const keysOf = (player) => player.match.view.zones[`hand:${player.seat}`].cards.map((card) => card.key);
+    const spareIn = (keys) => {
+        const countOf = (key) => keys.filter((held) => held === key).length;
+        const isShort = Object.keys(counts).some((key) => countOf(key) < counts[key]);
+        return isShort ? keys.findIndex((key) => countOf(key) > counts[key]) : -1;
+    };
+
+    for (;;) {
+        const player = players.find(({ legalMoves }) => legalMoves.some(({ command }) => command.type === 'discard'));
+        const { page, seat } = player;
+        const cardAt = (index) => handCard(page, `hand:${seat}`, index, keysOf(player).length);
+        const spare = spareIn(keysOf(player));
+        if (spare === -1) {
+            return { page, player, cardInHand: (key) => cardAt(keysOf(player).indexOf(key)) };
+        }
+
+        const before = player.match.commandCount;
+        await selectCard(await cardAt(spare));
+        await targetIn(page, `discard:${seat}:1`).tap();
+        await player.waitForMatch((match) => match.commandCount > before, 'the discard to land');
+        await waitForSameCommandCount(players);
+    }
+}
+
 test('PlaySkip: three players play a short match to the end', async ({ openPhone, server }) => {
     const table = await openRoom(openPhone, server, { guestNames: ['Gus', 'Ida'] });
     await chooseGame(table.host, 'playskip');
@@ -53,7 +82,7 @@ test('PlaySkip: the host makes a deck, changes, uses, renames, copies and delete
     await sheet.getByRole('button', { name: 'New deck' }).tap();
     const newDeck = host.page.getByRole('dialog', { name: 'New deck' });
     await newDeck.getByLabel('Deck name').fill('Triple night');
-    await newDeck.getByRole('button', { name: 'times' }).tap();
+    await newDeck.getByRole('button', { name: 'times', exact: true }).tap();
     await newDeck.getByLabel('Amount', { exact: true }).fill('3');
     await newDeck.getByRole('button', { name: 'Add ×3' }).tap();
     await newDeck.getByLabel('×3 cards', { exact: true }).fill('30');
@@ -134,6 +163,58 @@ test('PlaySkip: a ± takes a pile down from its left half and up from its right 
     const result = await autoplay(players, playSkip);
     expect(result.finished).toBe(true);
     await expectResultsEverywhere(players);
+});
+
+test('PlaySkip: a ×÷ divides from a pile\'s left half and multiplies from its right half, but not on an empty pile', async ({ openPhone, server }) => {
+    const table = await openRoom(openPhone, server);
+    const { host, guests: [guest], players } = table;
+    await chooseGame(host, 'playskip');
+    await host.page.getByRole('button', { name: 'Change game' }).tap();
+    const sheet = host.page.getByRole('dialog', { name: 'Choose a game' });
+    await sheet.getByRole('button', { name: 'New deck' }).tap();
+    const editor = host.page.getByRole('dialog', { name: 'New deck' });
+    await editor.getByLabel('Deck name').fill('Half or double');
+    for (const card of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, '+1']) {
+        await editor.getByLabel(`${card} cards`, { exact: true }).fill('0');
+    }
+    await editor.getByLabel('Amount', { exact: true }).fill('6');
+    await editor.getByRole('button', { name: 'Add +6' }).tap();
+    await editor.getByLabel('+6 cards', { exact: true }).fill('100');
+    await editor.getByRole('button', { name: 'times or divide', exact: true }).tap();
+    await editor.getByLabel('Amount', { exact: true }).fill('2');
+    await editor.getByRole('button', { name: 'Add times or divide 2' }).tap();
+    await editor.getByLabel('times or divide 2 cards', { exact: true }).fill('100');
+    await editor.getByRole('button', { name: 'Save and use' }).tap();
+    await expect(guest.page.getByText('Special cards +6, ×÷2')).toBeVisible();
+    await sheet.getByRole('button', { name: 'Play PlaySkip' }).tap();
+    await readyAndStart(table);
+
+    const { page, player, cardInHand } = await turnWithCards(players, { PLUS_6: 1, TIMES_OR_DIVIDE_2: 2 });
+    const pilesSeen = () => players.map(({ match }) => match.view.buildPiles.map(({ value }) => value));
+    const places = page.getByRole('button', { name: /^Play on build pile/ });
+
+    await selectCard(await cardInHand('TIMES_OR_DIVIDE_2'));
+    await expect(places).toHaveCount(0);
+
+    await selectCard(await cardInHand('PLUS_6'));
+    await page.getByRole('button', { name: 'Play on build pile 2 (+6 makes it 6)' }).tap();
+    await expect.poll(pilesSeen).toEqual([[0, 6, 0, 0], [0, 6, 0, 0]]);
+    await playSkip.expectPilesDrawn([player]);
+
+    const divideHalf = page.getByRole('button', { name: 'Play on build pile 2 (÷2 makes it 3)' });
+    await selectCard(await cardInHand('TIMES_OR_DIVIDE_2'));
+    await expect(places).toHaveCount(2);
+    const left = await divideHalf.boundingBox();
+    const right = await page.getByRole('button', { name: 'Play on build pile 2 (×2 makes 12 · clears)' }).boundingBox();
+    expect(left.x).toBeLessThan(right.x);
+    await divideHalf.tap();
+    await expect.poll(pilesSeen).toEqual([[0, 3, 0, 0], [0, 3, 0, 0]]);
+    await playSkip.expectPilesDrawn(players);
+
+    await selectCard(await cardInHand('TIMES_OR_DIVIDE_2'));
+    await page.getByRole('button', { name: 'Play on build pile 2 (×2 makes it 6)' }).tap();
+    await expect.poll(pilesSeen).toEqual([[0, 6, 0, 0], [0, 6, 0, 0]]);
+    await playSkip.expectPilesDrawn(players);
 });
 
 test('PlaySkip Swap replaces only the selected cards and survives a refresh', async ({ openPhone, server }) => {

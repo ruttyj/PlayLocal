@@ -23,7 +23,7 @@ export function movesBySource(legalMoves) {
 }
 
 /**
- * The place a move puts its card: the zone or, for a ± card, which can be played two ways, the half
+ * The place a move puts its card: the zone or, for a ± or ×÷ card, which can be played two ways, the half
  * of the zone for this way, such as 'build:2:MINUS'.
  */
 function placeOf(move) {

@@ -24,7 +24,7 @@ const RULE_PAGES = [
     { heading: '+1', body: 'A +1 goes on any build pile and counts as the next number.', cards: [specialFace(PLUS_1), specialFace(PLUS_1, 7)] },
     {
         heading: 'Special cards',
-        body: 'These optional cards change a build pile’s number. A +2 on 11 makes 1. A −2 on an empty pile makes 10. Only × and ÷ need a nonempty pile. For ±, choose the left half for minus or the right half for plus.',
+        body: 'These optional cards change a build pile’s number. A +2 on 11 makes 1. A −2 on an empty pile makes 10. ×, ÷ and ×÷ need a nonempty pile. For ±, choose the left half for minus or the right half for plus. For ×÷, choose the left half for ÷ or the right half for ×.',
         cards: Object.keys(OPERATIONS).map((operation) => specialFace({ operation, amount: 2 })),
     },
     {
