@@ -11,7 +11,7 @@ import { RoomRoute } from '@/routes/RoomRoute.jsx';
 const ME = { playerId: 'me', displayName: 'Jo', isServerHost: false };
 const JORDAN_AWAY = { seat: 1, displayName: 'Jordan' };
 const JANICE_AWAY = { seat: 2, displayName: 'Janice' };
-const NOBODY_AWAY = /shows up here once nobody has been on it for 30 seconds/;
+const NOBODY_AWAY = /shows up here once nobody has been on it for 5 seconds/;
 
 // --- The server's answers -----------------------------------------------------------
 

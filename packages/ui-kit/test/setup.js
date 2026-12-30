@@ -14,6 +14,7 @@ if (typeof window !== 'undefined' && !window.PointerEvent) {
             super(type, init);
             this.pointerId = init.pointerId ?? 0;
             this.pointerType = init.pointerType ?? 'mouse';
+            this.isPrimary = init.isPrimary ?? true;
         }
     }
     window.PointerEvent = PointerEvent;

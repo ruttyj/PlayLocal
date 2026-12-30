@@ -96,6 +96,9 @@ const drag = useCardDrag({
 A press that never travels stays a tap, the click after a drag is swallowed, and Escape cancels
 (a drop with null). The place under the pointer gets `data-drop-hover`.
 
+A finger on a draggable card never scrolls the page. In a hand too wide for the screen, moving
+sideways scrolls the hand, and moving up or out of the hand drags the card. A mouse always drags.
+
 ### Faces
 
 A face is plain data; the game describes, the kit draws:

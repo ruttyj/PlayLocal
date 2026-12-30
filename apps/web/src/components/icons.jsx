@@ -158,6 +158,14 @@ export function HeadphonesOffIcon(props) {
     );
 }
 
+export function ReloadIcon(props) {
+    return (
+        <Icon {...props}>
+            <path d="M20 11a8 8 0 1 0-2.3 6.3M20 4v7h-7" />
+        </Icon>
+    );
+}
+
 export function FullScreenIcon(props) {
     return (
         <Icon {...props}>

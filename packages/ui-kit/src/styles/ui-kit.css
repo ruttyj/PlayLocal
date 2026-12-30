@@ -369,10 +369,13 @@ button.pk-seat { cursor: pointer; }
 
 /* --- Dragging a card onto a place (interaction/cardDrag.jsx) ------------------------------- */
 
-/* A draggable card mustn't select text or let the browser pan when pressed. A hand that
-   scrolls sideways keeps sideways swipes for scrolling; dragging up out of it still works. */
-[data-draggable] { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.pk-hand[data-scrolls] [data-draggable] { touch-action: pan-x; }
+/* A finger on the hand never scrolls the page, also while its cards can't be dragged for a moment. Each rule
+   names the card inside too: a card clips its overflow, and a browser may let such a box pan again. */
+.pk-hand, .pk-hand * { touch-action: pan-x; }
+/* A draggable card mustn't select text or let the browser pan when pressed, not even sideways in a hand that
+   scrolls: the browser would take the pointer away mid-drag. cardDrag.jsx scrolls that hand itself. */
+[data-draggable], [data-draggable] * { touch-action: none; }
+[data-draggable] { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 /* The card left behind while its ghost travels. */
 [data-dragging] { opacity: 0.35; }
 .pk-drag-layer { position: fixed; inset: 0; z-index: 40; pointer-events: none; }

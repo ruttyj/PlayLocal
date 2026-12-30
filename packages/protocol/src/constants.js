@@ -36,8 +36,8 @@ export const LIMITS = Object.freeze({
     // instead of from one screen to the phone beside it.
     HOST_RESUME_CODE_LIFETIME_MS: 30 * 60 * 1000,
     // How long a player must be offline before another device can take their seat in a match.
-    // Longer than a page refresh or a reconnect.
-    SEAT_FREE_AFTER_MS: 30 * 1000,
+    // Longer than a page refresh, but a player who loses their connection for longer can lose the seat.
+    SEAT_FREE_AFTER_MS: 5 * 1000,
     // The most players one room holds (the game's maxPlayers is checked when starting).
     ROOM_MAX_MEMBERS: 8,
     // The largest WebSocket message the server reads, in bytes.

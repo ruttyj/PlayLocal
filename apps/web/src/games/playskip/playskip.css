@@ -1029,6 +1029,11 @@ body:has(.pc-build__half[data-drop-hover]) .pk-drag-ghost {
     justify-content: space-between;
     gap: 14px;
 }
+/* Pulling at a card that can't be played yet mustn't scroll the page. */
+.pc-board .pk-card,
+.pc-board .pk-card * {
+    touch-action: none;
+}
 .pc-board__discards {
     display: flex;
     flex-direction: column;

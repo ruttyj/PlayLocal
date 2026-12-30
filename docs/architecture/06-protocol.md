@@ -237,7 +237,7 @@ Two different ids name a player: `playerId` is the guest's UUID, used for rooms 
 | Open rooms per guest host | 3 (the server host has no cap) |
 | Resume code (`RESUME_CODE_LIFETIME_MS`) | 5 minutes, one use, one per guest |
 | Resume code from the server host (`HOST_RESUME_CODE_LIFETIME_MS`) | 30 minutes, one use, one per guest |
-| Away before another device can take the seat (`SEAT_FREE_AFTER_MS`) | 30 seconds |
+| Away before another device can take the seat (`SEAT_FREE_AFTER_MS`) | 5 seconds |
 | Voice SDP (`MAX_VOICE_SDP_LENGTH`) | 12 KiB |
 
 `validateGameCommand` also refuses a command that carries `playerId`: the server sets it from the sender's seat, so a client can't act for another seat.

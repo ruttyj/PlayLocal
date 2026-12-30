@@ -10,6 +10,10 @@
 // taps. At pick-up the table selects the card (its places start glowing); while dragging, the
 // glowing place under the pointer is marked data-drop-hover; at release the table gets the key
 // of that place, or null for anywhere else. Escape cancels, which also drops with null.
+//
+// The browser never pans from a draggable card (ui-kit.css), as it would take the pointer away
+// in the middle of a drag. So a finger moving sideways along a hand that scrolls is scrolled here,
+// and picks the card up once it leaves the hand.
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, useMotionValue } from 'framer-motion';
@@ -20,6 +24,7 @@ const DROP_KEY_ATTRIBUTE = 'data-drop-key';
 const HOVER_ATTRIBUTE = 'data-drop-hover';
 // Only places that glow take a drop, the same places a tap would go to.
 const DROP_TARGET_SELECTOR = `[${DROP_KEY_ATTRIBUTE}][data-targetable]`;
+const SCROLLING_HAND_SELECTOR = '.pk-hand[data-scrolls]';
 
 /** The attribute that makes an element a place a card can be dropped on (when it glows). */
 export function dropTargetProps(key) {
@@ -69,6 +74,32 @@ function hasPassedThreshold(press, event) {
     return distance >= DRAG_THRESHOLD_PX;
 }
 
+// --- Scrolling a hand too wide for the screen -----------------------------------------------
+
+/** The hand to scroll when a finger moves sideways from this card, or null. A mouse always drags. */
+function scrollingHandOf(event) {
+    if (event.pointerType === 'mouse') {
+        return null;
+    }
+    return event.currentTarget.closest(SCROLLING_HAND_SELECTOR);
+}
+
+function isScrollingHand(press, event) {
+    if (!press.hand) {
+        return false;
+    }
+
+    const { top, bottom } = press.hand.getBoundingClientRect();
+    const isInHand = event.clientY >= top && event.clientY <= bottom;
+    const isSideways = Math.abs(event.clientX - press.startX) > Math.abs(event.clientY - press.startY);
+    return isInHand && (press.hasScrolled || isSideways);
+}
+
+function scrollHand(press, event) {
+    press.hasScrolled = true;
+    press.hand.scrollLeft = press.startScrollLeft - (event.clientX - press.startX);
+}
+
 // --- A press, from pointer down to release ------------------------------------------------
 
 /**
@@ -96,6 +127,10 @@ function movePress(press, event, controls) {
         if (!hasPassedThreshold(press, event)) {
             return;
         }
+        if (isScrollingHand(press, event)) {
+            scrollHand(press, event);
+            return;
+        }
         startDrag(press, controls);
     }
 
@@ -107,11 +142,13 @@ function movePress(press, event, controls) {
 function endPress(press, dropKey, controls) {
     markHover(press, null);
     controls.end();
+    if (press.isDragging || press.hasScrolled) {
+        swallowNextClick();
+    }
     if (!press.isDragging) {
         return;
     }
 
-    swallowNextClick();
     controls.setDragging(null);
     controls.handlers().onDrop?.(dropKey, press.id);
 }
@@ -140,6 +177,13 @@ function listenToPress(press, controls) {
             endPress(press, null, controls);
         }
     };
+    // A new first finger means this press is over, but its release never came (its card was taken off
+    // the page, say). Left open, it would block every drag after it.
+    const onNextPress = (event) => {
+        if (event.isPrimary) {
+            endPress(press, null, controls);
+        }
+    };
     const onKey = (event) => {
         if (event.key === 'Escape') {
             endPress(press, null, controls);
@@ -149,11 +193,14 @@ function listenToPress(press, controls) {
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onCancel);
+    // Capturing, so it runs before the next card's own press begins and never sees the press that started this.
+    window.addEventListener('pointerdown', onNextPress, { capture: true });
     window.addEventListener('keydown', onKey);
     return () => {
         window.removeEventListener('pointermove', onMove);
         window.removeEventListener('pointerup', onUp);
         window.removeEventListener('pointercancel', onCancel);
+        window.removeEventListener('pointerdown', onNextPress, { capture: true });
         window.removeEventListener('keydown', onKey);
     };
 }
@@ -198,12 +245,16 @@ export function useCardDrag({ onPickUp, onDrop }) {
         }
 
         const grab = measureGrab(event.currentTarget, event);
+        const hand = scrollingHandOf(event);
         const press = {
             id,
             pointerId: event.pointerId,
             startX: event.clientX,
             startY: event.clientY,
             grab,
+            hand,
+            startScrollLeft: hand?.scrollLeft ?? 0,
+            hasScrolled: false,
             isDragging: false,
             hoverElement: null,
         };
